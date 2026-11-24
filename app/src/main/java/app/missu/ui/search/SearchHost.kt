@@ -92,14 +92,14 @@ import app.missu.ui.components.ErrorHint
 import app.missu.ui.components.LoadMoreFooter
 import app.missu.ui.components.LoadMoreOnScroll
 import app.missu.ui.components.LoadingHint
+import app.missu.ui.components.rememberLiquidBackdrop
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.LocalVideoListColumns
 import app.missu.ui.components.PageStateTransition
 import app.missu.ui.components.VideoGridCard
 import app.missu.ui.list.VideoListControls
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -164,7 +164,7 @@ internal fun SearchHostShell(
     content: @Composable ColumnScope.(searchAction: @Composable () -> Unit) -> Unit,
 ) {
     val searchBarState = rememberSearchBarState()
-    val glassState = rememberHazeState()
+    val glassState = rememberLiquidBackdrop()
     val textFieldState = rememberTextFieldState(initialText = initialKeyword)
     val focusRequester = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
@@ -485,10 +485,10 @@ private val InlineSearchBlock = SearchBarTopGap + SearchToolbarChromeHeight + 8.
  */
 val LocalSearchBarInset = staticCompositionLocalOf { 0.dp }
 
-internal val LocalSearchGlassState = staticCompositionLocalOf<HazeState?> { null }
+internal val LocalSearchGlassState = staticCompositionLocalOf<LayerBackdrop?> { null }
 
 internal fun Modifier.searchGlassSource(): Modifier = composed {
-    LocalSearchGlassState.current?.let { hazeSource(it) } ?: this
+    LocalSearchGlassState.current?.let { layerBackdrop(it) } ?: this
 }
 
 /** 搜索结果区（Idle 不在这里渲染——那是原页面内容的地盘）。 */

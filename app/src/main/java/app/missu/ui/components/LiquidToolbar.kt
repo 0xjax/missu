@@ -19,8 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.missu.ui.search.LocalSearchGlassState
 import app.missu.ui.search.SearchGlassIslandPadding
-import dev.chrisbanes.haze.HazeInput
-import dev.chrisbanes.haze.glass.hazeGlass
 
 val LocalTabAnimatedVisibilityScope = compositionLocalOf<AnimatedVisibilityScope?> { null }
 
@@ -65,8 +63,8 @@ fun LiquidGlassIsland(
 
     val style = rememberLiquidGlassStyle(CircleShape)
     Box(
-        modifier.hazeGlass(
-            input = HazeInput.Sources(glassState),
+        modifier.liquidGlass(
+            backdrop = glassState,
             style = style,
         ),
         contentAlignment = Alignment.Center,

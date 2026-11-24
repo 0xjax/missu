@@ -4,30 +4,50 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import app.missu.ui.theme.LocalDarkTheme
-import dev.chrisbanes.haze.glass.GlassStyle
+import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+
+@Composable
+internal fun rememberLiquidBackdrop(): LayerBackdrop {
+    val background = MaterialTheme.colorScheme.background
+    return rememberLayerBackdrop {
+        drawRect(background)
+        drawContent()
+    }
+}
+
+internal data class LiquidGlassStyle(
+    val shape: RoundedCornerShape,
+    val tint: Color,
+)
 
 @Composable
 internal fun rememberLiquidGlassStyle(
     shape: RoundedCornerShape,
     tint: Color? = null,
-): GlassStyle {
-    val darkTheme = LocalDarkTheme.current
-    val background = MaterialTheme.colorScheme.surface
+): LiquidGlassStyle {
     val resolvedTint = tint ?: MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.32f)
-    return remember(darkTheme, background, resolvedTint, shape) {
-        GlassStyle.regular.then {
-            backgroundColor(background)
-            tint(resolvedTint)
-            shape(shape)
-            specularIntensity(if (darkTheme) 0.38f else 0.62f)
-            edgeShadow(Color.Black.copy(alpha = if (darkTheme) 0.32f else 0.14f))
-            ambientResponse(if (darkTheme) 0.08f else 0.28f)
-            chromaticAberrationStrength(if (darkTheme) 0.08f else 0.12f)
-            contrast(if (darkTheme) -0.31f else 0f)
-            whitePoint(if (darkTheme) -0.23f else 0.55f)
-            chromaMultiplier(if (darkTheme) 1.25f else 1.5f)
-        }
-    }
+    return remember(resolvedTint, shape) { LiquidGlassStyle(shape, resolvedTint) }
 }
+
+internal fun Modifier.liquidGlass(
+    backdrop: Backdrop,
+    style: LiquidGlassStyle,
+): Modifier = drawBackdrop(
+    backdrop = backdrop,
+    shape = { style.shape },
+    effects = {
+        vibrancy()
+        blur(8.dp.toPx())
+        lens(16.dp.toPx(), 24.dp.toPx(), chromaticAberration = true)
+    },
+    onDrawSurface = { drawRect(style.tint) },
+)

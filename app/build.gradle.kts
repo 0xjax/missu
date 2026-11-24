@@ -96,9 +96,8 @@ dependencies {
     implementation(libs.compose.runtime.tracing)
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.tooling.preview)
-    // 搜索工具框与底部导航的液态玻璃只负责绘制材质，控件与交互仍由本工程实现。
-    implementation(libs.haze.core)
-    implementation(libs.haze.glass)
+    // 搜索工具框与底部导航只使用 Backdrop 的背景采样和光学效果，控件仍由本工程实现。
+    implementation(libs.backdrop)
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)

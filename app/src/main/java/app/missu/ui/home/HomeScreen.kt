@@ -43,6 +43,7 @@ import app.missu.data.article.Article
 import app.missu.data.store.UsageDay
 import app.missu.data.store.usageAverage
 import app.missu.data.store.usageTotal
+import app.missu.ui.components.rememberLiquidBackdrop
 import app.missu.ui.components.LiquidGlassIsland
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.TooltipIconButton
@@ -53,8 +54,7 @@ import app.missu.ui.search.SearchTopVeil
 import app.missu.ui.search.SearchToolbarChromeHeight
 import app.missu.ui.search.SearchTriggerHeight
 import app.missu.ui.usage.formatUsageDuration
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
+import com.kyant.backdrop.backdrops.layerBackdrop
 import java.time.LocalDate
 
 @Composable
@@ -71,7 +71,7 @@ fun HomeScreen(
     scrollToTopSignal: Int = 0,
 ) {
     val listState = rememberLazyListState()
-    val glassState = rememberHazeState()
+    val glassState = rememberLiquidBackdrop()
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     LaunchedEffect(scrollToTopSignal) {
         if (scrollToTopSignal > 0) listState.animateScrollToItem(0)
@@ -80,7 +80,7 @@ fun HomeScreen(
         Box(modifier.fillMaxSize()) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().hazeSource(glassState),
+                modifier = Modifier.fillMaxSize().layerBackdrop(glassState),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,

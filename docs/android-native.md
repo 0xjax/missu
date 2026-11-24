@@ -33,7 +33,7 @@
 - ✅ **我的片单操作**：`FloatingActionButtonMenu` 收纳「新建片单 / 刷新列表」，替代原来的顶栏「新建」按钮（M3E 里主操作用 FAB）
 - ✅ **详情页动作条**：播放器正下方固定 `SplitButtonLayout`（收藏 / 片单）+ 可展开的 ±1/±10 分钟进度调节；动作与标题不随信息卡滚动
 - ✅ **片单整理入口**：右下角 `ToggleFloatingActionButton`（编辑图标 ⇄ ×）；进整理模式后「取消选择 / 完成」走 `AppBarRow` 溢出容器（放不下自动收进菜单）
-- ✅ **搜索栏**：`SearchBarState` + `ExpandedFullScreenSearchBar`，**就地展开**——影片导航页的 48×48dp `FilledTonalButton` 搜索按钮固定居左，`Tune` 与 48×48dp 内容库按钮固定居右；主选择项位于搜索右侧，全部控件同高、同圆角，默认透明；主选择项使用 `titleMedium`、`onSurface` 与 18dp 向下折角，展开时折角旋转 180°，文字与折角切为 `primary`，容器不变色；点击后由显式 `Animatable` 时间线驱动整个工具框从其真实位置扩展到全屏，提交与返回复用同一进度；使用 `defaultSpatialSpec` 弹簧并限制进度为 0…1，首帧继承工具框的圆角，展开容器沿用 `surfaceContainerHigh` 底色与轮廓；输入框按原生公式在工具框顶部与最终顶部间距之间插值，点击时冻结工具框边界，Dialog 不变暗背景且关闭窗口自身动画，展开态始终提供返回按钮；提交后同屏显示结果，结果页支持排序与过滤，所有视频搜索通过 `ListQueryStore` 的 `/search` 组共享同一套用户口径，不按关键词拆分；原位置的返回按钮先恢复原关键词输入，再次返回清空文字并退出搜索；输入框右侧按钮只清空文字、不退出。各一级页外框统一为透明 `LiquidToolbar`，通过相同 key 的 `sharedBounds` 在页签横滑时保持固定，正文继续横滑；左侧搜索使用独立 52dp 圆形 `LiquidGlassIsland`，主选项移出玻璃，右侧一或两个操作共用 52dp 高玻璃胶囊；玻璃岛由 48dp 按钮与四周各 2dp 内边距组成，按钮内图标仍为 24dp，单图标外缘留白 14dp；双图标按钮不额外增加间距，两个图标各向中线移动 1dp，中心距缩至 46dp，触摸区域仍为 48dp 且不重叠，各岛通过 Haze 2.1 `GlassStyle.regular` 共享采样实际滚动内容，不嵌套折射；工具行悬浮于滚动内容之上，顶部保留状态栏半透明底色，渐隐越过玻璃下沿 8dp，按钮不使用阴影；无采样环境的列表页保留胶囊 `Surface` 回退。详情番号搜索复用 `SearchHost` 的全宽 `SearchBar` 形态作为二级路由，以保留返回详情的导航语义
+- ✅ **搜索栏**：`SearchBarState` + `ExpandedFullScreenSearchBar`，**就地展开**——影片导航页的 48×48dp `FilledTonalButton` 搜索按钮固定居左，`Tune` 与 48×48dp 内容库按钮固定居右；主选择项位于搜索右侧，全部控件同高、同圆角，默认透明；主选择项使用 `titleMedium`、`onSurface` 与 18dp 向下折角，展开时折角旋转 180°，文字与折角切为 `primary`，容器不变色；点击后由显式 `Animatable` 时间线驱动整个工具框从其真实位置扩展到全屏，提交与返回复用同一进度；使用 `defaultSpatialSpec` 弹簧并限制进度为 0…1，首帧继承工具框的圆角，展开容器沿用 `surfaceContainerHigh` 底色与轮廓；输入框按原生公式在工具框顶部与最终顶部间距之间插值，点击时冻结工具框边界，Dialog 不变暗背景且关闭窗口自身动画，展开态始终提供返回按钮；提交后同屏显示结果，结果页支持排序与过滤，所有视频搜索通过 `ListQueryStore` 的 `/search` 组共享同一套用户口径，不按关键词拆分；原位置的返回按钮先恢复原关键词输入，再次返回清空文字并退出搜索；输入框右侧按钮只清空文字、不退出。各一级页外框统一为透明 `LiquidToolbar`，通过相同 key 的 `sharedBounds` 在页签横滑时保持固定，正文继续横滑；左侧搜索使用独立 52dp 圆形 `LiquidGlassIsland`，主选项移出玻璃，右侧一或两个操作共用 52dp 高玻璃胶囊；玻璃岛由 48dp 按钮与四周各 2dp 内边距组成，按钮内图标仍为 24dp，单图标外缘留白 14dp；双图标按钮不额外增加间距，两个图标各向中线移动 1dp，中心距缩至 46dp，触摸区域仍为 48dp 且不重叠，各岛通过 Backdrop 2.0.1 `drawBackdrop` 共享采样实际滚动内容，不嵌套折射；工具行悬浮于滚动内容之上，顶部保留状态栏半透明底色，渐隐越过玻璃下沿 8dp，按钮不使用阴影；无采样环境的列表页保留胶囊 `Surface` 回退。详情番号搜索复用 `SearchHost` 的全宽 `SearchBar` 形态作为二级路由，以保留返回详情的导航语义
 - ✅ **新建片单**：站点只有 Blade 表单（`/playlists/create`），先 GET 读 `_token` 与字段名再 urlencoded POST；实测建出 `test` 后列表自动刷新
 - ✅ **编辑 / 删除片单**：详情页页头「编辑」→ 改名/描述/公开 + 删除（二次确认）；实测改名 `test→test2`、删除后列表只剩 `精选`
 - ✅ **M3E 主题与组件**：`MaterialExpressiveTheme` + `MotionScheme.expressive()`；二级页统一 `PageTopBar`（up 图标 + Tooltip）；底栏导航项自绘并使用 `Role.Tab`；转圈换 `LoadingIndicator`；首页指南使用可点击 `Card`，影片页支持下拉刷新（`PullToRefreshBox`）；影片与漫画只保留高频主选项，排序、过滤与分类统一收进 48dp `Tune` + `MissuBottomSheet` 两列分组单选抽屉，打开时跳过部分展开，按内容自然高度完整展开，仅小屏或大字体时滚动，选择后立即生效并关闭
@@ -83,7 +83,7 @@
 | material3 / ui / ui-tooling-preview / debug ui-tooling | 由 BOM 决定 | UI；M3E 组件（ShortNavigationBar / LoadingIndicator / ToggleButton 组）也在这里 |
 | runtime-tracing | 由 BOM 决定 | Android CLI Profiler 的 Compose composition/recomposition trace |
 | material-icons-extended | 由 BOM 决定 | 全界面统一 Outlined 图标；导航选中态与已收藏等明确状态用 Filled，release 由 R8 移除未使用字形 |
-| Haze core + haze-glass | 2.1.0 | 搜索工具框与底部导航的后方内容采样、液态玻璃材质；明暗响应显式跟随 `LocalDarkTheme`，覆盖应用强制明暗与系统设置不一致的情况；不提供 UI 控件，不支持的环境自动降级 |
+| Backdrop | 2.0.1 | 搜索工具框与底部导航的后方内容采样、模糊、边缘折射和色散；`layerBackdrop` 采集内容，玻璃通过兄弟节点 `drawBackdrop` 绘制；不提供 UI 控件，Android 13 以下由库自动降级 |
 | activity-compose | 1.13.0 | `setContent` / `enableEdgeToEdge` |
 | lifecycle-viewmodel-compose / lifecycle-runtime-compose | 2.11.0 | `viewModel()` / 生命周期感知的 `collectAsStateWithLifecycle()` |
 | navigation-compose | 2.10.2 | `NavHost` 单 Activity 路由 |
@@ -471,6 +471,8 @@ Compose UI 回归测试改在 Robolectric JVM 上执行，不依赖该设备的 
 | `src/api/missav.ts` 的 22 个函数 | 同名 Kotlin 函数，签名对齐便于对照 |
 
 ## 已知坑（都踩过并已解决）
+
+**RenderThread 渲染树栈溢出（2026-11-24，Backdrop 迁移验收中）**：漫画阅读连续翻页时，真机在 21:51、21:54、22:06 三次以 `SIGSEGV / SEGV_ACCERR` 退出；崩溃线程均为 `RenderThread`，`libhwui` 的 `RenderNode.prepareTreeImpl` / `SkiaDisplayList.prepareListAndChildren` 重复至 512 帧，系统判定 stack overflow。不是 Kotlin 异常、系统清理或低内存终止。首条同类记录出现在当日 Haze 液态玻璃接入之后，关闭全部 Haze source / glass 路径并回退普通表面后，用户按原路径阅读未再出现崩溃。随后按用户决定移除 Haze、迁移 Backdrop 2.0.1：`layerBackdrop` 只采集内容，玻璃以兄弟节点 `drawBackdrop` 绘制，不在自身采集子树内采样；嵌套玻璃须使用官方 `exportedBackdrop`，不能让采集层和读取层互相包含。换库本身不构成根因证明，仍需按漫画翻页、页签切换和底部抽屉路径验收。
 
 **adb 只有一份**：在 SDK 里（`D:\Android\Sdk\platform-tools\adb.exe`），用户级 `ADB` 与 `ANDROID_HOME` 都指向 SDK。
 

@@ -95,6 +95,8 @@ import app.missu.data.store.UsageStatsStore
 import app.missu.ui.components.ContentLibraryButton
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.LocalTabAnimatedVisibilityScope
+import app.missu.ui.components.liquidGlass
+import app.missu.ui.components.rememberLiquidBackdrop
 import app.missu.ui.components.PageSurface
 import app.missu.ui.components.ProvideHeroVisibility
 import app.missu.ui.components.rememberLiquidGlassStyle
@@ -117,10 +119,7 @@ import app.missu.ui.search.SearchUiState
 import app.missu.ui.search.SearchViewModel
 import app.missu.ui.literature.LiteratureViewModel
 import app.missu.ui.literature.LiteratureNavigationScreen
-import dev.chrisbanes.haze.HazeInput
-import dev.chrisbanes.haze.glass.hazeGlass
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
+import com.kyant.backdrop.backdrops.layerBackdrop
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -183,7 +182,7 @@ internal fun TabsHost(
     val startTab = topLevels.first().route
     BackHandler(enabled = tabRoute != startTab) { onTabChange(startTab) }
 
-    val glassState = rememberHazeState()
+    val glassState = rememberLiquidBackdrop()
     val navigationShape = RoundedCornerShape(32.dp)
     val navigationHeight = 60.dp
     val navigationStyle = rememberLiquidGlassStyle(navigationShape)
@@ -199,7 +198,7 @@ internal fun TabsHost(
         ) {
             AnimatedContent(
                 targetState = tabRoute,
-                modifier = Modifier.fillMaxSize().hazeSource(glassState),
+                modifier = Modifier.fillMaxSize().layerBackdrop(glassState),
                 transitionSpec = {
                     val forward = topLevels.indexOfFirst { it.route == targetState } >
                         topLevels.indexOfFirst { it.route == initialState }
@@ -445,10 +444,7 @@ internal fun TabsHost(
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
                     .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
-                    .hazeGlass(
-                        input = HazeInput.Sources(glassState),
-                        style = navigationStyle,
-                    )
+                    .liquidGlass(glassState, navigationStyle)
                     .clip(navigationShape),
                 contentAlignment = Alignment.Center,
             ) {
