@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,6 +77,9 @@ import app.missu.ui.components.MissuBottomSheet
 import app.missu.ui.components.PageStateTransition
 import app.missu.ui.components.TooltipIconButton
 import coil3.compose.rememberAsyncImagePainter
+import coil3.request.ImageRequest
+import coil3.request.maxBitmapSize
+import coil3.size.Size
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
@@ -428,8 +432,15 @@ private fun ChapterEnd(
 private fun ComicReaderImage(page: ComicImage, index: Int) {
     var pageRatio by remember(page.url) { mutableFloatStateOf(1f) }
     val url = remember(page) { comicImageUrl(page) }
+    val context = LocalContext.current
+    val request = remember(url) {
+        ImageRequest.Builder(context)
+            .data(url)
+            .maxBitmapSize(Size.ORIGINAL)
+            .build()
+    }
     val painter = rememberAsyncImagePainter(
-        model = url,
+        model = request,
         contentScale = ContentScale.FillWidth,
         onSuccess = { state ->
             val size = state.painter.intrinsicSize
