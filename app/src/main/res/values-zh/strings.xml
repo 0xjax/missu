@@ -32,6 +32,13 @@
     <string name="comic_chapters">共 %1$d 话</string>
     <string name="comic_no_chapters">暂无可用章节</string>
     <string name="comic_reader_empty">本章没有可阅读的图片</string>
+    <string name="comic_chapter_finished">%1$s · 本章完</string>
+    <string name="comic_previous_chapter">上一章</string>
+    <string name="comic_next_chapter_title">下一章：%1$s</string>
+    <string name="comic_last_chapter">已是最后一章</string>
+    <string name="comic_chapter_directory">章节目录</string>
+    <string name="comic_view_detail">作品介绍与完整详情</string>
+    <string name="comic_current_chapter">当前章节</string>
     <string name="comic_page_number">第 %1$d 页</string>
     <string name="comic_order_ascending">正序</string>
     <string name="comic_order_descending">倒序</string>
@@ -44,7 +51,7 @@
     <string name="comic_favorite_add">收藏漫画</string>
     <string name="comic_favorite_remove">取消收藏</string>
     <string name="comic_favorites_empty_title">还没有收藏</string>
-    <string name="comic_favorites_empty_subtitle">在漫画详情页收藏后，会出现在这里</string>
+    <string name="comic_favorites_empty_subtitle">收藏漫画后，会出现在这里</string>
     <string name="comic_search_current_source">当前源站</string>
     <string name="comic_search_all_sources">全部源站</string>
     <string name="comic_search_view_all">查看全部</string>

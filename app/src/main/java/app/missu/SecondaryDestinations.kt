@@ -57,6 +57,7 @@ import app.missu.ui.comics.ComicDetailUiState
 import app.missu.ui.comics.ComicLibraryScreen
 import app.missu.ui.comics.ComicDetailViewModel
 import app.missu.ui.comics.ComicReaderScreen
+import app.missu.ui.comics.ComicReaderUiState
 import app.missu.ui.comics.ComicReaderViewModel
 import app.missu.ui.detail.DetailScreen
 import app.missu.ui.detail.DetailViewModel
@@ -253,8 +254,13 @@ internal fun NavGraphBuilder.secondaryDestinations(
                     )
                 },
                 onOpenFavorite = { entry ->
+                    val history = entries.firstOrNull {
+                        it.source == entry.source && it.mangaId == entry.mangaId
+                    }
                     navController.navigate(
-                        "comic/detail?s=${Uri.encode(entry.source.id)}&id=${Uri.encode(entry.mangaId)}",
+                        "comic/reader?s=${Uri.encode(entry.source.id)}&m=${Uri.encode(entry.mangaId)}" +
+                            "&c=${Uri.encode(history?.chapterId.orEmpty())}" +
+                            "&t=${Uri.encode(history?.chapterTitle.orEmpty())}&p=${history?.page ?: 0}",
                     )
                 },
                 onClear = comicHistoryStore::clear,
@@ -335,20 +341,52 @@ internal fun NavGraphBuilder.secondaryDestinations(
         val title = Uri.decode(entry.arguments?.getString("t").orEmpty())
         val initialPage = entry.arguments?.getInt("p") ?: 0
         val viewModel: ComicReaderViewModel = viewModel(
-            key = "comic-reader-${source.id}-$chapterId",
-            factory = missuViewModelFactory { ComicReaderViewModel(comicRepository, source, mangaId, chapterId) },
+            key = "comic-reader-${source.id}-$mangaId",
+            factory = missuViewModelFactory {
+                ComicReaderViewModel(comicRepository, source, mangaId, chapterId, title, initialPage)
+            },
         )
         val state by viewModel.state.collectAsStateWithLifecycle()
+        val comicFavorites by comicFavoriteStore.entries.collectAsStateWithLifecycle()
         LaunchedEffect(source, chapterId) { viewModel.loadIfNeeded() }
-        PageSurface {
+        PageSurface(contentInset = false) {
             ComicReaderScreen(
                 title = title,
                 state = state,
                 onRetry = viewModel::load,
                 onBack = onGoBack,
-                initialPage = initialPage,
+                onOpenChapter = viewModel::openChapter,
+                onChapterChange = { detail, chapter, page ->
+                    comicHistoryStore.record(
+                        ComicHistoryEntry(
+                            source = source,
+                            mangaId = mangaId,
+                            title = detail.title,
+                            cover = detail.cover,
+                            chapterId = chapter.id,
+                            chapterTitle = chapter.title,
+                            page = page,
+                            updatedAt = System.currentTimeMillis(),
+                        ),
+                    )
+                },
+                favorite = comicFavorites.any { it.source == source && it.mangaId == mangaId },
+                onToggleFavorite = { detail -> comicFavoriteStore.toggle(source, detail) },
+                onOpenDetail = {
+                    navController.navigate(
+                        "comic/detail?s=${Uri.encode(source.id)}&id=${Uri.encode(mangaId)}",
+                    )
+                },
                 onPageChange = { page ->
-                    comicHistoryStore.updatePosition(source, mangaId, chapterId, page)
+                    (state as? ComicReaderUiState.Content)?.let { current ->
+                        comicHistoryStore.updatePosition(
+                            source,
+                            mangaId,
+                            current.chapter.id,
+                            current.chapter.title,
+                            page,
+                        )
+                    }
                 },
             )
         }

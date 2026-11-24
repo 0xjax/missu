@@ -33,11 +33,18 @@ class ComicHistoryStore(context: Context) {
         write(next)
     }
 
-    fun updatePosition(source: ComicSource, mangaId: String, chapterId: String, page: Int) {
+    fun updatePosition(
+        source: ComicSource,
+        mangaId: String,
+        chapterId: String,
+        chapterTitle: String,
+        page: Int,
+    ) {
         val current = _entries.value.firstOrNull { it.source == source && it.mangaId == mangaId } ?: return
         record(
             current.copy(
                 chapterId = chapterId,
+                chapterTitle = chapterTitle,
                 page = page.coerceAtLeast(0),
                 updatedAt = System.currentTimeMillis(),
             ),

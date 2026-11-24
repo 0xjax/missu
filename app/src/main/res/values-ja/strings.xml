@@ -32,6 +32,13 @@
     <string name="comic_chapters">全 %1$d 話</string>
     <string name="comic_no_chapters">利用可能な話がありません</string>
     <string name="comic_reader_empty">この話にはページがありません</string>
+    <string name="comic_chapter_finished">%1$s · 読了</string>
+    <string name="comic_previous_chapter">前の話</string>
+    <string name="comic_next_chapter_title">次の話：%1$s</string>
+    <string name="comic_last_chapter">最終話です</string>
+    <string name="comic_chapter_directory">話の一覧</string>
+    <string name="comic_view_detail">作品紹介と詳細</string>
+    <string name="comic_current_chapter">現在の話</string>
     <string name="comic_page_number">%1$d ページ</string>
     <string name="comic_order_ascending">昇順</string>
     <string name="comic_order_descending">降順</string>
@@ -44,7 +51,7 @@
     <string name="comic_favorite_add">お気に入りに追加</string>
     <string name="comic_favorite_remove">お気に入りから削除</string>
     <string name="comic_favorites_empty_title">お気に入りはまだありません</string>
-    <string name="comic_favorites_empty_subtitle">漫画の詳細ページで追加すると、ここに表示されます</string>
+    <string name="comic_favorites_empty_subtitle">漫画をお気に入りに追加すると、ここに表示されます</string>
     <string name="comic_search_current_source">現在のソース</string>
     <string name="comic_search_all_sources">すべてのソース</string>
     <string name="comic_search_view_all">すべて見る</string>

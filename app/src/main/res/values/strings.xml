@@ -38,6 +38,13 @@
     <string name="comic_chapters">%1$d chapters</string>
     <string name="comic_no_chapters">No chapters available</string>
     <string name="comic_reader_empty">No pages in this chapter</string>
+    <string name="comic_chapter_finished">%1$s · Finished</string>
+    <string name="comic_previous_chapter">Previous chapter</string>
+    <string name="comic_next_chapter_title">Next: %1$s</string>
+    <string name="comic_last_chapter">You have reached the last chapter</string>
+    <string name="comic_chapter_directory">Chapter directory</string>
+    <string name="comic_view_detail">Synopsis and full details</string>
+    <string name="comic_current_chapter">Current chapter</string>
     <string name="comic_page_number">Page %1$d</string>
     <string name="comic_order_ascending">Ascending</string>
     <string name="comic_order_descending">Descending</string>

@@ -2,6 +2,7 @@ package app.missu.ui.comics
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.missu.data.comic.ComicChapter
 import app.missu.data.comic.ComicDetail
 import app.missu.data.comic.ComicImage
 import app.missu.data.comic.ComicRepository
@@ -10,6 +11,8 @@ import app.missu.data.store.ComicPreferencesStore
 import app.missu.ui.common.UiMessage
 import app.missu.ui.common.toUiMessage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -60,19 +63,31 @@ class ComicDetailViewModel(
 
 sealed interface ComicReaderUiState {
     data object Loading : ComicReaderUiState
-    data object Empty : ComicReaderUiState
     data class Error(val message: UiMessage) : ComicReaderUiState
-    data class Content(val pages: List<ComicImage>) : ComicReaderUiState
+    data class Content(
+        val detail: ComicDetail,
+        val chapter: ComicChapter,
+        val pages: List<ComicImage>,
+        val previousChapter: ComicChapter?,
+        val nextChapter: ComicChapter?,
+        val initialPage: Int,
+        val switchTarget: ComicChapter? = null,
+        val switchError: UiMessage? = null,
+    ) : ComicReaderUiState
 }
 
 class ComicReaderViewModel(
     private val repository: ComicRepository,
     private val source: ComicSource,
     private val mangaId: String,
-    private val chapterId: String,
+    private val initialChapterId: String,
+    private val initialChapterTitle: String,
+    private val initialPage: Int,
 ) : ViewModel() {
     private val _state = MutableStateFlow<ComicReaderUiState>(ComicReaderUiState.Loading)
     val state: StateFlow<ComicReaderUiState> = _state.asStateFlow()
+    private var detail: ComicDetail? = null
+    private var currentChapterId = initialChapterId
 
     fun loadIfNeeded() {
         if (_state.value !is ComicReaderUiState.Loading) return
@@ -83,13 +98,77 @@ class ComicReaderViewModel(
         _state.value = ComicReaderUiState.Loading
         viewModelScope.launch {
             _state.value = try {
-                val pages = repository[source].getChapterPages(mangaId, chapterId)
-                if (pages.isEmpty()) ComicReaderUiState.Empty else ComicReaderUiState.Content(pages)
+                loadContent(currentChapterId, initialPage)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 ComicReaderUiState.Error(error.toUiMessage())
             }
         }
+    }
+
+    fun openChapter(chapter: ComicChapter) {
+        val current = _state.value as? ComicReaderUiState.Content ?: return
+        if (current.switchTarget != null && current.switchError == null) return
+        _state.value = current.copy(switchTarget = chapter, switchError = null)
+        viewModelScope.launch {
+            _state.value = try {
+                val pages = repository[source].getChapterPages(mangaId, chapter.id)
+                currentChapterId = chapter.id
+                contentState(current.detail, chapter, pages, initialPage = 0)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                current.copy(switchTarget = chapter, switchError = error.toUiMessage())
+            }
+        }
+    }
+
+    private suspend fun loadContent(chapterId: String, initialPage: Int): ComicReaderUiState.Content =
+        coroutineScope {
+            val detailRequest = async {
+                detail ?: repository[source].getDetail(mangaId).also { detail = it }
+            }
+            val pagesRequest = if (chapterId.isNotEmpty()) {
+                async { repository[source].getChapterPages(mangaId, chapterId) }
+            } else {
+                null
+            }
+            val loadedDetail = detailRequest.await()
+            val chapter = if (chapterId.isEmpty()) {
+                loadedDetail.chapters.firstOrNull()
+            } else {
+                loadedDetail.chapters.firstOrNull { it.id == chapterId }
+                    ?: ComicChapter(chapterId, initialChapterTitle)
+            }
+            val pages = when {
+                chapter == null -> emptyList()
+                pagesRequest != null -> pagesRequest.await()
+                else -> repository[source].getChapterPages(mangaId, chapter.id)
+            }
+            currentChapterId = chapter?.id.orEmpty()
+            contentState(
+                loadedDetail,
+                chapter ?: ComicChapter(id = "", title = loadedDetail.title),
+                pages,
+                initialPage,
+            )
+        }
+
+    private fun contentState(
+        detail: ComicDetail,
+        chapter: ComicChapter,
+        pages: List<ComicImage>,
+        initialPage: Int,
+    ): ComicReaderUiState.Content {
+        val index = detail.chapters.indexOfFirst { it.id == chapter.id }
+        return ComicReaderUiState.Content(
+            detail = detail,
+            chapter = chapter,
+            pages = pages,
+            previousChapter = detail.chapters.getOrNull(index - 1).takeIf { index > 0 },
+            nextChapter = detail.chapters.getOrNull(index + 1).takeIf { index >= 0 },
+            initialPage = initialPage,
+        )
     }
 }
