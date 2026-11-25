@@ -9,6 +9,7 @@ import app.missu.data.api.SourceConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.CookieJar
+import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -31,16 +32,36 @@ class ComicHttpClient(
         url: String,
         referer: String? = null,
         accept: String = "text/html,application/xhtml+xml,application/json",
+    ): String = execute(url, referer, accept) { it }
+
+    suspend fun postForm(
+        url: String,
+        fields: Map<String, String>,
+        referer: String? = null,
+        accept: String = "text/html,application/xhtml+xml,application/json",
+    ): String = execute(url, referer, accept) { builder ->
+        val body = FormBody.Builder()
+            .apply { fields.forEach { (name, value) -> add(name, value) } }
+            .build()
+        builder.post(body)
+    }
+
+    private suspend fun execute(
+        url: String,
+        referer: String?,
+        accept: String,
+        method: (Request.Builder) -> Request.Builder,
     ): String = withContext(Dispatchers.IO) {
         var verified = false
         repeat(REQUEST_ATTEMPTS) {
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", userAgent)
-                .header("Accept", accept)
-                .header("Accept-Language", SourceConfig.acceptLanguage())
-                .apply { referer?.let { header("Referer", it) } }
-                .build()
+            val request = method(
+                Request.Builder()
+                    .url(url)
+                    .header("User-Agent", userAgent)
+                    .header("Accept", accept)
+                    .header("Accept-Language", SourceConfig.acceptLanguage())
+                    .apply { referer?.let { header("Referer", it) } },
+            ).build()
             client.newCall(request).execute().use { response ->
                 val body = response.body.string()
                 if (response.isChallenge(body)) {
@@ -51,7 +72,7 @@ class ComicHttpClient(
                     result.html?.takeIf { it.isNotBlank() }?.let { return@withContext it }
                     verified = true
                 } else {
-                    if (!response.isSuccessful) throw HttpStatusException(response.code)
+                    if (!response.isSuccessful) throw HttpStatusException(response.code, body)
                     return@withContext body
                 }
             }

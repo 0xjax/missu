@@ -11,6 +11,9 @@ enum class ComicSource(
     JMIC("jmic", "18Comic", "https://18comic.ink"),
     KALAM("kalam", "卡拉漫画", "https://www.kalamhw.com", supportsLatest = false),
     MYCOMIC("mycomic", "MyComic", "https://mycomic.com/cn"),
+    TOONZ("toonz", "Toonz", "https://toonz.to"),
+    MANHWADEN("manhwaden", "ManhwaDen", "https://www.manhwaden.com"),
+    COMIX("comix", "Comix", "https://comix.to"),
     ;
 
     companion object {

@@ -4,7 +4,7 @@ package app.missu.data.api
 class InvalidCredentialsException : Exception("邮箱或密码错误")
 
 /** 请求失败（非 2xx）。 */
-class HttpStatusException(val status: Int) : Exception("请求失败（HTTP $status）")
+class HttpStatusException(val status: Int, val body: String? = null) : Exception("请求失败（HTTP $status）")
 
 /** 命中 Cloudflare 人机验证：需要 WebView 走一遍并共享 Cookie 后重试。 */
 class ChallengeException : Exception("人机验证未通过")

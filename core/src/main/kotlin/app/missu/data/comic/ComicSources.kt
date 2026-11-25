@@ -28,6 +28,9 @@ fun createComicRepository(
                 ),
             ),
             MyComicApi(client()),
+            ToonzApi(client()),
+            ManhwaDenApi(client()),
+            ComixApi(client()),
         ),
     )
 }
