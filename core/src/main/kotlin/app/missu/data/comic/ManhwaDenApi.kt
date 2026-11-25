@@ -1,11 +1,14 @@
 package app.missu.data.comic
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 
-// NOTE: 列表、详情和阅读由服务端直出 HTML；搜索优先使用站点脚本的 JSON 接口，章节走 ajax/chapters。
+// NOTE: 搜索 JSON 没有封面字段，需从作品详情 HTML 补取；列表和阅读也解析直出 HTML，章节走 ajax/chapters。
 class ManhwaDenApi(
     private val client: ComicHttpClient,
 ) : ComicSourceApi {
@@ -30,7 +33,16 @@ class ManhwaDenApi(
             val id = MANGA_PATH.find(path)?.groupValues?.get(1) ?: return@mapNotNull null
             ComicSummary(id = id, title = result["title"].text().orEmpty())
         }.orEmpty()
-        return ComicListPage(items)
+        val itemsWithCovers = coroutineScope {
+            items.map { item ->
+                async {
+                    val detailUrl = absolute("/manga/${item.id}/")
+                    val cover = document(detailUrl).selectFirst(".summary_image img")?.imageUrl()
+                    item.copy(cover = cover?.let { ComicImage(it, detailUrl) })
+                }
+            }.awaitAll()
+        }
+        return ComicListPage(itemsWithCovers)
     }
 
     override suspend fun getDetail(id: String): ComicDetail {

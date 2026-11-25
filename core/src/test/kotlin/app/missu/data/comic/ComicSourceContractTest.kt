@@ -226,12 +226,15 @@ class ComicSourceContractTest {
 
     @Test
     fun manhwaDenReadsJsonSearch() = runBlocking {
-        val api = ManhwaDenApi(client(MANHWADEN_SEARCH))
+        val api = ManhwaDenApi(client { url ->
+            if ("/wp-admin/admin-ajax.php" in url) MANHWADEN_SEARCH else MANHWADEN_DETAIL
+        })
         val page = api.search("jinx", 1)
 
         assertEquals(5, page.items.size)
         assertEquals("jinx-animation", page.items.first().id)
         assertEquals("Jinx Animation", page.items.first().title)
+        assertEquals("https://www.manhwaden.com/wp-content/uploads/2023/08/Our-Sunny-Days.jpg", page.items.first().cover?.url)
         assertEquals("jinx", page.items[3].id)
         assertEquals(null, page.nextPage)
     }
