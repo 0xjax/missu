@@ -46,6 +46,7 @@
     <string name="comic_view_detail">Synopsis and full details</string>
     <string name="comic_current_chapter">Current chapter</string>
     <string name="comic_page_number">Page %1$d</string>
+    <string name="comic_page_load_failed">Page %1$d failed to load</string>
     <string name="comic_order_ascending">Ascending</string>
     <string name="comic_order_descending">Descending</string>
     <string name="comic_history_title">Comic history</string>

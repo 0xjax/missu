@@ -40,6 +40,7 @@
     <string name="comic_view_detail">作品紹介と詳細</string>
     <string name="comic_current_chapter">現在の話</string>
     <string name="comic_page_number">%1$d ページ</string>
+    <string name="comic_page_load_failed">%1$d ページを読み込めませんでした</string>
     <string name="comic_order_ascending">昇順</string>
     <string name="comic_order_descending">降順</string>
     <string name="comic_history_title">漫画の記録</string>

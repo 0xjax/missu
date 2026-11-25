@@ -118,9 +118,10 @@ dependencies {
     ksp(libs.room3.compiler)
     implementation(libs.sqlite.bundled)
 
-    // 图片：Coil 3（Compose 原生 API + 自带内存/磁盘缓存）。
+    // 图片：Coil 3（Compose 原生 API + 自带内存/磁盘缓存），专用解码器处理系统无法解码的超长 AVIF。
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+    implementation(libs.avif.coder.coil)
 
     // 播放：Media3（ExoPlayer）。
     // NOTE: Media3 1.x 把 HLS 拆成独立模块——只加 media3-exoplayer 会在 setMediaItem 时

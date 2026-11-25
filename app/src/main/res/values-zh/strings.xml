@@ -40,6 +40,7 @@
     <string name="comic_view_detail">作品介绍与完整详情</string>
     <string name="comic_current_chapter">当前章节</string>
     <string name="comic_page_number">第 %1$d 页</string>
+    <string name="comic_page_load_failed">第 %1$d 页加载失败</string>
     <string name="comic_order_ascending">正序</string>
     <string name="comic_order_descending">倒序</string>
     <string name="comic_history_title">漫画记录</string>

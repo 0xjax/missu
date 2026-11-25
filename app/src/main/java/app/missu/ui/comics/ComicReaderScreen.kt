@@ -47,9 +47,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -76,6 +78,7 @@ import app.missu.ui.components.LoadingHint
 import app.missu.ui.components.MissuBottomSheet
 import app.missu.ui.components.PageStateTransition
 import app.missu.ui.components.TooltipIconButton
+import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
 import coil3.request.maxBitmapSize
@@ -431,28 +434,61 @@ private fun ChapterEnd(
 @Composable
 private fun ComicReaderImage(page: ComicImage, index: Int) {
     var pageRatio by remember(page.url) { mutableFloatStateOf(1f) }
+    var retryCount by remember(page.url) { mutableIntStateOf(0) }
     val url = remember(page) { comicImageUrl(page) }
     val context = LocalContext.current
-    val request = remember(url) {
-        ImageRequest.Builder(context)
-            .data(url)
-            .maxBitmapSize(Size.ORIGINAL)
-            .build()
-    }
-    val painter = rememberAsyncImagePainter(
-        model = request,
-        contentScale = ContentScale.FillWidth,
-        onSuccess = { state ->
-            val size = state.painter.intrinsicSize
-            if (size.width.isFinite() && size.height.isFinite() && size.width > 0f && size.height > 0f) {
-                pageRatio = size.width / size.height
+    key(retryCount) {
+        val request = remember(url) {
+            ImageRequest.Builder(context)
+                .data(url)
+                .maxBitmapSize(Size.ORIGINAL)
+                .build()
+        }
+        val painter = rememberAsyncImagePainter(
+            model = request,
+            contentScale = ContentScale.FillWidth,
+            onSuccess = { state ->
+                val size = state.painter.intrinsicSize
+                if (size.width.isFinite() && size.height.isFinite() && size.width > 0f && size.height > 0f) {
+                    pageRatio = size.width / size.height
+                }
+            },
+        )
+        val painterState by painter.state.collectAsState()
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(pageRatio)
+                .background(Color(0xFF121212)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painter,
+                contentDescription = stringResource(R.string.comic_page_number, index + 1),
+                contentScale = ContentScale.FillWidth,
+                modifier = Modifier.fillMaxSize(),
+            )
+            when (painterState) {
+                is AsyncImagePainter.State.Success -> Unit
+                is AsyncImagePainter.State.Error -> Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(32.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.comic_page_load_failed, index + 1),
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                    FilledTonalButton(
+                        onClick = { retryCount += 1 },
+                        modifier = Modifier.padding(top = 16.dp),
+                    ) {
+                        Text(stringResource(R.string.common_retry))
+                    }
+                }
+                else -> LoadingIndicator()
             }
-        },
-    )
-    Image(
-        painter = painter,
-        contentDescription = stringResource(R.string.comic_page_number, index + 1),
-        contentScale = ContentScale.FillWidth,
-        modifier = Modifier.fillMaxWidth().aspectRatio(pageRatio),
-    )
+        }
+    }
 }

@@ -93,6 +93,7 @@ import coil3.ImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.request.crossfade
+import com.github.awxkee.avifcoil.decoder.HeifDecoder
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlinx.coroutines.CancellationException
@@ -143,6 +144,7 @@ private fun MissuRoot() {
     setSingletonImageLoaderFactory { imageContext ->
         ImageLoader.Builder(imageContext)
             .components {
+                add(HeifDecoder.Factory())
                 add(OkHttpNetworkFetcherFactory(callFactory = { dependencies.httpClient }))
             }
             .crossfade(true)
