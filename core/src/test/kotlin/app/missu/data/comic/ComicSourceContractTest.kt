@@ -3,6 +3,7 @@ package app.missu.data.comic
 import app.missu.data.api.MemoryCookieJar
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -189,6 +190,28 @@ class ComicSourceContractTest {
         assertEquals("Return of the Blossoming Blade", page.items.single().title)
         assertEquals("https://comix.to/images/covers/52/5b/cover.jpg", page.items.single().cover?.url)
         assertEquals(2, page.nextPage)
+    }
+
+    @Test
+    fun comixSearchesAllContentRatingsWithoutChangingBrowseDefaults() = runBlocking {
+        val requestedUrls = mutableListOf<String>()
+        val api = ComixApi(client { url ->
+            requestedUrls += url
+            COMIX_LIST
+        })
+
+        api.getComics(ComicFeed.POPULAR, 1)
+        api.search("the maid", 1)
+
+        val browseUrl = requestedUrls[0].toHttpUrl()
+        assertEquals(listOf("safe", "suggestive"), List(2) { browseUrl.queryParameter("content_rating[$it]") })
+        assertEquals(null, browseUrl.queryParameter("content_rating[2]"))
+        val searchUrl = requestedUrls[1].toHttpUrl()
+        assertEquals(
+            listOf("safe", "suggestive", "erotica", "pornographic"),
+            List(4) { searchUrl.queryParameter("content_rating[$it]") },
+        )
+        assertEquals(null, searchUrl.queryParameter("content_rating[4]"))
     }
 
     @Test

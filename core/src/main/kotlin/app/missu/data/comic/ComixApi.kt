@@ -14,8 +14,17 @@ class ComixApi(
         return parseList(request("/manga", listParams(page, "keyword" to null, "order" to order)))
     }
 
-    override suspend fun search(query: String, page: Int): ComicListPage =
-        parseList(request("/manga", listParams(page, "keyword" to query, "order" to "relevance")))
+    override suspend fun search(query: String, page: Int): ComicListPage = parseList(
+        request(
+            "/manga",
+            listParams(
+                page,
+                "keyword" to query,
+                "order" to "relevance",
+                contentRatings = SEARCH_CONTENT_RATINGS,
+            ),
+        ),
+    )
 
     override suspend fun getDetail(id: String): ComicDetail {
         val detail = request("/manga/$id")
@@ -84,14 +93,18 @@ class ComixApi(
         return ComicListPage(items, if (hasNext) page + 1 else null)
     }
 
-    private fun listParams(page: Int, keyword: Pair<String, String?>, order: Pair<String, String>): List<Pair<String, String>> =
-        buildList {
-            add("page" to page.toString())
-            add("limit" to PAGE_SIZE.toString())
-            keyword.second?.let { add(keyword.first to it) }
-            add("order[${order.second}]" to "desc")
-            CONTENT_RATINGS.forEachIndexed { index, rating -> add("content_rating[$index]" to rating) }
-        }
+    private fun listParams(
+        page: Int,
+        keyword: Pair<String, String?>,
+        order: Pair<String, String>,
+        contentRatings: List<String> = BROWSE_CONTENT_RATINGS,
+    ): List<Pair<String, String>> = buildList {
+        add("page" to page.toString())
+        add("limit" to PAGE_SIZE.toString())
+        keyword.second?.let { add(keyword.first to it) }
+        add("order[${order.second}]" to "desc")
+        contentRatings.forEachIndexed { index, rating -> add("content_rating[$index]" to rating) }
+    }
 
     private suspend fun request(path: String, params: List<Pair<String, String>> = emptyList()): JsonObject {
         var refreshed = false
@@ -126,6 +139,7 @@ class ComixApi(
         const val API_BASE = "https://comix.to/api/v1"
         const val PAGE_SIZE = 28
         const val CHAPTER_PAGE_SIZE = 20
-        val CONTENT_RATINGS = listOf("safe", "suggestive")
+        val BROWSE_CONTENT_RATINGS = listOf("safe", "suggestive")
+        val SEARCH_CONTENT_RATINGS = listOf("safe", "suggestive", "erotica", "pornographic")
     }
 }
