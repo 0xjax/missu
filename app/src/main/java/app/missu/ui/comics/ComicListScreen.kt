@@ -21,7 +21,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -41,7 +40,6 @@ import app.missu.ui.components.LoadingHint
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.PageStateTransition
 import coil3.compose.AsyncImage
-import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /** 全局漫画卡片列数，浏览与内容库共用。 */
 val LocalComicGridColumns = compositionLocalOf { 3 }
@@ -53,24 +51,13 @@ fun ComicCover(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
 ) {
-    val url = remember(image) { comicImageUrl(image) }
+    val url = image?.url
     AsyncImage(
         model = url,
         contentDescription = contentDescription,
         contentScale = contentScale,
         modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainer),
     )
-}
-
-internal fun comicImageUrl(image: ComicImage?): String? = image?.let {
-    if (it.scrambleId == null) {
-        it.url
-    } else {
-        it.url.toHttpUrl().newBuilder()
-            .addQueryParameter("_missu_scramble", it.scrambleId.toString())
-            .build()
-            .toString()
-    }
 }
 
 @Composable

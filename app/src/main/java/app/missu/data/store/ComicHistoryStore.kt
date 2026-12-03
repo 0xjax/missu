@@ -65,15 +65,15 @@ class ComicHistoryStore(context: Context) {
                 val mangaId = json.optString("mangaId").ifEmpty { return@mapNotNull null }
                 val chapterId = json.optString("chapterId").ifEmpty { return@mapNotNull null }
                 val coverUrl = json.optString("coverUrl").ifEmpty { null }
+                val source = ComicSource.fromIdOrNull(json.optString("source")) ?: return@mapNotNull null
                 ComicHistoryEntry(
-                    source = ComicSource.fromId(json.optString("source")),
+                    source = source,
                     mangaId = mangaId,
                     title = json.optString("title"),
                     cover = coverUrl?.let {
                         ComicImage(
                             url = it,
                             referer = json.optString("coverReferer").ifEmpty { null },
-                            scrambleId = json.optLong("scrambleId").takeIf { value -> value > 0L },
                         )
                     },
                     chapterId = chapterId,
@@ -95,7 +95,6 @@ class ComicHistoryStore(context: Context) {
                     put("title", entry.title)
                     put("coverUrl", entry.cover?.url.orEmpty())
                     put("coverReferer", entry.cover?.referer.orEmpty())
-                    put("scrambleId", entry.cover?.scrambleId ?: 0L)
                     put("chapterId", entry.chapterId)
                     put("chapterTitle", entry.chapterTitle)
                     put("page", entry.page)

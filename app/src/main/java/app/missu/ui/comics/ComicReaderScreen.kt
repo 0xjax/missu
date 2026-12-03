@@ -435,7 +435,7 @@ private fun ChapterEnd(
 private fun ComicReaderImage(page: ComicImage, index: Int) {
     var pageRatio by remember(page.url) { mutableFloatStateOf(1f) }
     var retryCount by remember(page.url) { mutableIntStateOf(0) }
-    val url = remember(page) { comicImageUrl(page) }
+    val url = page.url
     val context = LocalContext.current
     key(retryCount) {
         val request = remember(url) {

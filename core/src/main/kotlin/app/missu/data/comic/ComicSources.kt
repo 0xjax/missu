@@ -18,8 +18,6 @@ fun createComicRepository(
     return ComicRepository(
         listOf(
             CopyComicApi(client()),
-            RoumanComicApi(client()),
-            JmicComicApi(client()),
             KalamComicApi(
                 client(
                     userAgent = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 " +
@@ -30,7 +28,6 @@ fun createComicRepository(
             MyComicApi(client()),
             ToonzApi(client()),
             ManhwaDenApi(client()),
-            ComixApi(client()),
         ),
     )
 }

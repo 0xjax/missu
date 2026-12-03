@@ -7,17 +7,16 @@ enum class ComicSource(
     val supportsLatest: Boolean = true,
 ) {
     COPY("copy", "拷贝漫画", "https://www.mangacopy.com"),
-    ROUMAN("rouman", "肉漫屋", "https://rouman5.com"),
-    JMIC("jmic", "18Comic", "https://18comic.ink"),
     KALAM("kalam", "卡拉漫画", "https://www.kalamhw.com", supportsLatest = false),
     MYCOMIC("mycomic", "MyComic", "https://mycomic.com/cn"),
     TOONZ("toonz", "Toonz", "https://toonz.to"),
     MANHWADEN("manhwaden", "ManhwaDen", "https://www.manhwaden.com"),
-    COMIX("comix", "Comix", "https://comix.to"),
     ;
 
     companion object {
-        fun fromId(id: String): ComicSource = entries.firstOrNull { it.id == id } ?: COPY
+        fun fromId(id: String): ComicSource = fromIdOrNull(id) ?: COPY
+
+        fun fromIdOrNull(id: String): ComicSource? = entries.firstOrNull { it.id == id }
     }
 }
 
@@ -38,7 +37,6 @@ enum class KalamCategory(val value: String) {
 data class ComicImage(
     val url: String,
     val referer: String? = null,
-    val scrambleId: Long? = null,
 )
 
 data class ComicSummary(

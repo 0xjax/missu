@@ -50,15 +50,15 @@ class ComicFavoriteStore(context: Context) {
                 val json = array.optJSONObject(index) ?: return@mapNotNull null
                 val mangaId = json.optString("mangaId").ifEmpty { return@mapNotNull null }
                 val coverUrl = json.optString("coverUrl").ifEmpty { null }
+                val source = ComicSource.fromIdOrNull(json.optString("source")) ?: return@mapNotNull null
                 ComicFavoriteEntry(
-                    source = ComicSource.fromId(json.optString("source")),
+                    source = source,
                     mangaId = mangaId,
                     title = json.optString("title"),
                     cover = coverUrl?.let {
                         ComicImage(
                             url = it,
                             referer = json.optString("coverReferer").ifEmpty { null },
-                            scrambleId = json.optLong("scrambleId").takeIf { value -> value > 0L },
                         )
                     },
                     updatedAt = json.optLong("updatedAt"),
@@ -77,7 +77,6 @@ class ComicFavoriteStore(context: Context) {
                     put("title", entry.title)
                     put("coverUrl", entry.cover?.url.orEmpty())
                     put("coverReferer", entry.cover?.referer.orEmpty())
-                    put("scrambleId", entry.cover?.scrambleId ?: 0L)
                     put("updatedAt", entry.updatedAt)
                 },
             )

@@ -12,8 +12,6 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.IOException
-import java.util.Base64
 
 class ComicSourceContractTest {
     @Test
@@ -25,34 +23,6 @@ class ComicSourceContractTest {
         assertEquals(2, page.nextPage)
         assertEquals("yiquanchaoren", page.items[1].id)
         assertEquals("村田雄介 / ONE", page.items[1].subtitle)
-    }
-
-    @Test
-    fun roumanReadsRealCardsAndPagination() = runBlocking {
-        val api = RoumanComicApi(client(ROUMAN_LIST))
-        val page = api.getComics(ComicFeed.POPULAR, 1)
-
-        assertEquals("cmvvbj1kw01mib407zapem6t2", page.items.single().id)
-        assertEquals("姨見鍾情", page.items.single().title)
-        assertEquals(2, page.nextPage)
-    }
-
-    @Test
-    fun roumanReadsHydratedImagePaths() = runBlocking {
-        val api = RoumanComicApi(client(ROUMAN_READER))
-        val pages = api.getChapterPages("book", "/books/book/0")
-
-        assertEquals(2, pages.size)
-        assertTrue(pages[1].url.contains("/sr:1/"))
-    }
-
-    @Test
-    fun roumanKeepsSiteAscendingChapters() = runBlocking {
-        val api = RoumanComicApi(client(ROUMAN_DETAIL))
-        val detail = api.getDetail("cmvvbj1kw01mib407zapem6t2")
-
-        assertEquals(listOf("第1話", "第2話", "第3話"), detail.chapters.map { it.title })
-        assertEquals("/books/cmvvbj1kw01mib407zapem6t2/0", detail.chapters.first().id)
     }
 
     @Test
@@ -81,39 +51,6 @@ class ComicSourceContractTest {
 
         assertEquals(listOf("作者甲", "作者乙"), detail.authors)
         assertEquals(listOf("热血", "冒险"), detail.tags)
-    }
-
-    @Test
-    fun jmicReadsRealAlbumCards() = runBlocking {
-        val api = JmicComicApi(client(JMIC_LIST))
-        val page = api.getComics(ComicFeed.POPULAR, 1)
-
-        assertEquals("123456", page.items.single().id)
-        assertEquals("示例漫画", page.items.single().title)
-        assertEquals("JM123456", page.items.single().subtitle)
-        assertTrue(page.items.single().cover?.url?.startsWith("https://cdn-msp3.18comic.ink/") == true)
-        assertEquals(2, page.nextPage)
-    }
-
-    @Test
-    fun jmicIgnoresUserAddedDetailMetadata() = runBlocking {
-        val api = JmicComicApi(client(JMIC_DETAIL))
-        val detail = api.getDetail("123456")
-
-        assertEquals(listOf("美娜讚", "钢铁王"), detail.authors)
-        assertEquals(listOf("韓漫", "連載中"), detail.tags)
-        assertEquals("真实简介", detail.description)
-    }
-
-    @Test
-    fun jmicFallsBackToAnotherOfficialMirrorAfterNetworkFailure() = runBlocking {
-        val api = JmicComicApi(client { url ->
-            if (url.contains("18comic.ink")) throw IOException("offline") else JMIC_LIST
-        })
-        val page = api.getComics(ComicFeed.POPULAR, 1)
-
-        assertEquals("123456", page.items.single().id)
-        assertEquals(2, page.nextPage)
     }
 
     @Test
@@ -150,90 +87,6 @@ class ComicSourceContractTest {
         assertEquals("海贼王", detail.title)
         assertEquals(listOf("1卷", "2卷"), detail.chapters.map { it.title })
         assertEquals("/chapter/67213-2-1.html", detail.chapters.first().id)
-    }
-
-    @Test
-    fun comixSignsCanonicalRequest() {
-        val token = ComixCrypto.sign(
-            "/manga",
-            listOf(
-                "page" to "1",
-                "limit" to "28",
-                "order[views_total]" to "desc",
-                "content_rating[0]" to "safe",
-                "content_rating[1]" to "suggestive",
-            ),
-        )
-
-        assertEquals("x58.AVu8gQNYZD0qfn70", token)
-    }
-
-    @Test
-    fun comixParsesCurrentMaterialAndKeyId() {
-        val source = checkNotNull(javaClass.getResource("/comix-apicore-current.js")).readText()
-        val material = ComixMaterialParser.parse(source)
-
-        assertEquals("x58", material.keyId)
-        assertEquals(1088, material.bytes.size)
-        assertEquals(
-            "PY6noHo3255nSLZMNLZQjiiKzcgA8mzzpo8brkCcsw=",
-            Base64.getEncoder().encodeToString(material.bytes.copyOfRange(0, 32)),
-        )
-    }
-
-    @Test
-    fun comixReadsRealJsonList() = runBlocking {
-        val api = ComixApi(client(COMIX_LIST))
-        val page = api.getComics(ComicFeed.POPULAR, 1)
-
-        assertEquals("9nej6", page.items.single().id)
-        assertEquals("Return of the Blossoming Blade", page.items.single().title)
-        assertEquals("https://comix.to/images/covers/52/5b/cover.jpg", page.items.single().cover?.url)
-        assertEquals(2, page.nextPage)
-    }
-
-    @Test
-    fun comixSearchesAllContentRatingsWithoutChangingBrowseDefaults() = runBlocking {
-        val requestedUrls = mutableListOf<String>()
-        val api = ComixApi(client { url ->
-            requestedUrls += url
-            COMIX_LIST
-        })
-
-        api.getComics(ComicFeed.POPULAR, 1)
-        api.search("the maid", 1)
-
-        val browseUrl = requestedUrls[0].toHttpUrl()
-        assertEquals(listOf("safe", "suggestive"), List(2) { browseUrl.queryParameter("content_rating[$it]") })
-        assertEquals(null, browseUrl.queryParameter("content_rating[2]"))
-        val searchUrl = requestedUrls[1].toHttpUrl()
-        assertEquals(
-            listOf("safe", "suggestive", "erotica", "pornographic"),
-            List(4) { searchUrl.queryParameter("content_rating[$it]") },
-        )
-        assertEquals(null, searchUrl.queryParameter("content_rating[4]"))
-    }
-
-    @Test
-    fun comixReadsDetailAndSortsChapters() = runBlocking {
-        val api = ComixApi(client { url ->
-            if ("/chapters?" in url) COMIX_CHAPTERS else COMIX_DETAIL
-        })
-        val detail = api.getDetail("9nej6")
-
-        assertEquals(listOf("Biga (비가)"), detail.authors)
-        assertEquals(listOf("Action", "Adventure"), detail.tags)
-        assertEquals(listOf("Ch. 1", "Ch. 2", "Ch. 189.2"), detail.chapters.map { it.title })
-    }
-
-    @Test
-    fun comixDecryptsRealChapterPages() = runBlocking {
-        val body = checkNotNull(javaClass.getResource("/comix-chapter.json")).readText()
-        val api = ComixApi(client(body))
-        val pages = api.getChapterPages("9nej6", "11836211")
-
-        assertEquals(153, pages.size)
-        assertTrue(pages.first().url.startsWith("https://pq4.mindfuldailylife.site/hi/"))
     }
 
     @Test
@@ -348,27 +201,6 @@ class ComicSourceContractTest {
             ]}}
         """.trimIndent()
 
-        val ROUMAN_LIST = """
-            <div class="site-comic-grid"><a class="site-comic" href="/books/cmvvbj1kw01mib407zapem6t2">
-              <div class="site-comic-cover"><img src="https://towm85.xyz/cover.jpg" alt="姨見鍾情"></div>
-              <h3 title="姨見鍾情">姨見鍾情</h3><span class="site-comic-chapter">第11話</span>
-            </a></div><span class="site-pagination-mobile">1<!-- --> / <!-- -->2</span>
-        """.trimIndent()
-
-        val ROUMAN_READER = """
-            <script>imagePaths:${'$'}R[25]=["https://v1.kelv47.xyz/m/a/wm:0/sr:0/a.jpg",
-              "https://v2.kelv47.xyz/m/b/wm:2/sr:1/b.jpg"]</script>
-        """.trimIndent()
-
-        val ROUMAN_DETAIL = """
-            <div class="site-book-info"><h1>姨見鍾情</h1></div>
-            <div class="site-chapters">
-              <a href="/books/cmvvbj1kw01mib407zapem6t2/0" class="site-chapter-link"><span title="第1話">第1話</span></a>
-              <a href="/books/cmvvbj1kw01mib407zapem6t2/1" class="site-chapter-link"><span title="第2話">第2話</span></a>
-              <a href="/books/cmvvbj1kw01mib407zapem6t2/2" class="site-chapter-link"><span title="第3話">第3話</span></a>
-            </div>
-        """.trimIndent()
-
         val MYCOMIC_LIST = """
             <div class="grid"><div class="group"><a href="/cn/comics/123">
               <img data-src="https://mycomic.com/cover.jpg" alt="一拳超人">
@@ -391,33 +223,6 @@ class ComicSourceContractTest {
             ]}"></div></div>
         """.trimIndent()
 
-        val JMIC_LIST = """
-            <html><head><link rel="next" href="https://18comic.ink/albums?o=mv&amp;page=2"></head><body>
-              <div class="list-col"><div class="thumb-overlay-albums">
-                <a href="/album/123456/示例漫画">
-                  <img src="https://cdn-msp3.18comic.ink/media/albums/123456_3x4.jpg?u=1795188452"
-                    title="示例漫画" alt="示例漫画" class="lazy_img img-responsive img-rounded">
-                </a>
-              </div>
-              <span class="video-title title-truncate m-t-5">示例漫画</span></div>
-            </body></html>
-        """.trimIndent()
-
-        val JMIC_DETAIL = """
-            <h1 id="book-name">秘密教学</h1>
-            <h2>敘述：真实简介</h2>
-            <span itemprop="author" data-type="author">
-              <a name="vote_" class="phone-author-tag">美娜讚</a>
-              <a name="vote_" class="phone-author-tag">钢铁王</a>
-              <a name="vote_267050" class="phone-author-tag">用户追加的作者评论</a>
-            </span>
-            <span itemprop="genre" data-type="tags">
-              <a name="vote_" class="phone-tags-tag">韓漫</a>
-              <a name="vote_" class="phone-tags-tag">連載中</a>
-              <a name="vote_229910" class="phone-tags-tag">用户追加的分类评论</a>
-            </span>
-        """.trimIndent()
-
         val KALAM_LIST = """
             <ul class="stui-vodlist clearfix"><li><div class="stui-vodlist__box">
               <a class="stui-vodlist__thumb lazyload" href="/comic/122410.html" title="漆黑魔法师"
@@ -437,25 +242,6 @@ class ComicSourceContractTest {
                 <li><a href="/chapter/67213-2-2.html">2卷</a></li>
               </ul></div>
             </body></html>
-        """.trimIndent()
-
-        val COMIX_LIST = """
-            {"status":"ok","result":{"items":[{
-              "id":50370,"hid":"9nej6","title":"Return of the Blossoming Blade","latestChapter":189.2,
-              "poster":{"medium":"/images/covers/52/5b/cover.jpg"}
-            }],"meta":{"page":1,"hasNext":true}}}
-        """.trimIndent()
-
-        val COMIX_DETAIL = """
-            {"status":"ok","result":{"hid":"9nej6","title":"Return of the Blossoming Blade",
-              "poster":{"medium":"/images/covers/52/5b/cover.jpg"},"authors":[{"title":"Biga (비가)"}],
-              "genres":[{"title":"Action"},{"title":"Adventure"}],"status":"releasing","synopsis":"Chung Myung returns."}}
-        """.trimIndent()
-
-        val COMIX_CHAPTERS = """
-            {"status":"ok","result":{"items":[
-              {"id":2,"number":2,"name":""},{"id":1,"number":1,"name":""},{"id":3,"number":189.2,"name":""}
-            ],"meta":{"page":1,"hasNext":false}}}
         """.trimIndent()
 
         val MANHWADEN_LIST = """
