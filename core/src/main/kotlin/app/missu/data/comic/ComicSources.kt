@@ -18,6 +18,9 @@ fun createComicRepository(
     return ComicRepository(
         listOf(
             CopyComicApi(client()),
+            WebtoonsApi(client()),
+            DingManhuaApi(client()),
+            MyComicApi(client()),
             KalamComicApi(
                 client(
                     userAgent = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 " +
@@ -25,10 +28,11 @@ fun createComicRepository(
                     kind = ChallengeKind.ACCESS_BUTTON,
                 ),
             ),
-            MyComicApi(client()),
+            ComixApi(client()),
+            AsuraScansApi(client()),
+            LagoonScansApi(client()),
             ToonzApi(client()),
             ManhwaDenApi(client()),
-            ComixApi(client()),
         ),
     )
 }

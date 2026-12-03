@@ -7,11 +7,15 @@ enum class ComicSource(
     val supportsLatest: Boolean = true,
 ) {
     COPY("copy", "拷贝漫画", "https://www.mangacopy.com"),
-    KALAM("kalam", "卡拉漫画", "https://www.kalamhw.com", supportsLatest = false),
+    WEBTOONS("webtoons", "WEBTOON", "https://m.webtoons.com/en"),
+    DINGMANHUA("dingmanhua", "顶漫画", "https://www.dingmanhua.com"),
     MYCOMIC("mycomic", "MyComic", "https://mycomic.com/cn"),
+    KALAM("kalam", "卡拉漫画", "https://www.kalamhw.com", supportsLatest = false),
+    COMIX("comix", "Comix", "https://comix.to"),
+    ASURA("asura", "Asura Scans", "https://asurascans.com"),
+    LAGOON("lagoon", "Lagoon Scans", "https://lagoonscans.com"),
     TOONZ("toonz", "Toonz", "https://toonz.to"),
     MANHWADEN("manhwaden", "ManhwaDen", "https://www.manhwaden.com"),
-    COMIX("comix", "Comix", "https://comix.to"),
     ;
 
     companion object {

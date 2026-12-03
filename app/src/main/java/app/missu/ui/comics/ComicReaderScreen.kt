@@ -438,9 +438,9 @@ private fun ComicReaderImage(page: ComicImage, index: Int) {
     val url = page.url
     val context = LocalContext.current
     key(retryCount) {
-        val request = remember(url) {
+        val request = remember(page) {
             ImageRequest.Builder(context)
-                .data(url)
+                .comicImage(page)
                 .maxBitmapSize(Size.ORIGINAL)
                 .build()
         }

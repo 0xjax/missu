@@ -21,9 +21,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -40,6 +42,7 @@ import app.missu.ui.components.LoadingHint
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.PageStateTransition
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 
 /** 全局漫画卡片列数，浏览与内容库共用。 */
 val LocalComicGridColumns = compositionLocalOf { 3 }
@@ -51,9 +54,12 @@ fun ComicCover(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
 ) {
-    val url = image?.url
+    val context = LocalContext.current
+    val request = remember(image) {
+        ImageRequest.Builder(context).comicImage(image).build()
+    }
     AsyncImage(
-        model = url,
+        model = request,
         contentDescription = contentDescription,
         contentScale = contentScale,
         modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainer),

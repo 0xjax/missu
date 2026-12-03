@@ -10,8 +10,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.CookieJar
 import okhttp3.FormBody
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 
 class ComicHttpClient(
@@ -44,6 +46,14 @@ class ComicHttpClient(
             .apply { fields.forEach { (name, value) -> add(name, value) } }
             .build()
         builder.post(body)
+    }
+
+    suspend fun postJson(
+        url: String,
+        json: String = "{}",
+        referer: String? = null,
+    ): String = execute(url, referer, "application/json") { builder ->
+        builder.post(json.toRequestBody("application/json".toMediaType()))
     }
 
     private suspend fun execute(

@@ -264,6 +264,144 @@ class ComicSourceContractTest {
         )
     }
 
+    @Test
+    fun webtoonsReadsRankingAndSearchJson() = runBlocking {
+        val api = WebtoonsApi(client { url ->
+            if (url.endsWith("/ranking/popular")) WEBTOONS_POPULAR else WEBTOONS_TRENDING
+        })
+        val popular = api.getComics(ComicFeed.POPULAR, 1)
+        val trending = api.getComics(ComicFeed.LATEST, 1)
+        val search = WebtoonsApi(client(WEBTOONS_SEARCH)).search("osora", 1)
+
+        assertEquals("/en/fantasy/osora/list?title_no=6202", popular.items.single().id)
+        assertEquals("Osora", popular.items.single().title)
+        assertEquals("https://webtoon-phinf.pstatic.net/poster.jpg", popular.items.single().cover?.url)
+        assertEquals(null, popular.nextPage)
+        assertEquals("Emblem Wars", trending.items.single().title)
+        assertEquals("ToniRenea", search.items.single().subtitle)
+        assertEquals(2, search.nextPage)
+    }
+
+    @Test
+    fun webtoonsLoadsDetailAndCursorChapters() = runBlocking {
+        val api = WebtoonsApi(client { url ->
+            if ("/api/v1/webtoon/6202/episodes" in url) WEBTOONS_EPISODES else WEBTOONS_DETAIL
+        })
+        val detail = api.getDetail("/en/fantasy/osora/list?title_no=6202")
+
+        assertEquals(listOf("ToniRenea"), detail.authors)
+        assertEquals("New Episode Every Thursday", detail.status)
+        assertEquals(listOf("Chapter 1", "Chapter 2"), detail.chapters.map { it.title })
+        assertEquals("/en/fantasy/osora/chapter-1/viewer?title_no=6202&episode_no=1", detail.chapters.first().id)
+    }
+
+    @Test
+    fun webtoonsReadsOnlyDeclaredReaderImages() = runBlocking {
+        val pages = WebtoonsApi(client(WEBTOONS_READER)).getChapterPages(
+            "/en/fantasy/osora/list?title_no=6202",
+            "/en/fantasy/osora/chapter-1/viewer?title_no=6202&episode_no=1",
+        )
+
+        assertEquals(listOf("https://webtoon-phinf.pstatic.net/1.jpg", "https://webtoon-phinf.pstatic.net/2.jpg"), pages.map { it.url })
+    }
+
+    @Test
+    fun dingManhuaReadsCardsAndPagination() = runBlocking {
+        val page = DingManhuaApi(client(DING_SEARCH)).search("一人之下", 1)
+
+        assertEquals("367", page.items.single().id)
+        assertEquals("一人之下", page.items.single().title)
+        assertEquals(2, page.nextPage)
+    }
+
+    @Test
+    fun dingManhuaReadsHomePopular() = runBlocking {
+        val page = DingManhuaApi(client(DING_HOT)).getComics(ComicFeed.POPULAR, 1)
+
+        assertEquals("298", page.items.single().id)
+        assertEquals("我！天命大反派", page.items.single().title)
+        assertEquals(null, page.nextPage)
+    }
+
+    @Test
+    fun dingManhuaReadsDetailAndGeneratedPages() = runBlocking {
+        val detail = DingManhuaApi(client(DING_DETAIL)).getDetail("367")
+        val pages = DingManhuaApi(client(DING_READER)).getChapterPages("367", "/chapter/367-1.html")
+
+        assertEquals(listOf("米二"), detail.authors)
+        assertEquals("连载中", detail.status)
+        assertEquals(listOf("第1话", "第2话"), detail.chapters.map { it.title })
+        assertEquals(
+            listOf("https://image1.dingmanhua.com/mh/hash/1.webp", "https://image1.dingmanhua.com/mh/hash/2.webp"),
+            pages.map { it.url },
+        )
+    }
+
+    @Test
+    fun dingManhuaLoadsAllChaptersWhenOffered() = runBlocking {
+        val api = DingManhuaApi(client { url ->
+            if (url.endsWith("/comic/298")) DING_CHAPTERS else DING_DETAIL_LOAD_MORE
+        })
+        val detail = api.getDetail("298")
+
+        assertEquals(2, detail.chapters.size)
+        assertEquals("第一话 开始", detail.chapters.first().title)
+        assertEquals("/chapter/298-200.html", detail.chapters.first().id)
+        assertEquals("第374话 叙旧", detail.chapters.last().title)
+    }
+
+    @Test
+    fun lagoonReadsCardsAndDetail() = runBlocking {
+        val list = LagoonScansApi(client(LAGOON_LIST)).getComics(ComicFeed.POPULAR, 1)
+        val detail = LagoonScansApi(client(LAGOON_DETAIL)).getDetail("omniscient-readers-viewpoint")
+
+        assertEquals("omniscient-readers-viewpoint", list.items.single().id)
+        assertEquals("Chapter 318", list.items.single().subtitle)
+        assertEquals(2, list.nextPage)
+        assertEquals(listOf("Redice", "sing N song"), detail.authors)
+        assertEquals(listOf("Chapter 1", "Chapter 2"), detail.chapters.map { it.title })
+    }
+
+    @Test
+    fun lagoonReadsDefaultReaderSource() = runBlocking {
+        val pages = LagoonScansApi(client(LAGOON_READER)).getChapterPages(
+            "omniscient-readers-viewpoint",
+            "/omniscient-readers-viewpoint-chapter-1/",
+        )
+
+        assertEquals(listOf("https://lagoonscans.com/second-1.jpg", "https://lagoonscans.com/second-2.jpg"), pages.map { it.url })
+    }
+
+    @Test
+    fun asuraReadsJsonList() = runBlocking {
+        val page = AsuraScansApi(client(ASURA_LIST)).getComics(ComicFeed.POPULAR, 1)
+
+        assertEquals("omniscient-readers-viewpoint", page.items.single().id)
+        assertEquals("Chapter 318 · Fable", page.items.single().subtitle)
+        assertEquals(2, page.nextPage)
+    }
+
+    @Test
+    fun asuraUnwrapsAstroDetailAndChapters() = runBlocking {
+        val detail = AsuraScansApi(client(ASURA_DETAIL)).getDetail("omniscient-readers-viewpoint")
+
+        assertEquals("Omniscient Reader", detail.title)
+        assertEquals(listOf("Sing-Shong", "3B2S"), detail.authors)
+        assertEquals("Dokja reads.", detail.description)
+        assertEquals(listOf("Chapter 1", "Chapter 2 · Fable"), detail.chapters.map { it.title })
+    }
+
+    @Test
+    fun asuraReadsPlainAndTiledPages() = runBlocking {
+        val pages = AsuraScansApi(client(ASURA_READER)).getChapterPages("omniscient-readers-viewpoint", "1")
+
+        assertEquals("https://cdn.asurascans.com/plain.webp", pages[0].url)
+        assertEquals(
+            "{\"tiles\":[1,0,3,2],\"tile_cols\":2,\"tile_rows\":2}",
+            pages[1].url.toHttpUrl().fragment,
+        )
+    }
+
     private fun client(body: String): ComicHttpClient = client { body }
 
     private fun client(responder: (String) -> String): ComicHttpClient {
@@ -420,6 +558,144 @@ class ComicSourceContractTest {
               <img src="/branding/toonz/icon.svg"><img src="/uploads/chapters/42/1.jpg">
               <img data-src="/uploads/pages/2.jpg"><img src="https://example.com/avatar.jpg"></main>
             <script>{\"chapter\":{\"images\":[{\"filename\":\"chapters/42/3.jpg\"}]}}</script>
+        """.trimIndent()
+
+        val WEBTOONS_POPULAR = """
+            <ul class="webtoon_list"><li><a href="https://www.webtoons.com/en/fantasy/osora/list?title_no=6202" class="link _ranking_title_a">
+              <div class="image_wrap"><img src="https://webtoon-phinf.pstatic.net/poster.jpg"></div>
+              <div class="info_text"><strong class="title">Osora</strong><div class="genre">Fantasy</div></div>
+            </a></li></ul>
+        """.trimIndent()
+
+        val WEBTOONS_TRENDING = """
+            <ul class="webtoon_list type_ranking"><li class="item"><a href="https://m.webtoons.com/en/action/emblem-wars/list?title_no=9595" class="link _titleItem">
+              <div class="image_wrap"><img src="https://webtoon-phinf.pstatic.net/emblem.jpg"></div>
+              <div class="info_text"><strong class="title">Emblem Wars</strong><div class="genre">Action</div></div>
+            </a></li></ul>
+        """.trimIndent()
+
+        val WEBTOONS_SEARCH = """
+            {"success":true,"result":{"webtoonResult":{"totalCount":2,"titleList":[{
+              "titleNo":6202,"title":"Osora","titleGroupName":"osora","representGenre":"FANTASY",
+              "thumbnailMobile":"/poster.jpg","pictureAuthorName":"ToniRenea","writingAuthorName":"ToniRenea"
+            }]}}}
+        """.trimIndent()
+
+        val WEBTOONS_DETAIL = """
+            <div class="detail_info_wrap"><div class="img_area"><img src="https://webtoon-phinf.pstatic.net/poster.jpg"></div>
+              <div class="info_area"><strong class="subject">Osora</strong><div class="author"><a>ToniRenea</a></div>
+                <a class="summary">Prince Osora's story.</a><ul class="tag_box"><li class="tag">Fantasy</li></ul>
+              </div>
+            </div><dl class="details_area"><dt>Status</dt><dd>New Episode Every Thursday</dd></dl>
+        """.trimIndent()
+
+        val WEBTOONS_EPISODES = """
+            {"success":true,"result":{"episodeList":[
+              {"episodeNo":1,"episodeTitle":"Chapter 1","viewerLink":"/en/fantasy/osora/chapter-1/viewer?title_no=6202&episode_no=1"},
+              {"episodeNo":2,"episodeTitle":"Chapter 2","viewerLink":"/en/fantasy/osora/chapter-2/viewer?title_no=6202&episode_no=2"}
+            ],"nextCursor":0}}
+        """.trimIndent()
+
+        val WEBTOONS_READER = """
+            <script>var unrelated = {url: "https://example.com/not-a-page.jpg"};
+            var imageList = [
+              {url: "https://webtoon-phinf.pstatic.net/1.jpg", width: 800},
+              {url: "https://webtoon-phinf.pstatic.net/2.jpg", width: 800}
+            ];</script>
+        """.trimIndent()
+
+        val DING_SEARCH = """
+            <div class="manga-grid"><div class="manga-card"><a href="/comic/367.html">
+              <div class="manga-image"><img data-src="https://image1.dingmanhua.com/mh/hash/cover.webp" src="/resource/image/loading.svg"></div>
+              <div class="manga-title">一人之下</div></a></div></div>
+            <div class="pagination"><a href="/search?query=一人之下&amp;page=2" class="next-page pagination-btn">下一页</a></div>
+        """.trimIndent()
+
+        val DING_HOT = """
+            <section class="section"><div class="section-head"><h2>本周热门</h2></div><div class="manga-grid">
+              <div class="manga-card"><a href="/comic/298.html"><div class="manga-image">
+                <img data-src="https://image1.dingmanhua.com/mh/hash/cover.webp"><span class="chapter-badge">第374话</span>
+              </div><div class="manga-title">我！天命大反派</div></a></div>
+            </div></section>
+        """.trimIndent()
+
+        val DING_DETAIL = """
+            <section class="manga-info-section"><img id="mangaCover" src="https://image1.dingmanhua.com/mh/hash/cover.webp">
+              <h1 id="mangaTitle">一人之下</h1><span id="mangaAuthor">米二</span>
+              <div class="meta-status"><span class="meta-label">状态:</span><span>连载中</span></div>
+              <div id="mangaTags"><a><span class="tag">冒险</span></a></div><p id="mangaDescription">异人之旅</p>
+            </section><div id="chaptersGrid">
+              <a href="/chapter/367-2.html"><div class="chapter-title">第2话</div></a>
+              <a href="/chapter/367-1.html"><div class="chapter-title">第1话</div></a>
+            </div>
+        """.trimIndent()
+
+        val DING_DETAIL_LOAD_MORE = """
+            <h1 id="mangaTitle">我！天命大反派</h1><div id="chaptersGrid">
+              <a href="/chapter/298-201.html"><div class="chapter-title">第374话 叙旧</div></a>
+            </div><button id="loadMoreBtn">加载更多章节</button>
+        """.trimIndent()
+
+        val DING_CHAPTERS = """
+            {"code":0,"message":"","data":{"chapters":[
+              {"id":201,"contentId":298,"chapterName":"第374话 叙旧","chapterNum":139,
+               "chapterPath":"3022f980-781c-4c76-b571-4148640474b1"},
+              {"id":200,"contentId":298,"chapterName":"第一话 开始","chapterNum":152,
+               "chapterPath":"094afd99-f0b4-4b01-a96f-437542c4caaa"}
+            ]}}
+        """.trimIndent()
+
+        val DING_READER = """
+            <script>var num =eval("2")
+            var pasd = "https://image1.dingmanhua.com/mh/hash/"</script>
+        """.trimIndent()
+
+        val LAGOON_LIST = """
+            <div class="listupd"><div class="bs"><div class="bsx"><a href="https://lagoonscans.com/manga/omniscient-readers-viewpoint/">
+              <div class="limit"><img src="https://i1.wp.com/lagoonscans.com/cover.webp"></div>
+              <div class="bigor"><div class="tt">Omniscient Reader’s Viewpoint</div><div class="epxs">Chapter 318</div></div>
+            </a></div></div></div><div class="pagination"><a class="next page-numbers" href="/manga/?order=popular&amp;page=2">Next</a></div>
+        """.trimIndent()
+
+        val LAGOON_DETAIL = """
+            <h1 class="entry-title">Omniscient Reader’s Viewpoint</h1><div class="seriestucontl"><div class="thumb"><img src="https://i1.wp.com/lagoonscans.com/cover.webp"></div></div>
+            <div class="entry-content-single" itemprop="description">Dokja reads.</div>
+            <table class="infotable"><tr><td>Status</td><td>Ongoing</td></tr><tr><td>Author</td><td>Redice, sing N song</td></tr></table>
+            <div class="seriestugenre"><a>Fantasy</a></div><div id="chapterlist"><ul>
+              <li data-num="2"><div class="eph-num"><a href="https://lagoonscans.com/omniscient-readers-viewpoint-chapter-2/"><span class="chapternum">Chapter 2</span></a></div></li>
+              <li data-num="1"><div class="eph-num"><a href="https://lagoonscans.com/omniscient-readers-viewpoint-chapter-1/"><span class="chapternum">Chapter 1</span></a></div></li>
+            </ul></div>
+        """.trimIndent()
+
+        val LAGOON_READER = """
+            <script>ts_reader.run({"post_id":1,"defaultSource":"Server 2","sources":[
+              {"source":"Server 1","images":["https:\/\/lagoonscans.com\/first.jpg"]},
+              {"source":"Server 2","images":["https:\/\/lagoonscans.com\/second-1.jpg","https:\/\/lagoonscans.com\/second-2.jpg"]}
+            ]});</script>
+        """.trimIndent()
+
+        val ASURA_LIST = """
+            {"data":[{"id":1998,"slug":"omniscient-readers-viewpoint","title":"Omniscient Reader",
+              "cover":"https://cdn.asurascans.com/cover.webp","latest_chapters":[{"number":318,"title":"Fable"}]}],
+             "meta":{"total":21,"per_page":20,"has_more":true}}
+        """.trimIndent()
+
+        val ASURA_DETAIL = """
+            <astro-island props="{&quot;title&quot;:[0,&quot;Omniscient Reader&quot;],
+              &quot;coverUrl&quot;:[0,&quot;https://cdn.asurascans.com/cover.webp&quot;],
+              &quot;author&quot;:[0,&quot;Sing-Shong&quot;],&quot;artist&quot;:[0,&quot;3B2S&quot;],
+              &quot;description&quot;:[0,&quot;&lt;p&gt;Dokja reads.&lt;/p&gt;&quot;],&quot;status&quot;:[0,&quot;ongoing&quot;],
+              &quot;type&quot;:[0,&quot;manhwa&quot;],&quot;genres&quot;:[1,[[0,{&quot;name&quot;:[0,&quot;Fantasy&quot;]}]]],
+              &quot;chapters&quot;:[1,[[0,{&quot;number&quot;:[0,2],&quot;title&quot;:[0,&quot;Fable&quot;],&quot;is_premium&quot;:[0,false]}],
+                [0,{&quot;number&quot;:[0,1],&quot;title&quot;:[0],&quot;is_premium&quot;:[0,false]}]]]}"></astro-island>
+        """.trimIndent()
+
+        val ASURA_READER = """
+            <astro-island props="{&quot;pages&quot;:[1,[
+              [0,{&quot;url&quot;:[0,&quot;https://cdn.asurascans.com/plain.webp&quot;]}],
+              [0,{&quot;url&quot;:[0,&quot;https://cdn.asurascans.com/tiled.webp&quot;],
+                &quot;tiles&quot;:[1,[[0,1],[0,0],[0,3],[0,2]]],&quot;tile_cols&quot;:[0,2],&quot;tile_rows&quot;:[0,2]}]
+            ]]}"></astro-island>
         """.trimIndent()
     }
 }
