@@ -153,6 +153,19 @@
     <string name="home_intro_balanced_2_body">Poetry, film and stories can all be entry points. What matters is what you want right now.</string>
     <string name="home_guides_title">A thoughtful place to begin</string>
     <string name="home_articles_title">Random reading</string>
+    <string name="support_title">A little room for this moment?</string>
+    <string name="support_home_body">When pressure builds, see what other options are available</string>
+    <string name="support_page_title">What do I need right now?</string>
+    <string name="support_intro">There is no need to judge yourself or complete an exercise. Choose one small thing that feels possible.</string>
+    <string name="support_body_title">Let your body unwind</string>
+    <string name="support_body_text">Plant your feet. Inhale for 4 seconds and exhale for 6, five times. Then drink some water.</string>
+    <string name="support_environment_title">Step out of this environment</string>
+    <string name="support_environment_text">Take a five-minute walk or a warm shower. You do not need to finish a task first.</string>
+    <string name="support_contact_title">Talk to someone you trust</string>
+    <string name="support_contact_text">You can send: “I’m under a lot of pressure today. Could we talk for a few minutes?”</string>
+    <string name="support_read_title">Read something quietly</string>
+    <string name="support_read_text">Give one article your full attention. It does not need to provide an answer.</string>
+    <string name="support_note">Nothing you choose or do here is recorded. You can go back, leave the app, or continue with what you originally wanted to do at any time.</string>
     <string name="article_shuffle">Show another article</string>
     <string name="usage_title">Usage time</string>
     <string name="usage_home_title">Today · %1$s</string>
@@ -379,6 +392,9 @@
 
 
     <!-- 影片页的目录分类 -->
+    <string name="video_section_choose">Choose</string>
+    <string name="video_choice_title">How would you like to choose?</string>
+    <string name="video_choice_body">Search or start with a specific category. Popular videos appear only when you explicitly open them.</string>
     <string name="video_section_actresses">Actresses</string>
     <string name="video_section_genres">Genres</string>
     <string name="video_section_makers">Makers</string>

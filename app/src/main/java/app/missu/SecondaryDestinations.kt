@@ -65,6 +65,7 @@ import app.missu.ui.history.VideoLibraryScreen
 import app.missu.ui.history.HistoryViewModel
 import app.missu.ui.home.ArticleScreen
 import app.missu.ui.home.GuideScreen
+import app.missu.ui.home.SupportScreen
 import app.missu.ui.home.guideById
 import app.missu.data.model.VideoListQuery
 import app.missu.ui.list.AutoLoadVideoList
@@ -219,6 +220,16 @@ internal fun NavGraphBuilder.secondaryDestinations(
                 onLiteraturePackRemove = packViewModel::useCore,
                 onBack = onGoBack,
             )
+        }
+    }
+
+    composable("support") {
+        val article = LocalAppDependencies.current.articleRepository.articles.firstOrNull()
+        val openArticle: (() -> Unit)? = article?.let { current ->
+            { navController.navigate("article/${current.id}") }
+        }
+        PageSurface {
+            SupportScreen(onOpenArticle = openArticle, onBack = onGoBack)
         }
     }
 

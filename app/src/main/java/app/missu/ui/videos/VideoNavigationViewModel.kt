@@ -21,13 +21,13 @@ import kotlinx.coroutines.launch
 
 /**
  * 影片页的栏目。`kind` 只对**目录**有意义（它同时是路径段与解析时用来筛链接的关键词）；
- * 「热门」与「频道」不取数，数据分别来自视频列表与站点导航。
+ * 「选择」与「热门」「频道」不是目录，数据分别来自本地入口、视频列表与站点导航。
  *
- * NOTE: 顺序就是栏目顺序：**热门在第一位**。三个目录都要求用户先有一个名字（女优 / 题材 / 厂牌）
- * 才来点，只有热门不要求任何意图——它是这个页面唯一能当入口的栏目。频道放最后：它是一张
- * 「站点还有哪些策展列表」的索引，不是日常路径。
+ * NOTE: 默认落在无封面的「选择」页。热门保留为主动选项，只有用户显式进入后才请求列表，
+ * 避免一次页签切换就变成连续封面流。
  */
 enum class VideoSection(val kind: String, @param:StringRes val labelRes: Int) {
+    CHOOSE("choose", R.string.video_section_choose),
     HOT("hot", R.string.video_section_hot),
     ACTRESSES("actresses", R.string.video_section_actresses),
     GENRES("genres", R.string.video_section_genres),

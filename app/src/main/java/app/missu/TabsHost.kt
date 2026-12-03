@@ -109,8 +109,6 @@ import app.missu.ui.videos.HOT_PATH
 import app.missu.ui.home.HomeIntroContent
 import app.missu.ui.home.HomeScreen
 import app.missu.data.model.VideoListQuery
-import app.missu.ui.list.AutoLoadVideoList
-import app.missu.ui.list.VideoListUiState
 import app.missu.ui.list.VideoListViewModel
 import app.missu.ui.search.SearchBarTopGap
 import app.missu.ui.search.SearchBody
@@ -225,6 +223,7 @@ internal fun TabsHost(
                                 onOpenArticle = { navController.navigate("article/$it") },
                                 onShuffleArticle = onShuffleArticle,
                                 onOpenUsage = { navController.navigate("usage") },
+                                onOpenSupport = { navController.navigate("support") },
                                 onOpenSettings = { navController.navigate("settings") },
                             )
                         }
@@ -285,7 +284,6 @@ internal fun TabsHost(
                         )
                         val hotState by hotViewModel.state.collectAsStateWithLifecycle()
                         val hotDetectedSort by hotViewModel.detectedSort.collectAsStateWithLifecycle()
-                        AutoLoadVideoList(hotViewModel, hotViewModel.state, hotViewModel::load)
 
                         val searchState by searchViewModel.state.collectAsStateWithLifecycle()
                         val searchSort by searchViewModel.sort.collectAsStateWithLifecycle()

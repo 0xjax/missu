@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.SelfImprovement
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material3.Card
@@ -66,6 +67,7 @@ fun HomeScreen(
     onOpenArticle: (String) -> Unit,
     onShuffleArticle: () -> Unit,
     onOpenUsage: () -> Unit,
+    onOpenSupport: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     scrollToTopSignal: Int = 0,
@@ -90,6 +92,14 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(key = "intro") { HomeIntro(intro) }
+                item(key = "support") {
+                    HomeEntryCard(
+                        icon = Icons.Outlined.SelfImprovement,
+                        title = stringResource(R.string.support_title),
+                        body = stringResource(R.string.support_home_body),
+                        onClick = onOpenSupport,
+                    )
+                }
                 item(key = "usage") {
                     val today = LocalDate.now()
                     HomeEntryCard(

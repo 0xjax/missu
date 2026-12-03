@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -139,8 +140,17 @@ fun VideoNavigationScreen(
                 tab.isDirectory -> if (states[tab.kind] == null) onLoad(tab.kind)
             }
         }
+        // 热门连请求也等用户显式进入；换排序或过滤时加载新的口径。
+        LaunchedEffect(tab, hotSort, hotFilter) {
+            if (tab == VideoSection.HOT && hotState is VideoListUiState.Loading) onHotRetry()
+        }
 
-        if (tab == VideoSection.HOT) {
+        if (tab == VideoSection.CHOOSE) {
+            VideoChoiceContent(
+                onSelect = { tabIndex = it.ordinal },
+                scrollToTopSignal = scrollToTopSignal,
+            )
+        } else if (tab == VideoSection.HOT) {
             // NOTE: 热门就是 `/today-hot` 这面列表本身——今日 / 本周 / 本月只是它的三个排序取值，
             // 所以这里不另造一套「周期」结构，直接用列表页那一行口径（栏目 + 排序 + 过滤菜单）。
             VideoListContent(
@@ -297,6 +307,78 @@ fun VideoNavigationScreen(
         }
 
 }
+}
+
+private val VideoChoiceSections = listOf(
+    VideoSection.ACTRESSES,
+    VideoSection.GENRES,
+    VideoSection.MAKERS,
+    VideoSection.CHANNELS,
+    VideoSection.HOT,
+)
+
+/** 默认入口只呈现选择，不取回封面；搜索仍固定在工具行左侧。 */
+@Composable
+private fun VideoChoiceContent(
+    onSelect: (VideoSection) -> Unit,
+    scrollToTopSignal: Int,
+) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(scrollToTopSignal) {
+        if (scrollToTopSignal > 0) listState.animateScrollToItem(0)
+    }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = LocalSearchBarInset.current + 24.dp,
+            bottom = LocalFloatingNavigationBarInset.current + 32.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item(key = "intro") {
+            Column(
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.video_choice_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+                Text(
+                    text = stringResource(R.string.video_choice_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        items(VideoChoiceSections, key = { it.kind }) { section ->
+            Surface(
+                onClick = { onSelect(section) },
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(section.labelRes),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

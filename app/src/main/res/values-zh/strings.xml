@@ -147,6 +147,19 @@
     <string name="home_intro_balanced_2_body">诗文、影像和故事都可以成为入口，重要的是你此刻真正想要什么。</string>
     <string name="home_guides_title">此刻，值得读一点</string>
     <string name="home_articles_title">随机阅读</string>
+    <string name="support_title">此刻需要一点空间？</string>
+    <string name="support_home_body">压力出现时，先看看还有哪些出口</string>
+    <string name="support_page_title">此刻，我需要什么？</string>
+    <string name="support_intro">不必先判断自己，也不必完成任何练习。只选一件此刻做得到的小事。</string>
+    <string name="support_body_title">让身体松下来</string>
+    <string name="support_body_text">双脚踩地，吸气 4 秒、呼气 6 秒，做 5 轮。随后喝一点水。</string>
+    <string name="support_environment_title">离开当前环境</string>
+    <string name="support_environment_text">起身走 5 分钟，或洗个舒服的热水澡。不需要先完成任何任务。</string>
+    <string name="support_contact_title">和可信任的人说说话</string>
+    <string name="support_contact_text">可以发一句：「我今天压力有点大，能陪我聊几分钟吗？」</string>
+    <string name="support_read_title">安静地读点东西</string>
+    <string name="support_read_text">给一篇文章一点完整的时间，不需要从中找到答案。</string>
+    <string name="support_note">本页不记录选择或行为。你可以随时返回、离开应用，或继续自己原本想做的事。</string>
     <string name="article_shuffle">换一篇</string>
     <string name="usage_title">使用时间</string>
     <string name="usage_home_title">今日使用 · %1$s</string>
@@ -371,6 +384,9 @@
     <string name="settings_language_note">同时决定界面语言与从站点取回的内容语言。「跟随系统」时，界面会回退到英文（该语言尚未翻译），内容仍按系统语言取。</string>
 
     <!-- 影片页的目录分类 -->
+    <string name="video_section_choose">选择</string>
+    <string name="video_choice_title">这一次，想怎样选择？</string>
+    <string name="video_choice_body">可以搜索，或从明确的分类开始。热门只在你主动选择后出现。</string>
     <string name="video_section_actresses">女优</string>
     <string name="video_section_genres">类型</string>
     <string name="video_section_makers">厂商</string>

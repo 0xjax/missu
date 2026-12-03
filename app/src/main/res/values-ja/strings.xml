@@ -147,6 +147,19 @@
     <string name="home_intro_balanced_2_body">詩文、映像、物語、どれも入口になります。大切なのは今の気持ちです。</string>
     <string name="home_guides_title">今読みたい、小さなガイド</string>
     <string name="home_articles_title">ランダム読書</string>
+    <string name="support_title">少し余白が必要ですか？</string>
+    <string name="support_home_body">ストレスを感じたら、ほかの選択肢も見てみましょう</string>
+    <string name="support_page_title">今、何が必要ですか？</string>
+    <string name="support_intro">自分を評価したり、練習をやり遂げたりする必要はありません。今できそうな小さなことを一つ選ぶだけです。</string>
+    <string name="support_body_title">体の緊張をほぐす</string>
+    <string name="support_body_text">両足を床につけ、4 秒で吸って 6 秒で吐く呼吸を 5 回。終わったら水を一口飲みましょう。</string>
+    <string name="support_environment_title">今いる場所から離れる</string>
+    <string name="support_environment_text">5 分ほど歩くか、温かいシャワーを浴びましょう。先に何かを終わらせる必要はありません。</string>
+    <string name="support_contact_title">信頼できる人と話す</string>
+    <string name="support_contact_text">「今日は少しつらいので、数分だけ話せる？」と送ってみても構いません。</string>
+    <string name="support_read_title">静かに何か読む</string>
+    <string name="support_read_text">一つの記事に少しだけ意識を向けます。そこに答えを見つける必要はありません。</string>
+    <string name="support_note">このページで選んだことや行動は記録されません。いつでも戻る、アプリを離れる、もともとしたかったことを続けることができます。</string>
     <string name="article_shuffle">別の記事にする</string>
     <string name="usage_title">使用時間</string>
     <string name="usage_home_title">今日 · %1$s</string>
@@ -371,6 +384,9 @@
     <string name="settings_language_note">アプリの表示言語と、サイトから取得するコンテンツの言語をまとめて切り替えます。未対応の言語では表示が英語になり、コンテンツは端末の言語のままになります。</string>
 
     <!-- 発見ページのディレクトリ分類 -->
+    <string name="video_section_choose">選ぶ</string>
+    <string name="video_choice_title">今回は、どう選びますか？</string>
+    <string name="video_choice_body">検索するか、具体的な分類から始められます。人気動画は、自分で開いたときだけ表示されます。</string>
     <string name="video_section_actresses">女優</string>
     <string name="video_section_genres">ジャンル</string>
     <string name="video_section_makers">メーカー</string>
