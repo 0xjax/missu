@@ -11,6 +11,7 @@ enum class ComicSource(
     MYCOMIC("mycomic", "MyComic", "https://mycomic.com/cn"),
     TOONZ("toonz", "Toonz", "https://toonz.to"),
     MANHWADEN("manhwaden", "ManhwaDen", "https://www.manhwaden.com"),
+    COMIX("comix", "Comix", "https://comix.to"),
     ;
 
     companion object {

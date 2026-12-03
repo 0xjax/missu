@@ -12,6 +12,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Base64
 
 class ComicSourceContractTest {
     @Test
@@ -87,6 +88,92 @@ class ComicSourceContractTest {
         assertEquals("海贼王", detail.title)
         assertEquals(listOf("1卷", "2卷"), detail.chapters.map { it.title })
         assertEquals("/chapter/67213-2-1.html", detail.chapters.first().id)
+    }
+
+    @Test
+    fun comixSignsCanonicalRequest() {
+        val token = ComixCrypto.sign(
+            "/manga",
+            listOf(
+                "page" to "1",
+                "limit" to "28",
+                "order[views_total]" to "desc",
+                "content_rating[0]" to "safe",
+                "content_rating[1]" to "suggestive",
+            ),
+        )
+
+        assertEquals("bqr.Vrlt-pOiLJBoyXNp", token)
+    }
+
+    @Test
+    fun comixParsesMaterialsAcrossObfuscationRotations() {
+        listOf(
+            Triple("comix-apicore-x58.js", "x58", "PY6noHo3255nSLZMNLZQjiiKzcgA8mzzpo8brkCcsw="),
+            Triple("comix-apicore-current.js", "bqr", "GrHlf7LP+MszDnF2Tkg2RQflDesqKfIHAJfmRUgrH4k="),
+        ).forEach { (fixture, keyId, prefix) ->
+            val source = checkNotNull(javaClass.getResource("/$fixture")).readText()
+            val material = ComixMaterialParser.parse(source)
+
+            assertEquals(keyId, material.keyId)
+            assertEquals(1088, material.bytes.size)
+            assertEquals(prefix, Base64.getEncoder().encodeToString(material.bytes.copyOfRange(0, 32)))
+        }
+    }
+
+    @Test
+    fun comixReadsRealJsonList() = runBlocking {
+        val api = ComixApi(client(COMIX_LIST))
+        val page = api.getComics(ComicFeed.POPULAR, 1)
+
+        assertEquals("9nej6", page.items.single().id)
+        assertEquals("Return of the Blossoming Blade", page.items.single().title)
+        assertEquals("https://comix.to/images/covers/52/5b/cover.jpg", page.items.single().cover?.url)
+        assertEquals(2, page.nextPage)
+    }
+
+    @Test
+    fun comixSearchesAllContentRatingsWithoutChangingBrowseDefaults() = runBlocking {
+        val requestedUrls = mutableListOf<String>()
+        val api = ComixApi(client { url ->
+            requestedUrls += url
+            COMIX_LIST
+        })
+
+        api.getComics(ComicFeed.POPULAR, 1)
+        api.search("the maid", 1)
+
+        val browseUrl = requestedUrls[0].toHttpUrl()
+        assertEquals(listOf("safe", "suggestive"), List(2) { browseUrl.queryParameter("content_rating[$it]") })
+        assertEquals(null, browseUrl.queryParameter("content_rating[2]"))
+        val searchUrl = requestedUrls[1].toHttpUrl()
+        assertEquals(
+            listOf("safe", "suggestive", "erotica", "pornographic"),
+            List(4) { searchUrl.queryParameter("content_rating[$it]") },
+        )
+        assertEquals(null, searchUrl.queryParameter("content_rating[4]"))
+    }
+
+    @Test
+    fun comixReadsDetailAndSortsChapters() = runBlocking {
+        val api = ComixApi(client { url ->
+            if ("/chapters?" in url) COMIX_CHAPTERS else COMIX_DETAIL
+        })
+        val detail = api.getDetail("9nej6")
+
+        assertEquals(listOf("Biga (비가)"), detail.authors)
+        assertEquals(listOf("Action", "Adventure"), detail.tags)
+        assertEquals(listOf("Ch. 1", "Ch. 2", "Ch. 189.2"), detail.chapters.map { it.title })
+    }
+
+    @Test
+    fun comixDecryptsRealChapterPages() = runBlocking {
+        val body = checkNotNull(javaClass.getResource("/comix-chapter.json")).readText()
+        val api = ComixApi(client(body))
+        val pages = api.getChapterPages("9nej6", "11836211")
+
+        assertEquals(153, pages.size)
+        assertTrue(pages.first().url.startsWith("https://pq4.mindfuldailylife.site/hi/"))
     }
 
     @Test
@@ -242,6 +329,25 @@ class ComicSourceContractTest {
                 <li><a href="/chapter/67213-2-2.html">2卷</a></li>
               </ul></div>
             </body></html>
+        """.trimIndent()
+
+        val COMIX_LIST = """
+            {"status":"ok","result":{"items":[{
+              "id":50370,"hid":"9nej6","title":"Return of the Blossoming Blade","latestChapter":189.2,
+              "poster":{"medium":"/images/covers/52/5b/cover.jpg"}
+            }],"meta":{"page":1,"hasNext":true}}}
+        """.trimIndent()
+
+        val COMIX_DETAIL = """
+            {"status":"ok","result":{"hid":"9nej6","title":"Return of the Blossoming Blade",
+              "poster":{"medium":"/images/covers/52/5b/cover.jpg"},"authors":[{"title":"Biga (비가)"}],
+              "genres":[{"title":"Action"},{"title":"Adventure"}],"status":"releasing","synopsis":"Chung Myung returns."}}
+        """.trimIndent()
+
+        val COMIX_CHAPTERS = """
+            {"status":"ok","result":{"items":[
+              {"id":2,"number":2,"name":""},{"id":1,"number":1,"name":""},{"id":3,"number":189.2,"name":""}
+            ],"meta":{"page":1,"hasNext":false}}}
         """.trimIndent()
 
         val MANHWADEN_LIST = """
