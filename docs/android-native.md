@@ -12,7 +12,7 @@
 - ✅ **真机端到端**：vivo V2507A 上点按钮 → `getHome` 直接拿到 HTML 并解析出同样 4 板块 / 56 条（未触发人机验证）
 - ✅ **首页 UI**：默认展示非露骨的探索首页，导语之后依次是压力出口、使用统计入口、一行三个等宽指南小卡与随机阅读卡；指南只保留图标和短标题，支持四种界面语言与离线完整阅读。导语由本地规则在冷启动时选择：4 个时间段为基础，近 7 天至少 3 个内容使用日且累计 30 分钟后参考内容构成，某类占比 60% 才进入对应文案，否则使用均衡回退；每情境 2 条人工翻译，同日同情境稳定，不联网、不评价或推断情绪。不请求站点首页、不展示成人封面，不重复提供「浏览影片」等底栏已有内容入口
 - ✅ **公开文章集**：`content/articles/sources/` 只保存人工重写并复核的公开终稿，`bun run articles:build` 校验并生成内置 `articles.json` 与清单，运行时不访问私人目录或网络。随机卡展示标题、分类和摘要，点击打开普通 M3E 阅读页；「换一篇」在当前进程内避开近期项，全部看过后重置候选，不保存敏感文章阅读历史。具体事件、第三人私密内容与受保护原稿不直接收录，完整脱敏边界见 `content/articles/README.md`
-- ✅ **使用统计**：首页轻量卡片展示今日总时长与近 7 天日均；二级页将今日总览与内容构成合并为一卡，以饼图 + 分类时长图例展示，分类使用独立明暗图表色板（影片蓝、漫画金），不再依赖容易碰撞的主题 `secondary/tertiary`；7/30 天柱状趋势可切换内容范围，范围选择使用透明中性文字下拉，不常驻 tonal 容器色，仅展开时文字与折角使用 `primary`；可确认清空。`ProcessLifecycleOwner` 前后台结算 + 每分钟检查点，路由变化先结算旧类别；按实际页面归属记录诗文 / 影片 / 漫画 / 其他，首页、指南、设置、旧版按天总时长及此前未分类记录统一并入其他。按本地日期 × 类别在 `SharedPreferences` 保留最近 90 天，只计 Missu 前台时间，后台播放不计入，数据不上传，也不需要系统使用情况权限；不提供内容评价、评分、打卡或强制限制
+- ✅ **使用统计**：首页轻量卡片展示今日总时长与近 7 天日均；二级页将今日总览与内容构成合并为一卡，以饼图 + 分类时长图例展示，分类使用独立明暗图表色板（影片蓝、小说青绿、漫画金），不再依赖容易碰撞的主题 `secondary/tertiary`；7/30 天柱状趋势可切换内容范围，范围选择使用透明中性文字下拉，不常驻 tonal 容器色，仅展开时文字与折角使用 `primary`；可确认清空。`ProcessLifecycleOwner` 前后台结算 + 每分钟检查点，路由变化先结算旧类别；按实际页面归属记录诗文 / 小说 / 影片 / 漫画 / 其他，首页、指南、设置、旧版按天总时长及此前未分类记录统一并入其他。按本地日期 × 类别在 `SharedPreferences` 保留最近 90 天，只计 Missu 前台时间，后台播放不计入，数据不上传，也不需要系统使用情况权限；不提供内容评价、评分、打卡或强制限制
 - ✅ **详情 + 播放**：点卡片进详情（标题/时长/8 行信息/简介），ExoPlayer 播 HLS；已验证真机出画面
 - ✅ **搜索**：关键词搜索 + 排序 / 过滤 + 分页（「加载更多」实测 12 → 24 条），结果网格与完整列表共用 `VideoGridCard` 与口径行；详情页番号可点击，复用 `SearchHost` 打开对应二级搜索页，返回详情
 - ✅ **收藏**：详情页收藏/取消收藏，状态来自 `/api/items/{id}/view`；**实测**删掉会话后点收藏会先自动重登再重试（`/api/items/{id}/save` 401 → `withAuthRetry`）
@@ -24,9 +24,11 @@
 - ✅ **列表页**：`MissavApi.getVideos(path, page)` 通用列表 + 分页；详情页信息行里带路径的值（女优/类型/厂商…）可点，跳到对应列表（实测点「RARA」进入其作品页）；用户排序 / 过滤按列表类别持久化，女优、类型、厂商各自整类共享
 - ✅ **视频单列/双列**：设置页全局切换，首页、热门、搜索、收藏、历史与片单共用 `LocalVideoListColumns`；只重组布局，不重取数据，偏好持久化
 - ✅ **价值导向首页**：不禁止或羞辱成人内容选择，用本地短篇指南提供另一种默认入口；压力出口二级页提供身体放松、离开环境、联系他人与阅读四种选择，不拦截观看、不保存选择或行为。不加入观看评分、强制暂停或提醒，指南正文为应用资源，离线可读且无需新增内容接口
+- ✅ **连续使用提醒**：默认关闭，可在影片内容库顶栏齿轮选择 15 / 25 / 45 / 60 分钟；统计整个影片流程的前台连续使用，离开或后台暂停，连续离开 15 分钟重置。提醒复用首页导语，提供回到首页、延后和本次不再提醒，不强制暂停、不评分、不打卡
 - ✅ **影片主动选择**：影片页默认落在无封面的「选择」页，只显示女优 / 类型 / 厂商 / 频道 / 热门入口，搜索保持可用；热门不在后台预取，用户显式进入后才请求，排序与过滤仍按原口径工作
-- ✅ **底部导航 + 诗文 + 影片 + 漫画**：`首页 / 诗文 / 影片 / 漫画` 四个一级页签；底栏为 60dp 圆角悬浮液态玻璃，左右 16dp、底部 8dp 并避让手势区，采样真实页签内容，各滚动列表保留对应底部留白；从导航栏上沿之外 8dp 到底缘有与顶部镜像的渐隐保护层；选中指示器覆盖图标与文字，四个页签共享一块 48dp 高胶囊，底栏选中块使用 72% 不透明度的 `secondaryContainer`，选中图标使用同组 Filled 字形、未选中使用 Outlined；诗文选中态校正 `Filled.AutoStories` 外框，未选中态以书页顶端为锚点将 Outlined 纵向拉高 8%，按实际渲染像素对齐两种状态，其余三个导航图标保持原始矢量；漫画 `MenuBook` 两种字形同路径，因此切换不改变外观；选中图标与文字使用配套的 `onSecondaryContainer`，不再直接调和 `primary` 透明度，也不独立折射背景；按下放大至 1.06 倍，点击时在项间弹簧滑动并轻微拉伸，从当前项横向拖动可跟手形变，松手吸附最近项，取消回到原项，不叠加其他选中色块或整项点击变亮；再次点击当前页签会把当前滚动内容平滑带回顶部。首页工具行不再显示 Missu 文字或品牌字形，也不保留左侧占位，只在右侧放 52dp 设置圆形玻璃岛（48dp 按钮 + 四周各 2dp 玻璃内边距）；工具行、列表内容起点与渐隐层统一避让真实状态栏高度，直接进入全局设置；影片库顶栏的账号图标进入影片登录与资料页，未登录页不再承载设置入口。三个内容导航页均为搜索居左、`Tune` 与 48dp 内容库入口居右：影片库分「收藏 / 视频 / 列表 / 片单」，漫画记录与诗文记录都分「收藏 / 阅读历史」；漫画与诗文代码命名统一使用 `comic-library` / `literature` / `literature-library`。影片详情番号仍可直达对应搜索页
+- ✅ **底部导航 + 阅读子页签 + 影片 + 我的**：`首页 / 阅读 / 影片 / 我的` 四个一级页签；阅读内部为小说 / 漫画 / 诗文，记住上次子页签、支持横滑并复用各内容页状态。新增源只进入对应源站选择，不增加底部页签；我的统一承载收藏、历史、使用统计和设置。底栏为 60dp 圆角悬浮液态玻璃，左右 16dp、底部 8dp 并避让手势区，采样真实页签内容，各滚动列表保留对应底部留白；从导航栏上沿之外 8dp 到底缘有与顶部镜像的渐隐保护层；选中指示器覆盖图标与文字，四个页签共享一块 48dp 高胶囊，底栏选中块使用 72% 不透明度的 `secondaryContainer`，选中图标使用同组 Filled 字形、未选中使用 Outlined；诗文选中态校正 `Filled.AutoStories` 外框，未选中态以书页顶端为锚点将 Outlined 纵向拉高 8%，按实际渲染像素对齐两种状态，其余三个导航图标保持原始矢量；漫画 `MenuBook` 两种字形同路径，因此切换不改变外观；选中图标与文字使用配套的 `onSecondaryContainer`，不再直接调和 `primary` 透明度，也不独立折射背景；按下放大至 1.06 倍，点击时在项间弹簧滑动并轻微拉伸，从当前项横向拖动可跟手形变，松手吸附最近项，取消回到原项，不叠加其他选中色块或整项点击变亮；再次点击当前页签会把当前滚动内容平滑带回顶部。首页工具行不再显示 Missu 文字或品牌字形，也不保留左侧占位，只在右侧放 52dp 设置圆形玻璃岛（48dp 按钮 + 四周各 2dp 玻璃内边距）；工具行、列表内容起点与渐隐层统一避让真实状态栏高度，直接进入全局设置；影片库顶栏的账号图标进入影片登录与资料页，未登录页不再承载设置入口。四个内容导航页均为搜索居左、`Tune` 与 48dp 内容库入口居右：影片库分「收藏 / 视频 / 列表 / 片单」，漫画记录与诗文记录都分「收藏 / 阅读历史」；漫画与诗文代码命名统一使用 `comic-library` / `literature` / `literature-library`。影片详情番号仍可直达对应搜索页
 - ✅ **诗文阅读**：英语内容已弃用。诗文使用 Room + 独立 SQLite，规模与构成见 `content/literature/manifest.json`；FTS5 中文一元 / 二元索引支持篇名、作者与原文即时搜索，列表按 50 篇分页，不再显示固定价值说明；体裁筛选与收藏分属不同维度，搜索复用统一工具框形变。阅读历史记录最近打开的作品，收藏由本地稳定作品 ID 持久化。Debug / Release 默认内置 10011 篇核心库并离线预热；设置里可主动下载完整库，gzip 与解压数据库双重校验后整库切换，失败保留当前库，可删除完整库回退核心，收藏与历史不受影响。无打卡、评分或连续天数
+- ✅ **小说七源与文字阅读**：「阅读 → 小说」子页签，源固定为搬山人 / cool18 / Asura Novels / 爱下电子书 / 全本小说 qb5 / 小说狂人 / 52书库。七源共用封面卡片、详情、目录与文字阅读器；两列 / 三列偏好严格复用漫画内容库齿轮规范，默认三列，主网格与阅读记录共用。真实封面加载中、缺失或失败时显示明确占位。阅读记录按源 + 作品 ID 保存最近章节和段落位置，最多 200 条。Asura 只读免费连载 JSON 并过滤锁定章节；爱下电子书热门使用月榜 `/hot/month/`；qb5 使用武侠书库分页、带 `page` 的搜索与目录 JSONP；小说狂人使用武侠仙侠总榜 / 最新、搜索及完整目录；52书库使用男频 Top200 / 最新、全站分页搜索与任意作品分页正文，不锁书籍名单。小说收藏以源 + 作品 ID 保存最多 500 条，详情、阅读器、小说内容库与我的统一内容库共用；浏览/搜索筛选按真实站点能力展示。搜索支持当前源 / 全部源站，聚合页分源展示第一页、独立重试并查看全部，不跨源混排。站点契约与验证边界见「已知坑 · 站点契约」
 - ✅ **女优筛选与排序**：身高 12 档 / 罩杯 A–Q / 年龄 6 档 / 出道年份（N 年以前），排序 `影片 / 出道`（实测 161–165cm 与按出道年排序都生效）
 - ✅ **搜索历史**：影片与漫画分别保存成功搜索的关键词（各上限 20，重复置顶），空输入时展示为可点胶囊，可清空；漫画关键词跨源共用，不与阅读历史混合
 - ✅ **我的片单**：`/playlists` 列表（名字 · 可见性 · 更新时间）+ 片单详情网格；真实页面 fixture 测试锁住解析规则
@@ -324,23 +326,26 @@ core/          纯 JVM 库（非 UI 层）——**不许出现 android.* / andro
             FilterOption · FilterSection
     parse/  HomeParser · DetailParser（含 Dean Edwards 解包）· DirectoryParser · ApiJson ·
             PlaylistParser（片单列表/详情）· PlaylistFormParser（新建/修改页表单）
+    novel/  小说统一模型与七源：BanshanrenNovelApi · Cool18NovelApi · AsuraNovelApi ·
+            IxdzsNovelApi · Qb5NovelApi · CzbooksNovelApi · Shuku52NovelApi · NovelSources
   src/test/  29 个离线测试 + 7 份真实页面 fixture
 
 app/           Android 应用（UI + 平台适配）
   src/main/java/app/missu/
     MainActivity.kt        应用根：主题 / 语言 / 全局浮层 / NavHost 装配
-    TabsHost.kt            首页 / 诗文 / 影片 / 漫画四个一级页签与底部导航
+    TabsHost.kt            首页 / 阅读 / 影片 / 我的四个一级页签；阅读内部为小说 / 漫画 / 诗文子页签
     SecondaryDestinations.kt  详情 / 列表 / 设置 / 片单等二级路由
     NavMotion.kt           前进、返回与预测式返回转场
     ViewModelFactories.kt  Lifecycle initializer 工厂
     ui/home · ui/detail（DetailHero / PlaylistSheet / DetailInfo 已拆分）· ui/player · ui/search · ui/videos · ui/saved · ui/playlists ·
-    ui/history · ui/settings · ui/account · ui/list · ui/components · ui/theme · ui/challenge
-    data/api/              AppDependencies（共享 OkHttp / MissavApi / Coil 数据源）·
+    ui/history · ui/settings · ui/account · ui/list · ui/components · ui/theme · ui/challenge · ui/novels
+    data/api/              AppDependencies（共享 OkHttp / MissavApi / ComicRepository / NovelRepository / Coil 数据源）·
                            AndroidCookieJar（CookieManager 适配）· AndroidApi（把 ChallengeState 注入取数层）
     data/store/            ProfileStore（邮箱）· CredentialStore（Keystore 加密的账号密码）·
                            SettingsStore（语言 / 外观 / 视频列数 / 播放偏好）· HistoryStore（观看进度）·
                            ListSortStore（站点默认序）· ListQueryStore（用户列表口径）·
-                           ListHistoryStore（最近列表与本地置顶）· SearchHistoryStore（最近搜索）
+                           ListHistoryStore（最近列表与本地置顶）· SearchHistoryStore（最近搜索）·
+                           NovelSourceStore（小说源）· NovelHistoryStore（小说章节与段落进度）
   src/test/            ViewModel 协程测试 + Robolectric Compose 交互测试
 
 baselineprofile/  独立 com.android.test 模块，只负责启动 Profile 采集；targetProjectPath = :app，
@@ -446,6 +451,7 @@ cd D:\missu
 | `PlaylistFormParserTest` | 真实新建页与修改页：更新表单（无 `_method`）与删除表单（`_method=delete`）的字段读取，**不打印 token** |
 | `ApiJsonTest` | 收藏状态与片单 JSON 的字段缺失/类型异常兜底 |
 | `ComicSourceContractTest` | 十个漫画源的列表 / 详情 / 章节 / 阅读契约；Comix 跨混淆版本密钥解析、真实加密阅读响应与签名；WEBTOON 游标章节、Lagoon 阅读器配置与 Asura Astro 数据及图块元数据 |
+| `NovelSourceContractTest` | 七个小说源的离线真实结构 fixture：搬山人 JSON/HTML、cool18 主帖与重复正文、Asura 免费连载及锁定章节、爱下电子书封面卡片 / JSON 目录与正文 token、qb5 分页搜索 / 目录 JSONP / 完整正文、小说狂人搜索分页 / 目录 / 正文、52书库全站搜索分页 / 任意作品路径 / 网站分页正文 |
 | `SearchViewModelTest` | 连续搜索取消、分页失败重试、重叠数据去重、空关键词清理 |
 | `PageStatesTest` | Robolectric + Compose v2 规则：错误重试、空态动作、分页脚注交互 |
 | `SettingsStoreTest` / `ListHistoryStoreTest` | 视频列数偏好；列表完整口径去重、置顶切换与持久化、置顶项免受最近 20 条上限淘汰、清空 |
@@ -540,6 +546,15 @@ icacls "$env:TEMP\adb.log" /setintegritylevel L
   于是「一加筛选，排序名就退回默认」——正则与解析必须同时接受 `&amp;`。同一次实测也确认：`/today-hot`（热门那面列表）
   的 7 档排序、3 档过滤在站点上全都可用，所以它就该按普通列表页处理。
 - **空结果页仍带 `.thumbnail.group` 外壳**：搜不到东西时页面残留一个没有 `<img>` 的卡片壳、外加一个指向域名/`#` 的锚点。按 `.thumbnail.group` 直接取卡片会解析出一张「标题是 missav.ai、没有封面」的幽灵卡片，UI 上就是一块空缩略图。规则：**id 必须含字母或数字，且必须有 `<img>`**，否则丢弃——这样空结果才会走到空态。
+- **小说首批源与版本边界（2026-12-04 复核）**：七源为搬山人、cool18、Asura Novels、爱下电子书、全本小说 qb5、小说狂人、52书库。FoolYou 因首页列表价值不足且搜索 30 秒一次限制过严而移除；52书库按通用源接入，不能把用户给出的单书样本 URL 误解为单书适配范围。原作、精修版、改写版、同人与论坛讨论必须保留独立身份：《琼明神女录（新）》是持剑献钟改写，不是剑气长存原作续更；《六朝录》不属于弄玉六朝系列。纯文学网站的《金瓶梅》崇祯本一百回只作备用，不与词话本合并。`qishupu.com` 书页已变域名出售页；第一版主所测镜像有 2018 年旧目录与正文 404；`plwx99` 的 HTTP 200 只是混淆脚本跳转，均不可作为书源。
+- **爱下电子书使用 HTML 发现 + JSON 目录**：搜索 `GET /bsearch?q=…&page=N`，热门明确使用月榜 `/hot/month/?page=N`，不使用日榜或总榜；最近更新 `/new/?page=N`，列表读取 `.u-list li`。作品链接必须先选有标题文字的 `/read/` 锚点，首张封面 `<a>` 可能没有 `title` 或文本，不能因此丢掉整条书目；详情 `/read/{bid}/`。完整目录优先 `POST /novel/clist/`，urlencoded `bid={bid}` 且带 `X-Requested-With: XMLHttpRequest`，`data` 中 `ctype=1` 是卷标题，普通条目用 `ordernum` 映射 `/read/{bid}/p{ordernum}.html`，空结果才回退详情真实章节链接。正文若直出 `token`，只对当前章追加一次 `?challenge={token}`，再读取 `section`，不把验证脚本当正文。封面读取真实 `img` 地址并过滤 `nopic`；本机直连首页和搜索返回 Tengine 403，但远程真实月榜、最近更新、搜索、详情与正文已确认有内容，仍需手机端完整验收，不能把本机 403 当成站点无此书。
+- **qb5 搜索必须带 page，目录必须合并 JSONP**：浏览使用真实书库 `/shuku-{分类}-{page}.html`，分类选项解析 `.nav.w` 的实际 `/shuku-N.html` 链接，默认武侠分类 2，不是只有四个推荐位的首页；搜索为 `GET /?c=xs&a=sou&q=…&page=N`，不带 `page` 时实测 HTTP 200 空响应，带 `page=1` 才返回 `.hot > dd` 封面结果。作品详情 `/xs-{id}.html`，目录 `/xs-{id}/`，正文 `/xs-{id}/du-{chapterId}.html` 的 `#content` 已包含 `<!--PAGE N-->` 分隔的全部正文，不需逐页重取。目录首屏只有开头与末尾，中间列表由页面 `load_more()` 声明的 `/?c=xs&a=list.json&callback=…&book_id=…&b=…` JSONP 返回；`b` 按页面 `base64()` 的自定义字母表、循环位移 3 与随机夹字构造，解析回调中的 `content` HTML 后与现有章节合并、按真实数字 ID 排序。2026-12-04 实测《英雄志》首屏到 `du-24`、JSONP 从 `du-37` 开始，站点自身未返回 25–36，不虚构章题或猜补；其余真实条目保留。
+- **小说狂人使用武侠仙侠真实榜单与直出目录**：最新 `/c/xianxia`、分页 `/c/xianxia/{page}`，总榜 `/c/xianxia/total`、分页 `/c/xianxia/total/{page}`；搜索 `/s/{关键词}/{page}`，统一读取 `ul.novel-list > li.novel-item-wrapper` 与 `ul.paginate`。分类选项来自 `.site-desktop-menu` 的真实 `/c/{category}` 链接，选择和分页替换路径中的分类段，默认 `xianxia`。详情 `/n/{id}` 的 `#chapter-list` 直出完整章节，正文 `/n/{id}/{chapterId}` 只取 `.chapter-detail .content`，`<br>` 是段落边界。封面读取真实 `img[src]`，过滤 `default_no_thumbnail/nocover`；页面明确 `referrerpolicy=no-referrer`，Coil 请求不带作品 Referer。
+- **52书库按全站通用契约适配，不锁书籍名单**：热门读取真实男频点赞 Top200 `/nan/TuiJian.html`，最新读取 `/nan/` 的男频各栏目书目；搜索使用页面表单 `GET /so/search.php?q=…`，后续页按真实分页链接补 `m=no&f=_all&syn=no&p=N`，读取 `article.excerpt`，可返回 `wuxia/h5D4`、`yanqing/hxtY`、`chongsheng/04_b/bkgmj` 等不同栏目与层级。搜索 `.search-filter` 的栏目和排序真实链接映射为 `c` / `s` 筛选，与 `p` 分页共同保留；这些只作用于 52书库搜索。作品 ID 保存去掉 `.html` 的完整相对路径，不设置 `hqRn` 白名单或默认书名/作者；排除榜单、书单、作者、标签等非作品页面。任意作品详情为 `/{id}.html`，目录读取 `li.mulu` 中属于该 ID 的 `/{id}_{页码}.html`，正文只取对应 `article.article-content`。该站所有作品都以网站分页存储，模型统一使用 `PAGES`，不把页数伪称章节；移除分页控件、收藏推广和传送门。《娱乐春秋》只是其中一个样本，《山河英雄志》已用另一真实路径复核同一结构。
+- **其余退出源保留调研边界**：维基文库词话本实际为十个卷页，MediaWiki API 已实测 429；8book《英雄志》目录虽含主线和《隆庆天下》，但本机正文被 Cloudflare 阻断且站点完结状态不可信。FoolYou 的真实目录、字体混淆与 30 秒搜索响应已完成过调研，但现阶段不交付该源；若未来重接任一退出源，仍须重新验证正文与使用价值。
+- **Asura Novels 使用免费连载 JSON，不是付费电子书接口**：列表、热门与搜索为 `https://api.asurascans.com/api/novel-series`，参数 `sort=popular|latest`、`order=desc`、`limit=20`、`offset=(页码-1)*20`，搜索加 `search`；`meta.total` 决定下一页。`GET /api/novel-series/{slug}` 返回完整 `chapters`，`GET /api/novel-series/{slug}/chapter/{number}` 返回 `content_html` 与章题；`is_locked=true` 不生成可读章节，不解锁 shard/提前访问内容。作品元数据从列表精确匹配 `slug`，简介与正文 HTML 只解析不执行。`/api/novels` 实测是另一套付费电子书目录且忽略上述查询参数，禁止混用。API 与 CDN 本机可触发 Cloudflare，继续走共享 Cookie/验证层。
+- **cool18 按论坛主帖建模**：最新首页直出 `const _PageData = [...]` JSON，只收 `rootid=0` 的主帖并清理 `subject` 内的分类 HTML；人气榜 `/index.php?app=forum&act=hot` 读取 `.rank-table`；搜索使用表单实际 GET `/bbs4/index.php?action=search&bbsdr=bbs4&act=threadsearch&app=forum&keywords=…`，读取 `section.section ul.thread-list`，不把精华热帖混入。详情与阅读为 `/bbs4/index.php?app=forum&act=threadview&tid=…`，只取 `h1.main-title` 和 `#content-section pre`，不抓广告、投票、跟帖或楼主推荐；`<br>` 与空 `<p>` 都是段落边界。所测第 133 帖把同一正文连续重复两遍，完全相同的左右两半需去重。书库藏文 `tid=14131297` 是多作品总目录，不能假装成单书章节；多帖长篇在确认合集结构前保留主帖级阅读，不按 tid 猜上一帖/下一帖。
+- **搬山人优先真实 JSON 搜索**：页面 `static/js/novel/search.js` 实际调用 `GET /api/search?keyword=…&page=N`，响应 `model.data/totalPage`；作品使用稳定 `slug`，封面取 `coverUrl`。周榜 `/rank/week`、全部小说 `/all/0-0-0-0-0-0-1-N/`、详情 `/novel/{slug}` 与正文 `/novel/{slug}/{chapterId}` 是服务端直出 HTML。搜索页和详情页的热搜 `.search_hot_box.novel_list` 与真实结果复用类名，不能混入；正文 `.chapter_content_box > p` 内 `.z.count_*` 是评论计数，必须移除；目录保留序言、卷简介等真实条目，不凭“游客”或日期判断收费。站点自报完结状态与推荐分不可直接作为质量结论。全部小说 `/all/频道-分类-年龄-状态-字数-标签-排序-页码/` 是浏览目录而非关键词搜索；App 从 `.tag_box`、`.select_box` 与 `.tag_filter_box` 的真实链接解析七组选项，选择和分页都保留路径条件，不把参数塞进 `/api/search`。
 - **漫画共用模型不等于统一传输协议**：`ComicSourceApi` 统一浏览（热门 / 最新或站点分类）、搜索、详情与章节图片，但每个站点只消费自己真实的契约。默认搜索当前源；「全部源站」通过 `ComicRepository.available` 并发取各源第一页，分源展示、独立重试，查看全部才进入单源分页，不做跨源混排。`ComicHistoryStore` 以源站 + 作品 ID 保存最近章节与页码，历史卡片直接续读；`ComicFavoriteStore` 用同一身份保存本地收藏，详情页或阅读页均可切换，收藏卡片有历史时续读、无历史时从第一章开始，不跨源合并。MyComic 的 `x-data` 章节 JSON 在 `chapters:`、数组 `[` 后及末尾 `}` 与 `]` 之间可能出现换行空白，解析必须接受这些空白，不能要求 `[{` 或 `}]` 紧邻。项目级 `reverse-api-engineer` 技能由 `skills-lock.json` 固定上游提交；本次只安装技能文档，没有安装或运行它的 CLI、浏览器与模型生成代码。
 - **拷贝漫画优先 JSON**：真实可用主机是 `https://api.2024manga.com`，列表 `/api/v3/comics`（`ordering=-popular|-datetime_updated`）、搜索 `/api/v3/search/comic`、详情 `/api/v3/comic2/{path}`、章节组 `/api/v3/comic/{path}/group/{group}/chapters`、图片 `/api/v3/comic/{path}/chapter/{uuid}`，统一带 `platform=3`。2026-11-22 实测热门返回 `total=123985`，详情与阅读均有真实内容。`api.mangacopy.com` 同名列表虽然 HTTP 200，却返回 `total=0`，不能以状态码判断可用；`chapter2` 在该主机实测 404，阅读使用 `chapter`。详情默认读 `default` 章节组，超过 100 话按 offset 连续取完。
 - **MyComic 使用直出 HTML**：简体前缀 `/cn`，列表 `/comics?sort=-views|-update&page=N`，搜索加 `q`；卡片为 `div.grid > div.group`，详情为 `div[data-flux-card]`；状态后的元数据容器按直接子元素分组，第一组链接是作者，第二组起才是标签，不能把全部链接都作为作者。章节位于 `x-data` 的 `chapters:` JSON 数组，站点按新到旧排列，适配时反转为正序；阅读页图片为 `img[x-ref]`。结构与当前 Keiyoushi MyComic 源一致；本机直接 HTTP 请求会遇 Cloudflare，应用内由共享验证层处理。封面与正文图片也必须走同一个 `CookieManager` 并携带 `/cn` Referer，不能只让 HTML 请求通过验证。实际封面图床是 `biccam.com`；2026-11-22 实测不带 Referer 返回 403，带 `Referer: https://mycomic.com/cn` 返回有效 JPEG。
