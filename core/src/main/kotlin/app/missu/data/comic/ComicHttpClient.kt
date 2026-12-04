@@ -41,11 +41,12 @@ class ComicHttpClient(
         fields: Map<String, String>,
         referer: String? = null,
         accept: String = "text/html,application/xhtml+xml,application/json",
+        headers: Map<String, String> = emptyMap(),
     ): String = execute(url, referer, accept) { builder ->
         val body = FormBody.Builder()
             .apply { fields.forEach { (name, value) -> add(name, value) } }
             .build()
-        builder.post(body)
+        builder.apply { headers.forEach { (name, value) -> header(name, value) } }.post(body)
     }
 
     suspend fun postJson(
