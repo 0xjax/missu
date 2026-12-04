@@ -37,7 +37,7 @@ enum class ColorSource {
 }
 
 /**
- * 应用设置：语言、外观、视频列数与播放偏好。
+ * 应用设置：语言、外观、内容列数与播放偏好。
  *
  * NOTE: 语言必须在**第一次网络请求之前**装进 [SourceConfig]，否则首屏会按默认语言拉一轮再换，
  * legacy 就是先读完偏好再挂载界面（见 `src/stores/language.tsx`）。现在这一步由 `MissuRoot`
@@ -126,6 +126,26 @@ class SettingsStore(context: Context) {
         prefs.edit { putInt(KEY_COMIC_COLUMNS, value.coerceIn(2, 3)) }
     }
 
+    /** 小说卡片列数，默认三列。 */
+    fun novelColumns(): Int = prefs.getInt(KEY_NOVEL_COLUMNS, 3).coerceIn(2, 3)
+
+    fun setNovelColumns(value: Int) {
+        prefs.edit { putInt(KEY_NOVEL_COLUMNS, value.coerceIn(2, 3)) }
+    }
+
+    fun continuousReminderEnabled(): Boolean = prefs.getBoolean(KEY_CONTINUOUS_REMINDER_ENABLED, false)
+
+    fun setContinuousReminderEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_CONTINUOUS_REMINDER_ENABLED, enabled) }
+    }
+
+    fun continuousReminderMinutes(): Int = prefs.getInt(KEY_CONTINUOUS_REMINDER_MINUTES, 25)
+        .takeIf { it in REMINDER_MINUTES } ?: 25
+
+    fun setContinuousReminderMinutes(value: Int) {
+        prefs.edit { putInt(KEY_CONTINUOUS_REMINDER_MINUTES, value.takeIf { it in REMINDER_MINUTES } ?: 25) }
+    }
+
     /**
      * 播放倍速（1f = 原速）。全局一个值，对所有影片生效。
      *
@@ -174,6 +194,10 @@ class SettingsStore(context: Context) {
         const val KEY_PURE_BLACK = "pureBlack"
         const val KEY_SINGLE_COLUMN_VIDEOS = "singleColumnVideos"
         const val KEY_COMIC_COLUMNS = "comicColumns"
+        const val KEY_NOVEL_COLUMNS = "novelColumns"
+        const val KEY_CONTINUOUS_REMINDER_ENABLED = "continuousReminderEnabled"
+        const val KEY_CONTINUOUS_REMINDER_MINUTES = "continuousReminderMinutes"
+        val REMINDER_MINUTES = setOf(15, 25, 45, 60)
         const val KEY_PLAYBACK_SPEED = "playbackSpeed"
         const val KEY_AUTOPLAY = "autoplay"
         const val KEY_FILL_SCREEN = "fillScreen"

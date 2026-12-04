@@ -171,29 +171,27 @@ private fun HistoryCard(entry: HistoryEntry, onClick: () -> Unit) {
                 modifier = Modifier.fillMaxSize(),
             )
 
-            // 进度条压在封面底部：一眼看出看到哪儿了。
+            // 时间避开底部主体区域，进度条只占封面最下缘。
             val total = parseDurationMs(entry.duration)
             val progress = if (total > 0) (entry.positionMs.toFloat() / total).coerceIn(0f, 1f) else 0f
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                if (progress > 0f) {
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.fillMaxWidth().height(3.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = Color(0x66000000),
-                    )
-                }
-                Text(
-                    text = "${formatTime(entry.positionMs)} / ${entry.duration ?: "--:--"}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
-                    modifier = Modifier
-                        .align(Alignment.End)
-                        .padding(6.dp)
-                        .background(Color(0xCC000000), RoundedCornerShape(5.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+            if (progress > 0f) {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = Color(0x66000000),
                 )
             }
+            Text(
+                text = "${formatTime(entry.positionMs)} / ${entry.duration ?: "--:--"}",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .background(Color(0xCC000000), RoundedCornerShape(5.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
         }
 
         Spacer(Modifier.height(6.dp))

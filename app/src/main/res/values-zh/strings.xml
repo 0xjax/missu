@@ -11,9 +11,20 @@
 
     <!-- 底部页签 -->
     <string name="nav_home">首页</string>
+    <string name="nav_reading">阅读</string>
+    <string name="library_title">内容库</string>
+    <string name="library_empty">这里还没有内容</string>
+    <string name="settings_continuous_reminder">连续使用提醒</string>
+    <string name="settings_continuous_reminder_note">浏览和播放都会计入；离开 15 分钟后重新计算</string>
+    <string name="reminder_minutes">%1$d 分钟</string>
+    <string name="reminder_usage">你已连续使用影片 %1$d 分钟</string>
+    <string name="reminder_continue">延后提醒</string>
+    <string name="reminder_dismiss_session">本次不再提醒</string>
+    <string name="reminder_home">回到首页</string>
     <string name="nav_literature">诗文</string>
     <string name="nav_videos">影片</string>
     <string name="nav_comics">漫画</string>
+    <string name="nav_novels">小说</string>
     <string name="nav_account">我的</string>
 
     <!-- 漫画 -->
@@ -56,6 +67,23 @@
     <string name="comic_search_current_source">当前源站</string>
     <string name="comic_search_all_sources">全部源站</string>
     <string name="comic_search_view_all">查看全部</string>
+
+    <!-- 小说 -->
+    <string name="novel_empty">没有找到小说</string>
+    <string name="novel_search_placeholder">搜索小说</string>
+    <string name="novel_feed_monthly">月榜</string>
+    <string name="settings_novel">小说设置</string>
+    <string name="settings_novel_list">小说列表</string>
+    <string name="novel_chapters">共 %1$d 章</string>
+    <string name="novel_pages">共 %1$d 页</string>
+    <string name="novel_page_finished">%1$s · 本页完</string>
+    <string name="novel_previous_page">上一页</string>
+    <string name="novel_next_page">下一页</string>
+    <string name="novel_no_chapters">暂无可用章节</string>
+    <string name="novel_reader_empty">本章没有可阅读的文字</string>
+    <string name="novel_history_title">小说记录</string>
+    <string name="novel_history_empty_title">还没有阅读记录</string>
+    <string name="novel_history_empty_subtitle">打开章节后，这里会记下读到的位置</string>
 
     <!-- 我的 -->
     <string name="account_title">影片账号</string>

@@ -93,6 +93,7 @@ import app.missu.ui.components.LoadMoreFooter
 import app.missu.ui.components.LoadMoreOnScroll
 import app.missu.ui.components.LoadingHint
 import app.missu.ui.components.rememberLiquidBackdrop
+import app.missu.ui.components.LocalAdditionalContentInset
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.LocalVideoListColumns
 import app.missu.ui.components.PageStateTransition
@@ -302,7 +303,8 @@ internal fun SearchHostShell(
             onClick = { if (searching) back() else openSearch() },
         )
     }
-    val contentInset = statusTop + if (inlineTrigger) InlineSearchBlock else SearchBarBlock
+    val contentInset = statusTop + LocalAdditionalContentInset.current +
+        if (inlineTrigger) InlineSearchBlock else SearchBarBlock
     Box(
         modifier.fillMaxSize().graphicsLayer {
             if (inlineTrigger) alpha = 1f - expansionProgress.value.coerceIn(0f, 1f)

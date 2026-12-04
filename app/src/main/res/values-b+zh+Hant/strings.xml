@@ -15,9 +15,20 @@
 
     <!-- 底部頁籤 -->
     <string name="nav_home">首頁</string>
+    <string name="nav_reading">閱讀</string>
+    <string name="library_title">內容庫</string>
+    <string name="library_empty">這裡還沒有內容</string>
+    <string name="settings_continuous_reminder">連續使用提醒</string>
+    <string name="settings_continuous_reminder_note">瀏覽和播放都會計入；離開 15 分鐘後重新計算</string>
+    <string name="reminder_minutes">%1$d 分鐘</string>
+    <string name="reminder_usage">你已連續使用影片 %1$d 分鐘</string>
+    <string name="reminder_continue">延後提醒</string>
+    <string name="reminder_dismiss_session">本次不再提醒</string>
+    <string name="reminder_home">回到首頁</string>
     <string name="nav_literature">詩文</string>
     <string name="nav_videos">影片</string>
     <string name="nav_comics">漫畫</string>
+    <string name="nav_novels">小說</string>
     <string name="nav_account">我的</string>
 
     <!-- 漫畫 -->
@@ -60,6 +71,23 @@
     <string name="comic_search_current_source">目前來源</string>
     <string name="comic_search_all_sources">全部來源</string>
     <string name="comic_search_view_all">查看全部</string>
+
+    <!-- 小說 -->
+    <string name="novel_empty">找不到小說</string>
+    <string name="novel_search_placeholder">搜尋小說</string>
+    <string name="novel_feed_monthly">月榜</string>
+    <string name="settings_novel">小說設定</string>
+    <string name="settings_novel_list">小說列表</string>
+    <string name="novel_chapters">共 %1$d 章</string>
+    <string name="novel_pages">共 %1$d 頁</string>
+    <string name="novel_page_finished">%1$s · 本頁完</string>
+    <string name="novel_previous_page">上一頁</string>
+    <string name="novel_next_page">下一頁</string>
+    <string name="novel_no_chapters">暫無可用章節</string>
+    <string name="novel_reader_empty">本章沒有可閱讀的文字</string>
+    <string name="novel_history_title">小說紀錄</string>
+    <string name="novel_history_empty_title">還沒有閱讀紀錄</string>
+    <string name="novel_history_empty_subtitle">開啟章節後，這裡會記下讀到的位置</string>
 
     <!-- 我的 -->
     <string name="account_title">影片帳號</string>

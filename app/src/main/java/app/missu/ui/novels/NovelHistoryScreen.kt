@@ -1,0 +1,133 @@
+package app.missu.ui.novels
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Book
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import app.missu.R
+import app.missu.data.novel.NovelSummary
+import app.missu.data.store.NovelFavoriteEntry
+import app.missu.data.store.NovelHistoryEntry
+import app.missu.ui.components.EmptyHint
+import app.missu.ui.components.PageTopBar
+import app.missu.ui.list.ToolbarRadioGroup
+import app.missu.ui.settings.ContentSettingsButton
+import app.missu.ui.settings.SectionLabel
+
+@Composable
+fun NovelHistoryScreen(
+    entries: List<NovelHistoryEntry>,
+    favorites: List<NovelFavoriteEntry>,
+    novelColumns: Int,
+    onNovelColumnsChange: (Int) -> Unit,
+    onOpen: (NovelHistoryEntry) -> Unit,
+    onOpenFavorite: (NovelFavoriteEntry) -> Unit,
+    onClear: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    Column(modifier.fillMaxSize()) {
+        PageTopBar(
+            title = stringResource(R.string.novel_history_title),
+            onBack = onBack,
+            actions = {
+                if (selectedTab == 1 && entries.isNotEmpty()) {
+                    TextButton(onClick = onClear) { Text(stringResource(R.string.common_clear)) }
+                }
+                ContentSettingsButton(contentDescription = stringResource(R.string.settings_novel)) { _ ->
+                    SectionLabel(stringResource(R.string.settings_novel_list))
+                    ToolbarRadioGroup(
+                        title = stringResource(R.string.settings_comic_columns),
+                        options = listOf(2, 3),
+                        selected = novelColumns,
+                        onSelect = { value -> value?.let(onNovelColumnsChange) },
+                        optionLabel = { value ->
+                            stringResource(
+                                if (value == 2) R.string.settings_comic_columns_double
+                                else R.string.settings_comic_columns_triple,
+                            )
+                        },
+                    )
+                }
+            },
+        )
+        PrimaryTabRow(selectedTabIndex = selectedTab) {
+            Tab(
+                selected = selectedTab == 0,
+                onClick = { selectedTab = 0 },
+                text = { Text(stringResource(R.string.comic_favorites_tab)) },
+            )
+            Tab(
+                selected = selectedTab == 1,
+                onClick = { selectedTab = 1 },
+                text = { Text(stringResource(R.string.comic_reading_history_tab)) },
+            )
+        }
+        val empty = if (selectedTab == 0) favorites.isEmpty() else entries.isEmpty()
+        if (empty) {
+            EmptyHint(
+                icon = Icons.Outlined.Book,
+                title = stringResource(
+                    if (selectedTab == 0) R.string.comic_favorites_empty_title
+                    else R.string.novel_history_empty_title,
+                ),
+                subtitle = stringResource(
+                    if (selectedTab == 0) R.string.comic_favorites_empty_subtitle
+                    else R.string.novel_history_empty_subtitle,
+                ),
+            )
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(novelColumns),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (selectedTab == 0) {
+                    items(favorites, key = { "${it.source.id}:${it.novelId}" }) { entry ->
+                        NovelGridCard(
+                            novel = NovelSummary(
+                                id = entry.novelId,
+                                title = entry.title,
+                                cover = entry.cover,
+                                subtitle = entry.source.displayName,
+                            ),
+                            onClick = { onOpenFavorite(entry) },
+                        )
+                    }
+                } else {
+                    items(entries, key = { "${it.source.id}:${it.novelId}" }) { entry ->
+                        NovelGridCard(
+                            novel = NovelSummary(
+                                id = entry.novelId,
+                                title = entry.title,
+                                cover = entry.cover,
+                                subtitle = "${entry.source.displayName} · ${entry.chapterTitle}",
+                            ),
+                            onClick = { onOpen(entry) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

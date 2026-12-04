@@ -41,6 +41,7 @@ import app.missu.data.comic.ComicFeed
 import app.missu.data.comic.ComicSource
 import app.missu.data.comic.KalamCategory
 import app.missu.ui.common.text
+import app.missu.ui.components.LocalAdditionalContentInset
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.list.ToolbarOptionsButton
 import app.missu.ui.list.ToolbarOptionsSheet
@@ -216,7 +217,12 @@ private fun ComicSearchResults(
             )
         }
         ComicTopVeil()
-        Box(Modifier.fillMaxWidth().padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding())) {
+        Box(
+            Modifier.fillMaxWidth().padding(
+                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
+                    LocalAdditionalContentInset.current,
+            ),
+        ) {
             LiquidToolbar {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
@@ -335,7 +341,8 @@ private fun ComicAggregateResults(
 
 @Composable
 private fun BoxScope.ComicTopVeil() {
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
+        LocalAdditionalContentInset.current
     SearchTopVeil(
         statusTop = statusTop,
         veil = MaterialTheme.colorScheme.background.copy(alpha = 0.7f),
@@ -354,7 +361,8 @@ private fun ComicToolbar(
     libraryAction: @Composable () -> Unit,
     searchAction: @Composable () -> Unit,
 ) {
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
+        LocalAdditionalContentInset.current
     Box(Modifier.fillMaxWidth().padding(top = statusTop)) {
         LiquidToolbar {
             Row(

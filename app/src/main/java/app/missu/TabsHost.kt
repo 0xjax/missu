@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
@@ -43,15 +44,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoStories as FilledAutoStories
+import androidx.compose.material.icons.filled.Book as FilledBook
 import androidx.compose.material.icons.filled.Home as FilledHome
 import androidx.compose.material.icons.filled.MenuBook as FilledMenuBook
+import androidx.compose.material.icons.filled.Person as FilledPerson
 import androidx.compose.material.icons.filled.VideoLibrary as FilledVideoLibrary
 import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -86,13 +94,17 @@ import app.missu.data.api.VideoListOptions
 import app.missu.data.article.Article
 import app.missu.data.comic.ComicRepository
 import app.missu.data.literature.LiteratureRepository
+import app.missu.data.novel.NovelRepository
 import app.missu.data.store.ComicSourceStore
+import app.missu.data.store.NovelSourceStore
 import app.missu.data.store.ListQueryStore
 import app.missu.data.store.ListSortStore
 import app.missu.data.store.LiteratureStore
 import app.missu.data.store.SearchHistoryStore
 import app.missu.data.store.UsageStatsStore
+import app.missu.ui.account.MyHomeScreen
 import app.missu.ui.components.ContentLibraryButton
+import app.missu.ui.components.LocalAdditionalContentInset
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.LocalTabAnimatedVisibilityScope
 import app.missu.ui.components.liquidGlass
@@ -117,6 +129,8 @@ import app.missu.ui.search.SearchUiState
 import app.missu.ui.search.SearchViewModel
 import app.missu.ui.literature.LiteratureViewModel
 import app.missu.ui.literature.LiteratureNavigationScreen
+import app.missu.ui.novels.NovelNavigationScreen
+import app.missu.ui.novels.NovelNavigationViewModel
 import com.kyant.backdrop.backdrops.layerBackdrop
 import kotlin.math.abs
 import kotlin.math.min
@@ -134,11 +148,31 @@ internal data class TopLevel(
 
 internal val topLevels = listOf(
     TopLevel("home", R.string.nav_home, Icons.Outlined.Home, Icons.Filled.FilledHome),
-    TopLevel("literature", R.string.nav_literature, Icons.Outlined.AutoStories, Icons.Filled.FilledAutoStories),
+    TopLevel("reading", R.string.nav_reading, Icons.Outlined.AutoStories, Icons.Filled.FilledAutoStories),
     TopLevel("videos", R.string.nav_videos, Icons.Outlined.VideoLibrary, Icons.Filled.FilledVideoLibrary),
+    TopLevel("account", R.string.nav_account, Icons.Outlined.Person, Icons.Filled.FilledPerson),
+)
+
+private val readingTabs = listOf(
+    TopLevel("novels", R.string.nav_novels, Icons.Outlined.Book, Icons.Filled.FilledBook),
     // NOTE: 当前图标库的 MenuBook 两种字形路径相同，保留映射只为统一状态规则。
     TopLevel("comics", R.string.nav_comics, Icons.Outlined.MenuBook, Icons.Filled.FilledMenuBook),
+    TopLevel("literature", R.string.nav_literature, Icons.Outlined.AutoStories, Icons.Filled.FilledAutoStories),
 )
+
+private val readingRoutes = readingTabs.map { it.route }
+
+private fun topLevelRoute(route: String): String = if (route in readingRoutes) "reading" else route
+
+private fun routePosition(route: String): Float = when (route) {
+    "home" -> 0f
+    "novels" -> 1f
+    "comics" -> 1.1f
+    "literature" -> 1.2f
+    "videos" -> 2f
+    "account" -> 3f
+    else -> 0f
+}
 
 @Composable
 internal fun TabsHost(
@@ -153,9 +187,11 @@ internal fun TabsHost(
     onTabChange: (String) -> Unit,
     api: MissavApi,
     comicRepository: ComicRepository,
+    novelRepository: NovelRepository,
     literatureRepository: LiteratureRepository,
     searchHistory: SearchHistoryStore,
     comicSearchHistory: SearchHistoryStore,
+    novelSearchHistory: SearchHistoryStore,
     listSortStore: ListSortStore,
     listQueryStore: ListQueryStore,
     literatureStore: LiteratureStore,
@@ -163,6 +199,7 @@ internal fun TabsHost(
     onOpenDetail: (String, String?, String) -> Unit,
     onOpenList: (String, String) -> Unit,
     onOpenComic: (app.missu.data.comic.ComicSource, String) -> Unit,
+    onOpenNovel: (app.missu.data.novel.NovelSource, String) -> Unit,
 ) {
     val videoNavigationViewModel: VideoNavigationViewModel = viewModel(factory = missuViewModelFactory { VideoNavigationViewModel(api) })
     val searchViewModel: SearchViewModel = viewModel(
@@ -175,7 +212,18 @@ internal fun TabsHost(
             ComicNavigationViewModel(comicRepository, comicSourceStore, comicSearchHistory)
         },
     )
+    val novelSourceStore = remember { NovelSourceStore(context.applicationContext) }
+    val novelNavigationViewModel: NovelNavigationViewModel = viewModel(
+        factory = missuViewModelFactory {
+            NovelNavigationViewModel(novelRepository, novelSourceStore, novelSearchHistory)
+        },
+    )
     var tabReselectVersion by remember { mutableIntStateOf(0) }
+    var readingRoute by rememberSaveable { mutableStateOf("novels") }
+    LaunchedEffect(tabRoute) {
+        if (tabRoute in readingRoutes) readingRoute = tabRoute
+    }
+    val selectedTopRoute = topLevelRoute(tabRoute)
 
     val startTab = topLevels.first().route
     BackHandler(enabled = tabRoute != startTab) { onTabChange(startTab) }
@@ -194,12 +242,30 @@ internal fun TabsHost(
                 fadingIn = returningFromDetail,
             ),
         ) {
+            CompositionLocalProvider(
+                LocalAdditionalContentInset provides if (tabRoute in readingRoutes) ReadingTabHeight else 0.dp,
+            ) {
             AnimatedContent(
                 targetState = tabRoute,
-                modifier = Modifier.fillMaxSize().layerBackdrop(glassState),
+                modifier = Modifier.fillMaxSize().layerBackdrop(glassState).pointerInput(tabRoute) {
+                    if (tabRoute !in readingRoutes) return@pointerInput
+                    var distance = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { distance = 0f },
+                        onDragEnd = {
+                            val index = readingRoutes.indexOf(tabRoute)
+                            val target = when {
+                                distance <= -80f -> (index + 1).coerceAtMost(readingRoutes.lastIndex)
+                                distance >= 80f -> (index - 1).coerceAtLeast(0)
+                                else -> index
+                            }
+                            if (target != index) onTabChange(readingRoutes[target])
+                        },
+                        onHorizontalDrag = { _, amount -> distance += amount },
+                    )
+                },
                 transitionSpec = {
-                    val forward = topLevels.indexOfFirst { it.route == targetState } >
-                        topLevels.indexOfFirst { it.route == initialState }
+                    val forward = routePosition(targetState) > routePosition(initialState)
                     slideInHorizontally(animationSpec = tween(durationMillis = 300)) {
                         if (forward) it else -it
                     } togetherWith slideOutHorizontally(animationSpec = tween(durationMillis = 300)) {
@@ -260,6 +326,56 @@ internal fun TabsHost(
                                 ContentLibraryButton(
                                     contentDescription = stringResource(R.string.literature_library_title),
                                     onClick = { navController.navigate("literature-library") },
+                                )
+                            },
+                        )
+                    }
+                }
+
+                "novels" -> {
+                    val source by novelNavigationViewModel.source.collectAsStateWithLifecycle()
+                    val feed by novelNavigationViewModel.feed.collectAsStateWithLifecycle()
+                    val novelState by novelNavigationViewModel.listState.collectAsStateWithLifecycle()
+                    val novelSearchState by novelNavigationViewModel.searchState.collectAsStateWithLifecycle()
+                    val novelAggregateState by novelNavigationViewModel.aggregateSearchState.collectAsStateWithLifecycle()
+                    val novelSearchScope by novelNavigationViewModel.searchScope.collectAsStateWithLifecycle()
+                    val novelKeyword by novelNavigationViewModel.keyword.collectAsStateWithLifecycle()
+                    val novelRecent by novelNavigationViewModel.recent.collectAsStateWithLifecycle()
+                    val novelBrowseFilters by novelNavigationViewModel.browseFilters.collectAsStateWithLifecycle()
+                    val novelSearchFilters by novelNavigationViewModel.searchFilters.collectAsStateWithLifecycle()
+                    PageSurface(card = false, contentInset = false) {
+                        NovelNavigationScreen(
+                            scrollToTopSignal = tabReselectVersion,
+                            sources = novelNavigationViewModel.sources,
+                            source = source,
+                            feed = feed,
+                            state = novelState,
+                            searchState = novelSearchState,
+                            aggregateSearchState = novelAggregateState,
+                            searchScope = novelSearchScope,
+                            keyword = novelKeyword,
+                            recent = novelRecent,
+                            browseFilters = novelBrowseFilters,
+                            searchFilters = novelSearchFilters,
+                            onBrowseFilterChange = novelNavigationViewModel::setBrowseFilter,
+                            onSearchFilterChange = novelNavigationViewModel::setSearchFilter,
+                            onSourceChange = novelNavigationViewModel::setSource,
+                            onFeedChange = novelNavigationViewModel::setFeed,
+                            onLoad = novelNavigationViewModel::load,
+                            onLoadMore = { novelNavigationViewModel.loadMore() },
+                            onRetry = novelNavigationViewModel::refresh,
+                            onSearch = novelNavigationViewModel::search,
+                            onClearSearch = novelNavigationViewModel::clearSearch,
+                            onClearSearchHistory = novelNavigationViewModel::clearSearchHistory,
+                            onSearchScopeChange = novelNavigationViewModel::setSearchScope,
+                            onOpenSourceSearch = novelNavigationViewModel::openSourceSearch,
+                            onRetrySourceSearch = novelNavigationViewModel::retrySourceSearch,
+                            onSearchLoadMore = { novelNavigationViewModel.loadMore(search = true) },
+                            onOpen = onOpenNovel,
+                            libraryAction = {
+                                ContentLibraryButton(
+                                    contentDescription = stringResource(R.string.novel_history_title),
+                                    onClick = { navController.navigate("novel-library") },
                                 )
                             },
                         )
@@ -407,8 +523,25 @@ internal fun TabsHost(
                         )
                     }
                 }
+
+                "account" -> PageSurface(card = false, contentInset = false) {
+                    MyHomeScreen(
+                        onOpenFavorites = { navController.navigate("library?tab=0") },
+                        onOpenHistory = { navController.navigate("library?tab=1") },
+                        onOpenUsage = { navController.navigate("usage") },
+                        onOpenSettings = { navController.navigate("settings") },
+                    )
+                }
             }
             }
+            }
+            }
+            if (tabRoute in readingRoutes) {
+                ReadingSubTabs(
+                    selectedRoute = tabRoute,
+                    onSelect = onTabChange,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
             }
 
             val veil = MaterialTheme.colorScheme.background.copy(alpha = 0.7f)
@@ -447,14 +580,14 @@ internal fun TabsHost(
                 contentAlignment = Alignment.Center,
             ) {
                 BoxWithConstraints(Modifier.fillMaxWidth().height(navigationHeight).selectableGroup()) {
-                    val selectedIndex = topLevels.indexOfFirst { it.route == tabRoute }.coerceAtLeast(0)
+                    val selectedIndex = topLevels.indexOfFirst { it.route == selectedTopRoute }.coerceAtLeast(0)
                     val itemWidth = maxWidth / topLevels.size
                     val itemWidthPx = with(LocalDensity.current) { itemWidth.toPx() }
                     val indicatorIndex = remember { Animatable(selectedIndex.toFloat()) }
                     val coroutineScope = rememberCoroutineScope()
                     var dragging by remember { mutableStateOf(false) }
                     var pressedRoute by remember { mutableStateOf<String?>(null) }
-                    val pressed = pressedRoute == tabRoute
+                    val pressed = pressedRoute == selectedTopRoute
                     LaunchedEffect(selectedIndex) {
                         indicatorIndex.animateTo(
                             targetValue = selectedIndex.toFloat(),
@@ -490,9 +623,13 @@ internal fun TabsHost(
                         topLevels.forEach { item ->
                             LiquidNavigationItem(
                                 item = item,
-                                selected = tabRoute == item.route,
+                                selected = selectedTopRoute == item.route,
                                 onClick = {
-                                    if (tabRoute == item.route) tabReselectVersion++ else onTabChange(item.route)
+                                    if (selectedTopRoute == item.route) {
+                                        tabReselectVersion++
+                                    } else {
+                                        onTabChange(if (item.route == "reading") readingRoute else item.route)
+                                    }
                                 },
                                 onPressChange = { isPressed ->
                                     if (isPressed) {
@@ -524,7 +661,11 @@ internal fun TabsHost(
                                             )
                                         }
                                     } else {
-                                        onTabChange(topLevels[target].route)
+                                        onTabChange(
+                                            topLevels[target].route.let { route ->
+                                                if (route == "reading") readingRoute else route
+                                            },
+                                        )
                                     }
                                 },
                                 onDragCancel = {
@@ -541,6 +682,34 @@ internal fun TabsHost(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+private val ReadingTabHeight = 48.dp
+
+@Composable
+private fun ReadingSubTabs(
+    selectedRoute: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    Surface(
+        modifier = modifier.fillMaxWidth().height(statusTop + ReadingTabHeight),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        PrimaryTabRow(
+            selectedTabIndex = readingRoutes.indexOf(selectedRoute).coerceAtLeast(0),
+            modifier = Modifier.padding(top = statusTop).height(ReadingTabHeight),
+            containerColor = MaterialTheme.colorScheme.background,
+        ) {
+            readingTabs.forEach { tab ->
+                Tab(
+                    selected = selectedRoute == tab.route,
+                    onClick = { onSelect(tab.route) },
+                    text = { Text(stringResource(tab.labelRes)) },
+                )
             }
         }
     }
@@ -602,7 +771,7 @@ private fun LiquidNavigationItem(
             contentDescription = null,
             tint = contentColor,
             modifier = Modifier.size(24.dp).graphicsLayer {
-                if (item.route == "literature") {
+                if (item.route == "reading") {
                     if (selected) {
                         // NOTE: Filled.AutoStories 外框为 y=1…20.65，Outlined 为 y=0.5…20，校正高度与中心。
                         scaleY = 130f / 131f

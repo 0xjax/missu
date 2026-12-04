@@ -6,6 +6,7 @@ import app.missu.data.article.ArticleRepository
 import app.missu.data.comic.createComicRepository
 import app.missu.data.literature.LiteraturePackManager
 import app.missu.data.literature.LiteratureRepository
+import app.missu.data.novel.createNovelRepository
 import app.missu.data.store.UsageStatsStore
 import okhttp3.OkHttpClient
 
@@ -17,6 +18,7 @@ class AppDependencies(context: Context, challenge: ChallengeHandler) {
         .build()
     val api: MissavApi = createMissavApi(context, challenge, httpClient)
     val comicRepository = createComicRepository(httpClient, AndroidCookieJar(), challenge)
+    val novelRepository = createNovelRepository(httpClient, AndroidCookieJar(), challenge)
     val literatureRepository = LiteratureRepository(LiteraturePackManager.openInitialDatabase(context))
     val literaturePackManager = LiteraturePackManager(context, httpClient, literatureRepository)
     val articleRepository = ArticleRepository(context.applicationContext)

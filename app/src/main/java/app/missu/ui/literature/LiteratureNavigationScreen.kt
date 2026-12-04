@@ -27,6 +27,7 @@ import app.missu.ui.components.LiquidToolbar
 import app.missu.ui.list.ToolbarOptionsButton
 import app.missu.ui.list.ToolbarOptionsSheet
 import app.missu.ui.list.ToolbarRadioGroup
+import app.missu.ui.components.LocalAdditionalContentInset
 import app.missu.ui.search.LocalSearchBarInset
 import app.missu.ui.search.SearchHostShell
 import app.missu.ui.search.SearchTopVeil
@@ -89,7 +90,8 @@ fun LiteratureNavigationScreen(
                 scrollToTopSignal = scrollToTopSignal,
                 contentTopInset = LocalSearchBarInset.current,
             )
-            val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
+                LocalAdditionalContentInset.current
             SearchTopVeil(
                 statusTop = statusTop,
                 veil = MaterialTheme.colorScheme.background.copy(alpha = 0.7f),

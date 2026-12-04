@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -56,6 +57,7 @@ import app.missu.data.api.SourceConfig
 import app.missu.data.article.selectNextArticle
 import app.missu.data.comic.ComicSource
 import app.missu.data.model.VideoListQuery
+import app.missu.data.novel.NovelSource
 import app.missu.data.store.AppLanguage
 import app.missu.data.store.ColorSource
 import app.missu.data.store.ComicFavoriteStore
@@ -67,6 +69,8 @@ import app.missu.data.store.ListQueryStore
 import app.missu.data.store.ListSortStore
 import app.missu.data.store.LiteratureHistoryStore
 import app.missu.data.store.LiteratureStore
+import app.missu.data.store.NovelFavoriteStore
+import app.missu.data.store.NovelHistoryStore
 import app.missu.data.store.ProfileStore
 import app.missu.data.store.SearchHistoryStore
 import app.missu.data.store.SettingsStore
@@ -79,9 +83,12 @@ import app.missu.ui.challenge.ChallengeDiagnostics
 import app.missu.ui.challenge.ChallengeOverlayHost
 import app.missu.ui.challenge.ChallengeState
 import app.missu.ui.comics.LocalComicGridColumns
+import app.missu.ui.novels.LocalNovelGridColumns
 import app.missu.ui.components.LocalSharedTransitionScope
 import app.missu.ui.components.LocalVideoListColumns
 import app.missu.ui.home.HomeIntroContent
+import app.missu.ui.reminder.ContinuousUsageReminder
+import app.missu.ui.reminder.ContinuousUsageReminderViewModel
 import app.missu.ui.home.selectHomeIntro
 import app.missu.ui.preview.LocalVideoPreview
 import app.missu.ui.preview.VideoPreviewHost
@@ -163,6 +170,9 @@ private fun MissuRoot() {
     var pureBlack by remember { mutableStateOf(settings.pureBlack()) }
     var singleColumnVideos by remember { mutableStateOf(settings.singleColumnVideos()) }
     var comicColumns by remember { mutableStateOf(settings.comicColumns()) }
+    var novelColumns by remember { mutableStateOf(settings.novelColumns()) }
+    var continuousReminderEnabled by remember { mutableStateOf(settings.continuousReminderEnabled()) }
+    var continuousReminderMinutes by remember { mutableStateOf(settings.continuousReminderMinutes()) }
     val darkTheme = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
@@ -220,6 +230,7 @@ private fun MissuRoot() {
                     LocalAppDependencies provides dependencies,
                     LocalVideoListColumns provides if (singleColumnVideos) 1 else 2,
                     LocalComicGridColumns provides comicColumns,
+                    LocalNovelGridColumns provides novelColumns,
                 ) {
                     MissuApp(
                         settings = settings,
@@ -231,6 +242,9 @@ private fun MissuRoot() {
                         pureBlack = pureBlack,
                         singleColumnVideos = singleColumnVideos,
                         comicColumns = comicColumns,
+                        novelColumns = novelColumns,
+                        continuousReminderEnabled = continuousReminderEnabled,
+                        continuousReminderMinutes = continuousReminderMinutes,
                         onAppLanguageChange = { value ->
                             settings.setAppLanguage(value)
                             appLanguage = value
@@ -259,6 +273,18 @@ private fun MissuRoot() {
                             settings.setComicColumns(value)
                             comicColumns = value
                         },
+                        onNovelColumnsChange = { value ->
+                            settings.setNovelColumns(value)
+                            novelColumns = value
+                        },
+                        onContinuousReminderEnabledChange = { value ->
+                            settings.setContinuousReminderEnabled(value)
+                            continuousReminderEnabled = value
+                        },
+                        onContinuousReminderMinutesChange = { value ->
+                            settings.setContinuousReminderMinutes(value)
+                            continuousReminderMinutes = value
+                        },
                     )
                     VideoPreviewHost(state = previewState)
                     ChallengeOverlayHost(state = challengeState)
@@ -278,12 +304,18 @@ private fun MissuApp(
     pureBlack: Boolean,
     singleColumnVideos: Boolean,
     comicColumns: Int,
+    novelColumns: Int,
+    continuousReminderEnabled: Boolean,
+    continuousReminderMinutes: Int,
     onThemeModeChange: (ThemeMode) -> Unit,
     onColorSourceChange: (ColorSource) -> Unit,
     onFollowThemeIconChange: (Boolean) -> Unit,
     onPureBlackChange: (Boolean) -> Unit,
     onSingleColumnVideosChange: (Boolean) -> Unit,
     onComicColumnsChange: (Int) -> Unit,
+    onNovelColumnsChange: (Int) -> Unit,
+    onContinuousReminderEnabledChange: (Boolean) -> Unit,
+    onContinuousReminderMinutesChange: (Int) -> Unit,
     appLanguage: AppLanguage,
     onAppLanguageChange: (AppLanguage) -> Unit,
 ) {
@@ -331,6 +363,10 @@ private fun MissuApp(
         navController.navigate("comic/detail?s=${Uri.encode(source.id)}&id=${Uri.encode(id)}")
     }
 
+    fun openNovel(source: NovelSource, id: String) {
+        navController.navigate("novel/detail?s=${Uri.encode(source.id)}&id=${Uri.encode(id)}")
+    }
+
     fun goBack() {
         buttonPopId = navController.currentBackStackEntry?.id
         navController.popBackStack()
@@ -351,13 +387,48 @@ private fun MissuApp(
     val comicSearchHistory = remember {
         SearchHistoryStore(context.applicationContext, "missu:comic-search-history")
     }
+    val novelSearchHistory = remember {
+        SearchHistoryStore(context.applicationContext, "missu:novel-search-history")
+    }
     val comicHistoryStore = remember { ComicHistoryStore(context.applicationContext) }
     val comicFavoriteStore = remember { ComicFavoriteStore(context.applicationContext) }
+    val novelHistoryStore = remember { NovelHistoryStore(context.applicationContext) }
+    val novelFavoriteStore = remember { NovelFavoriteStore(context.applicationContext) }
     val literatureHistoryStore = remember { LiteratureHistoryStore(context.applicationContext) }
     val listSortStore = remember { ListSortStore(context.applicationContext) }
     val literatureStore = remember { LiteratureStore(context.applicationContext) }
     val backStackEntry = navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry.value?.destination?.route
+    val reminderViewModel: ContinuousUsageReminderViewModel = viewModel()
+    var reminderForeground by remember { mutableStateOf(true) }
+    DisposableEffect(reminderViewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> reminderForeground = true
+                Lifecycle.Event.ON_STOP -> reminderForeground = false
+                else -> Unit
+            }
+        }
+        val lifecycle = ProcessLifecycleOwner.get().lifecycle
+        lifecycle.addObserver(observer)
+        reminderForeground = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(continuousReminderEnabled, continuousReminderMinutes) {
+        reminderViewModel.configure(continuousReminderEnabled, continuousReminderMinutes)
+    }
+    LaunchedEffect(
+        currentRoute,
+        tabRoute,
+        reminderForeground,
+        continuousReminderEnabled,
+        continuousReminderMinutes,
+    ) {
+        reminderViewModel.update(
+            inVideo = isVideoFlow(currentRoute, tabRoute),
+            foreground = reminderForeground,
+        )
+    }
     val lastComposedRoute = remember { mutableStateOf(currentRoute) }
     val lastComposedEntryId = remember { mutableStateOf(backStackEntry.value?.id) }
     val returningFromDetail = currentRoute?.startsWith("detail/") == true ||
@@ -380,6 +451,9 @@ private fun MissuApp(
         pureBlack = pureBlack,
         singleColumnVideos = singleColumnVideos,
         comicColumns = comicColumns,
+        novelColumns = novelColumns,
+        continuousReminderEnabled = continuousReminderEnabled,
+        continuousReminderMinutes = continuousReminderMinutes,
     )
     val settingsActions = AppSettingsActions(
         onAppLanguageChange = onAppLanguageChange,
@@ -389,7 +463,12 @@ private fun MissuApp(
         onPureBlackChange = onPureBlackChange,
         onSingleColumnVideosChange = onSingleColumnVideosChange,
         onComicColumnsChange = onComicColumnsChange,
+        onNovelColumnsChange = onNovelColumnsChange,
+        onContinuousReminderEnabledChange = onContinuousReminderEnabledChange,
+        onContinuousReminderMinutesChange = onContinuousReminderMinutesChange,
     )
+
+    val reminderState by reminderViewModel.state.collectAsStateWithLifecycle()
 
     Scaffold(
         contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal),
@@ -437,9 +516,11 @@ private fun MissuApp(
                     onTabChange = { tabRoute = it },
                     api = api,
                     comicRepository = dependencies.comicRepository,
+                    novelRepository = dependencies.novelRepository,
                     literatureRepository = literatureRepository,
                     searchHistory = searchHistory,
                     comicSearchHistory = comicSearchHistory,
+                    novelSearchHistory = novelSearchHistory,
                     listSortStore = listSortStore,
                     listQueryStore = listQueryStore,
                     literatureStore = literatureStore,
@@ -447,6 +528,7 @@ private fun MissuApp(
                     onOpenDetail = ::openDetail,
                     onOpenList = ::openList,
                     onOpenComic = ::openComic,
+                    onOpenNovel = ::openNovel,
                 )
             }
             secondaryDestinations(
@@ -455,6 +537,7 @@ private fun MissuApp(
                 tabRoute = tabRouteState,
                 api = api,
                 comicRepository = dependencies.comicRepository,
+                novelRepository = dependencies.novelRepository,
                 literatureRepository = literatureRepository,
                 literaturePackManager = dependencies.literaturePackManager,
                 settings = settings,
@@ -465,6 +548,8 @@ private fun MissuApp(
                 searchHistory = searchHistory,
                 comicHistoryStore = comicHistoryStore,
                 comicFavoriteStore = comicFavoriteStore,
+                novelFavoriteStore = novelFavoriteStore,
+                novelHistoryStore = novelHistoryStore,
                 literatureHistoryStore = literatureHistoryStore,
                 listSortStore = listSortStore,
                 listQueryStore = listQueryStore,
@@ -477,17 +562,38 @@ private fun MissuApp(
                 onOpenListQuery = ::openListQuery,
             )
         }
+        ContinuousUsageReminder(
+            state = reminderState,
+            intro = HomeIntroContent(homeIntro[0], homeIntro[1]),
+            onContinue = reminderViewModel::continueLater,
+            onDismissSession = reminderViewModel::dismissSession,
+            onHome = {
+                reminderViewModel.leaveAndReset()
+                navController.popBackStack(TABS_ROUTE, inclusive = false)
+                tabRoute = "home"
+            },
+        )
     }
+}
+
+private fun isVideoFlow(route: String?, tabRoute: String): Boolean = when {
+    route.isNullOrEmpty() || route == TABS_ROUTE -> tabRoute == "videos"
+    route.startsWith("video") || route == "login" || route.startsWith("list") ||
+        route.startsWith("playlist/") || route.startsWith("search/") ||
+        route.startsWith("detail/") -> true
+    else -> false
 }
 
 private fun usageCategory(route: String?, tabRoute: String): UsageCategory = when {
     route.isNullOrEmpty() || route == TABS_ROUTE -> when (tabRoute) {
         "literature" -> UsageCategory.LITERATURE
+        "novels" -> UsageCategory.NOVELS
         "videos" -> UsageCategory.VIDEOS
         "comics" -> UsageCategory.COMICS
         else -> UsageCategory.OTHER
     }
     route.startsWith("literature") -> UsageCategory.LITERATURE
+    route.startsWith("novel") -> UsageCategory.NOVELS
     route.startsWith("comic") -> UsageCategory.COMICS
     route.startsWith("video") || route == "login" || route.startsWith("list") ||
         route.startsWith("playlist/") || route.startsWith("search/") ||

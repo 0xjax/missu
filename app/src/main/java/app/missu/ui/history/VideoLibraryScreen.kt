@@ -55,6 +55,8 @@ fun VideoLibraryScreen(
     creating: Boolean,
     singleColumnVideos: Boolean,
     autoplay: Boolean,
+    continuousReminderEnabled: Boolean,
+    continuousReminderMinutes: Int,
     signedIn: Boolean,
     onOpen: (id: String, thumbnail: String?) -> Unit,
     onOpenList: (ListHistoryEntry) -> Unit,
@@ -70,6 +72,8 @@ fun VideoLibraryScreen(
     onOpenAccount: () -> Unit,
     onSingleColumnVideosChange: (Boolean) -> Unit,
     onAutoplayChange: (Boolean) -> Unit,
+    onContinuousReminderEnabledChange: (Boolean) -> Unit,
+    onContinuousReminderMinutesChange: (Int) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -156,6 +160,35 @@ fun VideoLibraryScreen(
                             )
                         }
                     }
+                    SectionLabel(stringResource(R.string.settings_continuous_reminder))
+                    GroupSurface(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        ListItem(
+                            modifier = Modifier.toggleable(
+                                value = continuousReminderEnabled,
+                                role = Role.Switch,
+                                onValueChange = onContinuousReminderEnabledChange,
+                            ),
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            supportingContent = {
+                                Text(stringResource(R.string.settings_continuous_reminder_note))
+                            },
+                            trailingContent = {
+                                Switch(checked = continuousReminderEnabled, onCheckedChange = null)
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_continuous_reminder),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                    }
+                    ToolbarRadioGroup(
+                        title = stringResource(R.string.settings_continuous_reminder),
+                        options = listOf(15, 25, 45, 60),
+                        selected = continuousReminderMinutes,
+                        onSelect = { value -> value?.let(onContinuousReminderMinutesChange) },
+                        optionLabel = { stringResource(R.string.reminder_minutes, it) },
+                    )
                 }
             },
         )

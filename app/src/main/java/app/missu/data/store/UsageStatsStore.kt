@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 enum class UsageCategory {
     LITERATURE,
+    NOVELS,
     VIDEOS,
     COMICS,
     OTHER,

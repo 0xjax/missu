@@ -11,9 +11,20 @@
 
     <!-- ボトムタブ -->
     <string name="nav_home">ホーム</string>
+    <string name="nav_reading">読書</string>
+    <string name="library_title">ライブラリ</string>
+    <string name="library_empty">まだコンテンツがありません</string>
+    <string name="settings_continuous_reminder">連続使用リマインダー</string>
+    <string name="settings_continuous_reminder_note">閲覧と再生を含み、15分離れるとリセットされます</string>
+    <string name="reminder_minutes">%1$d分</string>
+    <string name="reminder_usage">動画を連続で%1$d分使用しています</string>
+    <string name="reminder_continue">後で通知</string>
+    <string name="reminder_dismiss_session">今回は再通知しない</string>
+    <string name="reminder_home">ホームに戻る</string>
     <string name="nav_literature">詩文</string>
     <string name="nav_videos">動画</string>
     <string name="nav_comics">漫画</string>
+    <string name="nav_novels">小説</string>
     <string name="nav_account">マイページ</string>
 
     <!-- 漫画 -->
@@ -56,6 +67,23 @@
     <string name="comic_search_current_source">現在のソース</string>
     <string name="comic_search_all_sources">すべてのソース</string>
     <string name="comic_search_view_all">すべて見る</string>
+
+    <!-- 小説 -->
+    <string name="novel_empty">小説が見つかりません</string>
+    <string name="novel_search_placeholder">小説を検索</string>
+    <string name="novel_feed_monthly">月間ランキング</string>
+    <string name="settings_novel">小説設定</string>
+    <string name="settings_novel_list">小説リスト</string>
+    <string name="novel_chapters">全 %1$d 章</string>
+    <string name="novel_pages">全 %1$d ページ</string>
+    <string name="novel_page_finished">%1$s · このページの終わり</string>
+    <string name="novel_previous_page">前のページ</string>
+    <string name="novel_next_page">次のページ</string>
+    <string name="novel_no_chapters">利用可能な章がありません</string>
+    <string name="novel_reader_empty">この章には読める本文がありません</string>
+    <string name="novel_history_title">小説の記録</string>
+    <string name="novel_history_empty_title">閲覧履歴はまだありません</string>
+    <string name="novel_history_empty_subtitle">章を開くと、読んだ位置がここに記録されます</string>
 
     <!-- マイページ -->
     <string name="account_title">動画アカウント</string>

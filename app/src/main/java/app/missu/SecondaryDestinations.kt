@@ -26,6 +26,8 @@ import app.missu.data.comic.ComicSource
 import app.missu.data.literature.LiteratureFilter
 import app.missu.data.literature.LiteraturePackManager
 import app.missu.data.literature.LiteratureRepository
+import app.missu.data.novel.NovelRepository
+import app.missu.data.novel.NovelSource
 import app.missu.data.store.AppLanguage
 import app.missu.data.store.ColorSource
 import app.missu.data.store.ComicFavoriteStore
@@ -39,6 +41,9 @@ import app.missu.data.store.ListQueryStore
 import app.missu.data.store.ListSortStore
 import app.missu.data.store.LiteratureHistoryStore
 import app.missu.data.store.LiteratureStore
+import app.missu.data.store.NovelHistoryEntry
+import app.missu.data.store.NovelFavoriteStore
+import app.missu.data.store.NovelHistoryStore
 import app.missu.data.store.SearchHistoryStore
 import app.missu.data.store.SettingsStore
 import app.missu.data.store.ThemeMode
@@ -78,6 +83,9 @@ import app.missu.ui.playlists.PlaylistEditScreen
 import app.missu.ui.playlists.PlaylistEditViewModel
 import app.missu.ui.playlists.PlaylistsViewModel
 import app.missu.ui.playlists.PlaylistsUiState
+import app.missu.ui.library.LibraryItem
+import app.missu.ui.library.LibraryMedia
+import app.missu.ui.library.UnifiedLibraryScreen
 import app.missu.ui.saved.SavedUiState
 import app.missu.ui.saved.SavedViewModel
 import app.missu.ui.search.SearchBody
@@ -89,8 +97,16 @@ import app.missu.ui.usage.UsageStatsScreen
 import app.missu.ui.literature.LiteratureDetailUiState
 import app.missu.ui.literature.LiteratureDetailViewModel
 import app.missu.ui.literature.LiteratureScreen
+import app.missu.ui.literature.LiteratureUiState
 import app.missu.ui.literature.LiteratureViewModel
 import app.missu.ui.literature.LiteratureLibraryScreen
+import app.missu.ui.novels.NovelDetailScreen
+import app.missu.ui.novels.NovelDetailUiState
+import app.missu.ui.novels.NovelDetailViewModel
+import app.missu.ui.novels.NovelHistoryScreen
+import app.missu.ui.novels.NovelReaderScreen
+import app.missu.ui.novels.NovelReaderUiState
+import app.missu.ui.novels.NovelReaderViewModel
 
 internal data class AppSettingsState(
     val appLanguage: AppLanguage,
@@ -100,6 +116,9 @@ internal data class AppSettingsState(
     val pureBlack: Boolean,
     val singleColumnVideos: Boolean,
     val comicColumns: Int,
+    val novelColumns: Int,
+    val continuousReminderEnabled: Boolean,
+    val continuousReminderMinutes: Int,
 )
 
 internal data class AppSettingsActions(
@@ -110,6 +129,9 @@ internal data class AppSettingsActions(
     val onPureBlackChange: (Boolean) -> Unit,
     val onSingleColumnVideosChange: (Boolean) -> Unit,
     val onComicColumnsChange: (Int) -> Unit,
+    val onNovelColumnsChange: (Int) -> Unit,
+    val onContinuousReminderEnabledChange: (Boolean) -> Unit,
+    val onContinuousReminderMinutesChange: (Int) -> Unit,
 )
 
 internal fun NavGraphBuilder.secondaryDestinations(
@@ -118,6 +140,7 @@ internal fun NavGraphBuilder.secondaryDestinations(
     tabRoute: State<String>,
     api: MissavApi,
     comicRepository: ComicRepository,
+    novelRepository: NovelRepository,
     literatureRepository: LiteratureRepository,
     literaturePackManager: LiteraturePackManager,
     settings: SettingsStore,
@@ -128,6 +151,8 @@ internal fun NavGraphBuilder.secondaryDestinations(
     searchHistory: SearchHistoryStore,
     comicHistoryStore: ComicHistoryStore,
     comicFavoriteStore: ComicFavoriteStore,
+    novelFavoriteStore: NovelFavoriteStore,
+    novelHistoryStore: NovelHistoryStore,
     literatureHistoryStore: LiteratureHistoryStore,
     listSortStore: ListSortStore,
     listQueryStore: ListQueryStore,
@@ -403,6 +428,350 @@ internal fun NavGraphBuilder.secondaryDestinations(
         }
     }
 
+    composable("novel-library") {
+        val entries by novelHistoryStore.entries.collectAsStateWithLifecycle()
+        val favorites by novelFavoriteStore.entries.collectAsStateWithLifecycle()
+        PageSurface {
+            NovelHistoryScreen(
+                entries = entries,
+                favorites = favorites,
+                novelColumns = settingsState.novelColumns,
+                onNovelColumnsChange = settingsActions.onNovelColumnsChange,
+                onOpen = { entry ->
+                    navController.navigate(
+                        "novel/reader?s=${Uri.encode(entry.source.id)}&m=${Uri.encode(entry.novelId)}" +
+                            "&c=${Uri.encode(entry.chapterId)}&t=${Uri.encode(entry.chapterTitle)}&p=${entry.paragraph}",
+                    )
+                },
+                onClear = novelHistoryStore::clear,
+                onOpenFavorite = { favorite ->
+                    val history = entries.firstOrNull {
+                        it.source == favorite.source && it.novelId == favorite.novelId
+                    }
+                    navController.navigate(
+                        "novel/reader?s=${Uri.encode(favorite.source.id)}&m=${Uri.encode(favorite.novelId)}" +
+                            "&c=${Uri.encode(history?.chapterId.orEmpty())}" +
+                            "&t=${Uri.encode(history?.chapterTitle.orEmpty())}&p=${history?.paragraph ?: 0}",
+                    )
+                },
+                onBack = onGoBack,
+            )
+        }
+    }
+
+    composable(
+        route = "novel/detail?s={s}&id={id}",
+        arguments = listOf(
+            navArgument("s") { defaultValue = NovelSource.BANSHANREN.id },
+            navArgument("id") { defaultValue = "" },
+        ),
+    ) { entry ->
+        val source = NovelSource.fromId(entry.arguments?.getString("s").orEmpty())
+        val id = Uri.decode(entry.arguments?.getString("id").orEmpty())
+        val viewModel: NovelDetailViewModel = viewModel(
+            key = "novel-detail-${source.id}-$id",
+            factory = missuViewModelFactory { NovelDetailViewModel(novelRepository, source, id) },
+        )
+        val state by viewModel.state.collectAsStateWithLifecycle()
+        val favoriteEntries by novelFavoriteStore.entries.collectAsStateWithLifecycle()
+        LaunchedEffect(source, id) { viewModel.loadIfNeeded() }
+        PageSurface {
+            NovelDetailScreen(
+                sourceName = source.displayName,
+                state = state,
+                isFavorite = favoriteEntries.any { it.source == source && it.novelId == id },
+                onToggleFavorite = {
+                    (state as? NovelDetailUiState.Content)?.detail?.let { novelFavoriteStore.toggle(source, it) }
+                },
+                onRetry = viewModel::load,
+                onBack = onGoBack,
+                onOpenChapter = { chapter ->
+                    (state as? NovelDetailUiState.Content)?.detail?.let { detail ->
+                        novelHistoryStore.record(
+                            NovelHistoryEntry(
+                                source = source,
+                                novelId = id,
+                                title = detail.title,
+                                cover = detail.cover,
+                                chapterId = chapter.id,
+                                chapterTitle = chapter.title,
+                                paragraph = 0,
+                                updatedAt = System.currentTimeMillis(),
+                            ),
+                        )
+                    }
+                    navController.navigate(
+                        "novel/reader?s=${Uri.encode(source.id)}&m=${Uri.encode(id)}" +
+                            "&c=${Uri.encode(chapter.id)}&t=${Uri.encode(chapter.title)}&p=0",
+                    )
+                },
+            )
+        }
+    }
+
+    composable(
+        route = "novel/reader?s={s}&m={m}&c={c}&t={t}&p={p}",
+        arguments = listOf(
+            navArgument("s") { defaultValue = NovelSource.BANSHANREN.id },
+            navArgument("m") { defaultValue = "" },
+            navArgument("c") { defaultValue = "" },
+            navArgument("t") { defaultValue = "" },
+            navArgument("p") { type = NavType.IntType; defaultValue = 0 },
+        ),
+    ) { entry ->
+        val source = NovelSource.fromId(entry.arguments?.getString("s").orEmpty())
+        val novelId = Uri.decode(entry.arguments?.getString("m").orEmpty())
+        val chapterId = Uri.decode(entry.arguments?.getString("c").orEmpty())
+        val title = Uri.decode(entry.arguments?.getString("t").orEmpty())
+        val initialParagraph = entry.arguments?.getInt("p") ?: 0
+        val viewModel: NovelReaderViewModel = viewModel(
+            key = "novel-reader-${source.id}-$novelId",
+            factory = missuViewModelFactory {
+                NovelReaderViewModel(novelRepository, source, novelId, chapterId, title, initialParagraph)
+            },
+        )
+        val state by viewModel.state.collectAsStateWithLifecycle()
+        val favoriteEntries by novelFavoriteStore.entries.collectAsStateWithLifecycle()
+        LaunchedEffect(source, chapterId) { viewModel.loadIfNeeded() }
+        PageSurface {
+            NovelReaderScreen(
+                title = title,
+                state = state,
+                isFavorite = favoriteEntries.any { it.source == source && it.novelId == novelId },
+                onToggleFavorite = {
+                    (state as? NovelReaderUiState.Content)?.detail?.let { novelFavoriteStore.toggle(source, it) }
+                },
+                onRetry = viewModel::load,
+                onBack = onGoBack,
+                onOpenChapter = viewModel::openChapter,
+                onChapterChange = { detail, chapter, paragraph ->
+                    novelHistoryStore.record(
+                        NovelHistoryEntry(
+                            source = source,
+                            novelId = novelId,
+                            title = detail.title,
+                            cover = detail.cover,
+                            chapterId = chapter.id,
+                            chapterTitle = chapter.title,
+                            paragraph = paragraph,
+                            updatedAt = System.currentTimeMillis(),
+                        ),
+                    )
+                },
+                onParagraphChange = { paragraph ->
+                    (state as? NovelReaderUiState.Content)?.let { current ->
+                        novelHistoryStore.updatePosition(
+                            source,
+                            novelId,
+                            current.chapter.id,
+                            current.chapter.title,
+                            paragraph,
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    composable(
+        route = "library?tab={tab}",
+        arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 }),
+    ) { entry ->
+        val novelFavorites by novelFavoriteStore.entries.collectAsStateWithLifecycle()
+        val novelHistory by novelHistoryStore.entries.collectAsStateWithLifecycle()
+        val comicFavorites by comicFavoriteStore.entries.collectAsStateWithLifecycle()
+        val comicHistory by comicHistoryStore.entries.collectAsStateWithLifecycle()
+        val literatureHistory by literatureHistoryStore.entries.collectAsStateWithLifecycle()
+        val literatureFavoritesViewModel: LiteratureViewModel = viewModel(
+            key = "unified-literature-favorites",
+            factory = missuViewModelFactory {
+                LiteratureViewModel(literatureRepository, literatureStore, LiteratureFilter.FAVORITES)
+            },
+        )
+        val literatureFavoritesState by literatureFavoritesViewModel.state.collectAsStateWithLifecycle()
+        val savedViewModel: SavedViewModel = viewModel(
+            key = "unified-video-favorites",
+            factory = missuViewModelFactory { SavedViewModel(api) },
+        )
+        val savedState by savedViewModel.state.collectAsStateWithLifecycle()
+
+        fun novelReaderRoute(
+            source: NovelSource,
+            id: String,
+            chapterId: String = "",
+            chapterTitle: String = "",
+            paragraph: Int = 0,
+        ) = "novel/reader?s=${Uri.encode(source.id)}&m=${Uri.encode(id)}" +
+            "&c=${Uri.encode(chapterId)}&t=${Uri.encode(chapterTitle)}&p=$paragraph"
+
+        fun comicReaderRoute(
+            source: app.missu.data.comic.ComicSource,
+            id: String,
+            chapterId: String = "",
+            chapterTitle: String = "",
+            page: Int = 0,
+        ) = "comic/reader?s=${Uri.encode(source.id)}&m=${Uri.encode(id)}" +
+            "&c=${Uri.encode(chapterId)}&t=${Uri.encode(chapterTitle)}&p=$page"
+
+        fun videoRoute(id: String, thumbnail: String?) =
+            "detail/${Uri.encode(id)}?img=${Uri.encode(thumbnail.orEmpty())}&h="
+
+        val favoriteItems = buildList {
+            novelFavorites.forEach { favorite ->
+                val current = novelHistory.firstOrNull {
+                    it.source == favorite.source && it.novelId == favorite.novelId
+                }
+                add(
+                    LibraryItem(
+                        key = "novel-favorite:${favorite.source.id}:${favorite.novelId}",
+                        media = LibraryMedia.NOVELS,
+                        title = favorite.title,
+                        subtitle = favorite.source.displayName,
+                        imageUrl = favorite.cover?.url,
+                        referer = favorite.cover?.referer,
+                        route = novelReaderRoute(
+                            favorite.source,
+                            favorite.novelId,
+                            current?.chapterId.orEmpty(),
+                            current?.chapterTitle.orEmpty(),
+                            current?.paragraph ?: 0,
+                        ),
+                        updatedAt = favorite.updatedAt,
+                    ),
+                )
+            }
+            comicFavorites.forEach { favorite ->
+                val current = comicHistory.firstOrNull {
+                    it.source == favorite.source && it.mangaId == favorite.mangaId
+                }
+                add(
+                    LibraryItem(
+                        key = "comic-favorite:${favorite.source.id}:${favorite.mangaId}",
+                        media = LibraryMedia.COMICS,
+                        title = favorite.title,
+                        subtitle = favorite.source.displayName,
+                        imageUrl = favorite.cover?.url,
+                        referer = favorite.cover?.referer,
+                        route = comicReaderRoute(
+                            favorite.source,
+                            favorite.mangaId,
+                            current?.chapterId.orEmpty(),
+                            current?.chapterTitle.orEmpty(),
+                            current?.page ?: 0,
+                        ),
+                        updatedAt = favorite.updatedAt,
+                    ),
+                )
+            }
+            (literatureFavoritesState as? LiteratureUiState.Content)?.works?.forEach { work ->
+                add(
+                    LibraryItem(
+                        key = "literature-favorite:${work.id}",
+                        media = LibraryMedia.LITERATURE,
+                        title = work.title,
+                        subtitle = work.author,
+                        route = "literature/${Uri.encode(work.id)}",
+                        updatedAt = 0L,
+                    ),
+                )
+            }
+            (savedState as? SavedUiState.Content)?.videos?.forEach { video ->
+                add(
+                    LibraryItem(
+                        key = "video-favorite:${video.id}",
+                        media = LibraryMedia.VIDEOS,
+                        title = video.title,
+                        subtitle = video.duration.orEmpty(),
+                        imageUrl = video.thumbnailUrl,
+                        route = videoRoute(video.id, video.thumbnailUrl),
+                        updatedAt = 0L,
+                    ),
+                )
+            }
+        }
+        val historyItems = buildList {
+            novelHistory.forEach { item ->
+                add(
+                    LibraryItem(
+                        key = "novel-history:${item.source.id}:${item.novelId}",
+                        media = LibraryMedia.NOVELS,
+                        title = item.title,
+                        subtitle = "${item.source.displayName} · ${item.chapterTitle}",
+                        imageUrl = item.cover?.url,
+                        referer = item.cover?.referer,
+                        route = novelReaderRoute(
+                            item.source,
+                            item.novelId,
+                            item.chapterId,
+                            item.chapterTitle,
+                            item.paragraph,
+                        ),
+                        updatedAt = item.updatedAt,
+                    ),
+                )
+            }
+            comicHistory.forEach { item ->
+                add(
+                    LibraryItem(
+                        key = "comic-history:${item.source.id}:${item.mangaId}",
+                        media = LibraryMedia.COMICS,
+                        title = item.title,
+                        subtitle = "${item.source.displayName} · ${item.chapterTitle}",
+                        imageUrl = item.cover?.url,
+                        referer = item.cover?.referer,
+                        route = comicReaderRoute(
+                            item.source,
+                            item.mangaId,
+                            item.chapterId,
+                            item.chapterTitle,
+                            item.page,
+                        ),
+                        updatedAt = item.updatedAt,
+                    ),
+                )
+            }
+            literatureHistory.forEach { item ->
+                add(
+                    LibraryItem(
+                        key = "literature-history:${item.id}",
+                        media = LibraryMedia.LITERATURE,
+                        title = item.title,
+                        subtitle = item.author,
+                        route = "literature/${Uri.encode(item.id)}",
+                        updatedAt = item.updatedAt,
+                    ),
+                )
+            }
+            historyStore.recent().forEach { item ->
+                add(
+                    LibraryItem(
+                        key = "video-history:${item.id}",
+                        media = LibraryMedia.VIDEOS,
+                        title = item.title,
+                        subtitle = item.duration.orEmpty(),
+                        imageUrl = item.thumbnailUrl,
+                        route = videoRoute(item.id, item.thumbnailUrl),
+                        updatedAt = item.updatedAt,
+                    ),
+                )
+            }
+        }
+        PageSurface {
+            UnifiedLibraryScreen(
+                initialTab = entry.arguments?.getInt("tab") ?: 0,
+                favorites = favoriteItems,
+                history = historyItems,
+                videoState = savedState,
+                onRequestVideo = {
+                    if (savedViewModel.state.value !is SavedUiState.Content) savedViewModel.load()
+                },
+                onRetryVideo = savedViewModel::load,
+                onOpen = { navController.navigate(it) },
+                onBack = onGoBack,
+            )
+        }
+    }
+
     composable("usage") {
         val days by usageStats.days.collectAsStateWithLifecycle()
         PageSurface {
@@ -521,6 +890,8 @@ internal fun NavGraphBuilder.secondaryDestinations(
                     creating = creating,
                     singleColumnVideos = settingsState.singleColumnVideos,
                     autoplay = autoplay,
+                    continuousReminderEnabled = settingsState.continuousReminderEnabled,
+                    continuousReminderMinutes = settingsState.continuousReminderMinutes,
                     signedIn = authState is AuthUiState.LoggedIn,
                     onOpen = { id, thumbnail -> onOpenDetail(id, thumbnail, "") },
                     onOpenList = { onOpenListQuery(it.query, it.title) },
@@ -546,6 +917,8 @@ internal fun NavGraphBuilder.secondaryDestinations(
                         settings.setAutoplay(enabled)
                         autoplay = enabled
                     },
+                    onContinuousReminderEnabledChange = settingsActions.onContinuousReminderEnabledChange,
+                    onContinuousReminderMinutesChange = settingsActions.onContinuousReminderMinutesChange,
                     onBack = onGoBack,
                 )
             }

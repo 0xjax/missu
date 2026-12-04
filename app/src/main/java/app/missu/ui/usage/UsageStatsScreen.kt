@@ -236,6 +236,7 @@ private fun usageCategoryColor(category: UsageCategory): Color {
     val dark = LocalDarkTheme.current
     return when (category) {
         UsageCategory.LITERATURE -> if (dark) Color(0xFFFF8CA5) else Color(0xFF9B2C4D)
+        UsageCategory.NOVELS -> if (dark) Color(0xFF86DDBD) else Color(0xFF00644E)
         UsageCategory.VIDEOS -> if (dark) Color(0xFF7AB8FF) else Color(0xFF00629E)
         UsageCategory.COMICS -> if (dark) Color(0xFFF2C14E) else Color(0xFF805900)
         UsageCategory.OTHER -> if (dark) Color(0xFFA9ABB3) else Color(0xFF666A72)
@@ -426,6 +427,7 @@ private fun UsageBarChart(
 private fun usageCategoryLabel(category: UsageCategory?): String = when (category) {
     null -> stringResource(R.string.usage_category_all)
     UsageCategory.LITERATURE -> stringResource(R.string.nav_literature)
+    UsageCategory.NOVELS -> stringResource(R.string.nav_novels)
     UsageCategory.VIDEOS -> stringResource(R.string.nav_videos)
     UsageCategory.COMICS -> stringResource(R.string.nav_comics)
     UsageCategory.OTHER -> stringResource(R.string.usage_category_other)

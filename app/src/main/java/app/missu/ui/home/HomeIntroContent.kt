@@ -110,6 +110,7 @@ private fun contentScenario(date: LocalDate, usageDays: List<UsageDay>): HomeInt
         ?: return HomeIntroScenario.BALANCED
     return when (dominant.first) {
         UsageCategory.LITERATURE -> HomeIntroScenario.LITERATURE
+        UsageCategory.NOVELS -> HomeIntroScenario.COMICS
         UsageCategory.VIDEOS -> HomeIntroScenario.VIDEOS
         UsageCategory.COMICS -> HomeIntroScenario.COMICS
         UsageCategory.OTHER -> null
@@ -128,6 +129,7 @@ private fun variant(date: LocalDate, scenario: HomeIntroScenario): Int =
 
 private val contentCategories = listOf(
     UsageCategory.LITERATURE,
+    UsageCategory.NOVELS,
     UsageCategory.VIDEOS,
     UsageCategory.COMICS,
 )
