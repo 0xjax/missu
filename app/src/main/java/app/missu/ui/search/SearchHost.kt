@@ -5,6 +5,7 @@ package app.missu.ui.search
 import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
@@ -358,34 +359,49 @@ internal fun SearchHostShell(
 }
 
 @Composable
+internal fun BoxScope.FloatingHeaderScrim(
+    statusTop: Dp,
+    contentHeight: Dp,
+    color: Color = MaterialTheme.colorScheme.background,
+    peakAlpha: Float = 0.90f,
+    overhang: Dp = 16.dp,
+) {
+    val totalHeight = statusTop + contentHeight + overhang
+    if (totalHeight <= 0.dp) return
+    val fadeStart = (statusTop.value / totalHeight.value).coerceIn(0f, 0.85f)
+    val stops = remember(color, peakAlpha, fadeStart) {
+        val steps = 8
+        Array(steps + 2) { index ->
+            if (index == 0) {
+                0f to color.copy(alpha = peakAlpha)
+            } else {
+                val t = (index - 1).toFloat() / steps.toFloat()
+                val eased = FastOutSlowInEasing.transform(t)
+                val pos = fadeStart + (1f - fadeStart) * t
+                pos to color.copy(alpha = peakAlpha * (1f - eased))
+            }
+        }
+    }
+    Box(
+        Modifier
+            .align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .height(totalHeight)
+            .background(Brush.verticalGradient(colorStops = stops)),
+    )
+}
+
+@Composable
 internal fun BoxScope.SearchTopVeil(
     statusTop: Dp,
     veil: Color,
     triggerHeight: Dp,
 ) {
-    Box(
-        Modifier
-            .align(Alignment.TopCenter)
-            .fillMaxWidth()
-            .height(statusTop)
-            .background(veil),
-    )
-    Box(
-        Modifier
-            .align(Alignment.TopCenter)
-            .padding(top = statusTop)
-            .fillMaxWidth()
-            .height(SearchBarTopGap + triggerHeight + 8.dp)
-            .background(
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0f to veil,
-                        0.45f to veil.copy(alpha = 0.52f),
-                        0.75f to veil.copy(alpha = 0.24f),
-                        1f to Color.Transparent,
-                    ),
-                ),
-            ),
+    FloatingHeaderScrim(
+        statusTop = statusTop,
+        contentHeight = SearchBarTopGap + triggerHeight + 8.dp,
+        color = veil.copy(alpha = 1f),
+        peakAlpha = 0.90f,
     )
 }
 
@@ -461,11 +477,14 @@ private fun InlineSearchButton(
     }
 }
 
-/** 行内搜索按钮与同一行选项共用的尺寸。 */
-internal val SearchTriggerHeight = 48.dp
+/** 行内搜索按钮与同一行选项共用的尺寸（对齐紧凑 44dp 玻璃按钮 + 2dp 胶囊内边距 = 48dp 触控区）。 */
+internal val SearchTriggerHeight = 44.dp
 
 internal val SearchGlassIslandPadding = 2.dp
 internal val SearchToolbarChromeHeight = SearchTriggerHeight + SearchGlassIslandPadding * 2
+
+/** 一级页悬浮顶栏高度：所有顶层 Tab 统一 72dp。 */
+internal val PageToolbarHeight = 72.dp
 
 /** 胶囊上方的 8dp（material3 展开态给输入框的落点）。 */
 internal val SearchBarTopGap = 8.dp
@@ -479,8 +498,8 @@ private val SearchBarBottomGap = 12.dp
 /** 搜索胶囊这一条占的高度：8 + 56 + 12 = 76dp。 */
 private val SearchBarBlock = SearchBarTopGap + SearchBarHeight + SearchBarBottomGap
 
-/** 行内悬浮工具行占的高度：8 + 52 + 8 = 68dp。 */
-private val InlineSearchBlock = SearchBarTopGap + SearchToolbarChromeHeight + 8.dp
+/** 行内悬浮顶栏占的高度：与一级页统一 72dp。 */
+internal val InlineSearchBlock = PageToolbarHeight
 
 /**
  * 搜索宿主给滚动内容预留的顶部空间；内容首帧避开工具行，滚动后从其下方穿过。

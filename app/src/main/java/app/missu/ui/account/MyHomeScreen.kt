@@ -4,17 +4,20 @@ package app.missu.ui.account
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -43,10 +46,12 @@ import app.missu.R
 import app.missu.data.store.UsageDay
 import app.missu.data.store.usageTotal
 import app.missu.ui.components.ExpressiveIconBadge
+import app.missu.ui.components.FloatingPageHeader
 import app.missu.ui.components.GroupDivider
 import app.missu.ui.components.GroupSurface
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.pressScale
+import app.missu.ui.search.PageToolbarHeight
 import app.missu.ui.usage.formatUsageDuration
 import java.time.LocalDate
 
@@ -63,35 +68,25 @@ fun MyHomeScreen(
     scrollToTopSignal: Int = 0,
 ) {
     val listState = rememberLazyListState()
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     LaunchedEffect(scrollToTopSignal) {
         if (scrollToTopSignal > 0) listState.animateScrollToItem(0)
     }
     val todayTotal = usageTotal(usageDays, LocalDate.now(), 1)
 
-    LazyColumn(
-        state = listState,
-        modifier = modifier.fillMaxSize().statusBarsPadding(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 24.dp,
-            bottom = LocalFloatingNavigationBarInset.current + 28.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item(key = "header") {
-            Column(
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.nav_account),
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-            }
-        }
-        item(key = "library-bento") {
+    Box(modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = statusTop + PageToolbarHeight + 8.dp,
+                bottom = LocalFloatingNavigationBarInset.current + 28.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item(key = "library-bento") {
             Row(
                 modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -133,17 +128,22 @@ fun MyHomeScreen(
                     onClick = onOpenUsage,
                 )
                 GroupDivider(start = 74.dp)
-                MyHomeRow(
-                    icon = Icons.Outlined.Settings,
-                    badgeShape = MaterialShapes.Arch.toShape(),
-                    badgeContainer = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    badgeContent = MaterialTheme.colorScheme.onSurfaceVariant,
-                    title = stringResource(R.string.settings_title),
-                    subtitle = "${stringResource(R.string.settings_appearance)} · ${stringResource(R.string.settings_language)}",
-                    onClick = onOpenSettings,
-                )
+                    MyHomeRow(
+                        icon = Icons.Outlined.Settings,
+                        badgeShape = MaterialShapes.Arch.toShape(),
+                        badgeContainer = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        badgeContent = MaterialTheme.colorScheme.onSurfaceVariant,
+                        title = stringResource(R.string.settings_title),
+                        subtitle = "${stringResource(R.string.settings_appearance)} · ${stringResource(R.string.settings_language)}",
+                        onClick = onOpenSettings,
+                    )
+                }
             }
         }
+        FloatingPageHeader(
+            statusTop = statusTop,
+            title = stringResource(R.string.nav_account),
+        )
     }
 }
 

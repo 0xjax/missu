@@ -57,6 +57,7 @@ import app.missu.ui.components.PageStateTransition
 import app.missu.ui.components.PageTopBar
 import app.missu.ui.components.VideoGridCard
 import app.missu.ui.search.LocalSearchBarInset
+import app.missu.ui.search.PageToolbarHeight
 import app.missu.ui.search.SearchTriggerHeight
 
 @Composable
@@ -186,51 +187,51 @@ internal fun VideoListControls(
 
     LiquidToolbar {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().height(PageToolbarHeight),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-        if (searchAction != null) {
-            LiquidGlassIsland { searchAction() }
-            Spacer(Modifier.width(12.dp))
-        }
-        Row(
-            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            controlsLeading?.invoke(this)
-        }
-        Spacer(Modifier.width(12.dp))
-        LiquidGlassIsland {
-            Row {
-                ToolbarOptionsButton { dismiss ->
-                ToolbarOptionsSheet {
-                    ToolbarRadioGroup(
-                        title = stringResource(R.string.list_sort_title),
-                        options = listOf(null) + sorts,
-                        selected = current,
-                        onSelect = { value ->
-                            if (value != current) onSortChange(value)
-                            dismiss()
-                        },
-                        optionLabel = { sortLabel(it) },
-                        defaultLabel = stringResource(R.string.list_sort_default),
-                    )
-                    ToolbarRadioGroup(
-                        title = stringResource(R.string.video_filter),
-                        options = listOf(null) + filters,
-                        selected = filter,
-                        onSelect = { value ->
-                            if (value != filter) onFilterChange(value)
-                            dismiss()
-                        },
-                        optionLabel = { filterLabel(it) },
-                    )
-                    }
-                }
-                libraryAction?.invoke()
+            if (searchAction != null) {
+                LiquidGlassIsland { searchAction() }
+                Spacer(Modifier.width(10.dp))
             }
-        }
+            Row(
+                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                controlsLeading?.invoke(this)
+            }
+            Spacer(Modifier.width(8.dp))
+            LiquidGlassIsland {
+                Row {
+                    ToolbarOptionsButton { dismiss ->
+                        ToolbarOptionsSheet {
+                            ToolbarRadioGroup(
+                                title = stringResource(R.string.list_sort_title),
+                                options = listOf(null) + sorts,
+                                selected = current,
+                                onSelect = { value ->
+                                    if (value != current) onSortChange(value)
+                                    dismiss()
+                                },
+                                optionLabel = { sortLabel(it) },
+                                defaultLabel = stringResource(R.string.list_sort_default),
+                            )
+                            ToolbarRadioGroup(
+                                title = stringResource(R.string.video_filter),
+                                options = listOf(null) + filters,
+                                selected = filter,
+                                onSelect = { value ->
+                                    if (value != filter) onFilterChange(value)
+                                    dismiss()
+                                },
+                                optionLabel = { filterLabel(it) },
+                            )
+                        }
+                    }
+                    libraryAction?.invoke()
+                }
+            }
         }
     }
 }

@@ -5,6 +5,7 @@ package app.missu.ui.novels
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,8 +38,8 @@ import app.missu.R
 import app.missu.data.novel.NovelFilterGroup
 import app.missu.data.novel.NovelSource
 import app.missu.ui.common.text
+import app.missu.ui.components.FloatingPageHeader
 import app.missu.ui.components.LiquidGlassIsland
-import app.missu.ui.components.LiquidToolbar
 import app.missu.ui.components.LocalAdditionalContentInset
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.list.ToolbarOptionsButton
@@ -131,7 +132,7 @@ fun NovelAggregateResults(
 }
 
 @Composable
-fun NovelSearchToolbar(
+fun BoxScope.NovelSearchToolbar(
     sources: List<NovelSource>,
     source: NovelSource,
     scope: NovelSearchScope,
@@ -141,58 +142,60 @@ fun NovelSearchToolbar(
     onFilterChange: (String, String) -> Unit,
     searchAction: @Composable () -> Unit,
 ) {
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
-        LocalAdditionalContentInset.current
-    Box(Modifier.fillMaxWidth().padding(top = statusTop)) {
-        LiquidToolbar {
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    FloatingPageHeader(
+        statusTop = statusTop,
+        extraScrimHeight = LocalAdditionalContentInset.current,
+        titleSlot = {
+            LiquidGlassIsland { searchAction() }
+            Spacer(Modifier.width(10.dp))
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                LiquidGlassIsland { searchAction() }
-                Spacer(Modifier.width(12.dp))
-                Row(
-                    Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (scope == NovelSearchScope.CURRENT) {
-                        VideoOptionMenu(
-                            text = source.displayName,
-                            options = sources,
-                            selected = source,
-                            onSelect = onSourceChange,
-                            optionLabel = { it.displayName },
-                        )
-                    }
+                if (scope == NovelSearchScope.CURRENT) {
                     VideoOptionMenu(
-                        text = stringResource(scope.labelRes),
-                        options = NovelSearchScope.entries,
-                        selected = scope,
-                        onSelect = onScopeChange,
-                        optionLabel = { stringResource(it.labelRes) },
+                        text = source.displayName,
+                        options = sources,
+                        selected = source,
+                        onSelect = onSourceChange,
+                        optionLabel = { it.displayName },
+                        titleStyle = true,
                     )
                 }
-                if (scope == NovelSearchScope.CURRENT && filters.isNotEmpty()) {
-                    Spacer(Modifier.width(12.dp))
-                    LiquidGlassIsland {
-                        ToolbarOptionsButton { _ ->
-                            ToolbarOptionsSheet {
-                                filters.forEach { group ->
-                                    ToolbarRadioGroup(
-                                        title = group.title,
-                                        options = group.options,
-                                        selected = group.options.firstOrNull { it.id == group.selected },
-                                        onSelect = { value -> value?.let { onFilterChange(group.id, it.id) } },
-                                        optionLabel = { it.title },
-                                    )
-                                }
+                VideoOptionMenu(
+                    text = stringResource(scope.labelRes),
+                    options = NovelSearchScope.entries,
+                    selected = scope,
+                    onSelect = onScopeChange,
+                    optionLabel = { stringResource(it.labelRes) },
+                    titleStyle = scope != NovelSearchScope.CURRENT,
+                )
+            }
+        },
+        actions = if (scope == NovelSearchScope.CURRENT && filters.isNotEmpty()) {
+            {
+                LiquidGlassIsland {
+                    ToolbarOptionsButton { _ ->
+                        ToolbarOptionsSheet {
+                            filters.forEach { group ->
+                                ToolbarRadioGroup(
+                                    title = group.title,
+                                    options = group.options,
+                                    selected = group.options.firstOrNull { it.id == group.selected },
+                                    onSelect = { value -> value?.let { onFilterChange(group.id, it.id) } },
+                                    optionLabel = { it.title },
+                                )
                             }
                         }
                     }
                 }
             }
-        }
-    }
+        } else {
+            null
+        },
+    )
 }
 
 private val NovelSearchScope.labelRes: Int

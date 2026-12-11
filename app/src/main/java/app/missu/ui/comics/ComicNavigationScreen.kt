@@ -41,19 +41,17 @@ import app.missu.data.comic.ComicFeed
 import app.missu.data.comic.ComicSource
 import app.missu.data.comic.KalamCategory
 import app.missu.ui.common.text
+import app.missu.ui.components.FloatingPageHeader
+import app.missu.ui.components.LiquidGlassIsland
 import app.missu.ui.components.LocalAdditionalContentInset
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.list.ToolbarOptionsButton
 import app.missu.ui.list.ToolbarOptionsSheet
 import app.missu.ui.list.ToolbarRadioGroup
 import app.missu.ui.list.VideoOptionMenu
-import app.missu.ui.components.LiquidGlassIsland
-import app.missu.ui.components.LiquidToolbar
 import app.missu.ui.search.LocalSearchBarInset
 import app.missu.ui.search.RecentSearches
 import app.missu.ui.search.SearchHostShell
-import app.missu.ui.search.SearchTopVeil
-import app.missu.ui.search.SearchToolbarChromeHeight
 import app.missu.ui.search.searchGlassSource
 
 @Composable
@@ -82,6 +80,7 @@ fun ComicNavigationScreen(
     onSearchLoadMore: () -> Unit,
     onOpen: (ComicSource, String) -> Unit,
     libraryAction: @Composable () -> Unit,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     scrollToTopSignal: Int = 0,
 ) {
@@ -117,6 +116,7 @@ fun ComicNavigationScreen(
                 onOpen = onOpen,
                 libraryAction = libraryAction,
                 searchAction = searchAction,
+                onBack = onBack,
             )
         } else {
             ComicSearchResults(
@@ -154,6 +154,7 @@ private fun ComicBrowseContent(
     onOpen: (ComicSource, String) -> Unit,
     libraryAction: @Composable () -> Unit,
     searchAction: @Composable () -> Unit,
+    onBack: (() -> Unit)? = null,
 ) {
     Box(Modifier.fillMaxSize()) {
         ComicListBody(
@@ -165,7 +166,6 @@ private fun ComicBrowseContent(
             contentTopInset = LocalSearchBarInset.current,
             scrollToTopSignal = scrollToTopSignal,
         )
-        ComicTopVeil()
         ComicToolbar(
             source = source,
             feed = feed,
@@ -175,6 +175,7 @@ private fun ComicBrowseContent(
             onCategoryChange = onCategoryChange,
             libraryAction = libraryAction,
             searchAction = searchAction,
+            onBack = onBack,
         )
     }
 }
@@ -216,44 +217,39 @@ private fun ComicSearchResults(
                 scrollToTopSignal = scrollToTopSignal,
             )
         }
-        ComicTopVeil()
-        Box(
-            Modifier.fillMaxWidth().padding(
-                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
-                    LocalAdditionalContentInset.current,
-            ),
-        ) {
-            LiquidToolbar {
+        val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        FloatingPageHeader(
+            statusTop = statusTop,
+            extraScrimHeight = LocalAdditionalContentInset.current,
+            titleSlot = {
+                LiquidGlassIsland { searchAction() }
+                Spacer(Modifier.width(10.dp))
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                    Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    LiquidGlassIsland { searchAction() }
-                    Spacer(Modifier.width(12.dp))
-                    Row(
-                        Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (scope == ComicSearchScope.CURRENT) {
-                            VideoOptionMenu(
-                                text = source.displayName,
-                                options = ComicSource.entries,
-                                selected = source,
-                                onSelect = onSourceChange,
-                                optionLabel = { it.displayName },
-                            )
-                        }
+                    if (scope == ComicSearchScope.CURRENT) {
                         VideoOptionMenu(
-                            text = stringResource(scope.labelRes),
-                            options = ComicSearchScope.entries,
-                            selected = scope,
-                            onSelect = onScopeChange,
-                            optionLabel = { stringResource(it.labelRes) },
+                            text = source.displayName,
+                            options = ComicSource.entries,
+                            selected = source,
+                            onSelect = onSourceChange,
+                            optionLabel = { it.displayName },
+                            titleStyle = true,
                         )
                     }
+                    VideoOptionMenu(
+                        text = stringResource(scope.labelRes),
+                        options = ComicSearchScope.entries,
+                        selected = scope,
+                        onSelect = onScopeChange,
+                        optionLabel = { stringResource(it.labelRes) },
+                        titleStyle = scope != ComicSearchScope.CURRENT,
+                    )
                 }
-            }
-        }
+            },
+        )
     }
 }
 
@@ -340,113 +336,73 @@ private fun ComicAggregateResults(
 }
 
 @Composable
-private fun BoxScope.ComicTopVeil() {
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
-        LocalAdditionalContentInset.current
-    SearchTopVeil(
+private fun BoxScope.ComicToolbar(
+    source: ComicSource,
+    feed: ComicFeed?,
+    category: KalamCategory,
+    onSourceChange: (ComicSource) -> Unit,
+    onFeedChange: (ComicFeed) -> Unit,
+    onCategoryChange: (KalamCategory) -> Unit,
+    libraryAction: @Composable () -> Unit,
+    searchAction: @Composable () -> Unit,
+    onBack: (() -> Unit)? = null,
+) {
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    FloatingPageHeader(
         statusTop = statusTop,
-        veil = MaterialTheme.colorScheme.background.copy(alpha = 0.7f),
-        triggerHeight = SearchToolbarChromeHeight,
-    )
-}
-
-@Composable
-private fun ComicToolbar(
-    source: ComicSource,
-    feed: ComicFeed?,
-    category: KalamCategory,
-    onSourceChange: (ComicSource) -> Unit,
-    onFeedChange: (ComicFeed) -> Unit,
-    onCategoryChange: (KalamCategory) -> Unit,
-    libraryAction: @Composable () -> Unit,
-    searchAction: @Composable () -> Unit,
-) {
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
-        LocalAdditionalContentInset.current
-    Box(Modifier.fillMaxWidth().padding(top = statusTop)) {
-        LiquidToolbar {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ComicOptions(
-                    source = source,
-                    feed = feed,
-                    category = category,
-                    onSourceChange = onSourceChange,
-                    onFeedChange = onFeedChange,
-                    onCategoryChange = onCategoryChange,
-                    libraryAction = libraryAction,
-                    searchAction = searchAction,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun RowScope.ComicOptions(
-    source: ComicSource,
-    feed: ComicFeed?,
-    category: KalamCategory,
-    onSourceChange: (ComicSource) -> Unit,
-    onFeedChange: (ComicFeed) -> Unit,
-    onCategoryChange: (KalamCategory) -> Unit,
-    libraryAction: @Composable () -> Unit,
-    searchAction: @Composable () -> Unit,
-) {
-    LiquidGlassIsland { searchAction() }
-    Spacer(Modifier.width(12.dp))
-    Row(
-        Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        VideoOptionMenu(
-            text = source.displayName,
-            options = ComicSource.entries,
-            selected = source,
-            onSelect = onSourceChange,
-            optionLabel = { it.displayName },
-        )
-    }
-    Spacer(Modifier.width(12.dp))
-    LiquidGlassIsland {
-        Row {
-            if (feed != null && (source.supportsLatest || source == ComicSource.KALAM)) {
-            ToolbarOptionsButton { dismiss ->
-                ToolbarOptionsSheet {
-                    if (source.supportsLatest) {
-                        ToolbarRadioGroup(
-                            title = stringResource(R.string.comic_feed_title),
-                            options = ComicFeed.entries,
-                            selected = feed,
-                            onSelect = { value ->
-                                value?.let(onFeedChange)
-                                dismiss()
-                            },
-                            optionLabel = {
-                                stringResource(if (it == ComicFeed.POPULAR) R.string.comic_popular else R.string.comic_latest)
-                            },
-                        )
+        extraScrimHeight = LocalAdditionalContentInset.current,
+        onBack = onBack,
+        titleSlot = {
+            VideoOptionMenu(
+                text = source.displayName,
+                options = ComicSource.entries,
+                selected = source,
+                onSelect = onSourceChange,
+                optionLabel = { it.displayName },
+                titleStyle = true,
+            )
+        },
+        actions = {
+            LiquidGlassIsland { searchAction() }
+            LiquidGlassIsland {
+                Row {
+                    if (feed != null && (source.supportsLatest || source == ComicSource.KALAM)) {
+                        ToolbarOptionsButton { dismiss ->
+                            ToolbarOptionsSheet {
+                                if (source.supportsLatest) {
+                                    ToolbarRadioGroup(
+                                        title = stringResource(R.string.comic_feed_title),
+                                        options = ComicFeed.entries,
+                                        selected = feed,
+                                        onSelect = { value ->
+                                            value?.let(onFeedChange)
+                                            dismiss()
+                                        },
+                                        optionLabel = {
+                                            stringResource(if (it == ComicFeed.POPULAR) R.string.comic_popular else R.string.comic_latest)
+                                        },
+                                    )
+                                }
+                                if (source == ComicSource.KALAM) {
+                                    ToolbarRadioGroup(
+                                        title = stringResource(R.string.comic_category_title),
+                                        options = KalamCategory.entries,
+                                        selected = category,
+                                        onSelect = { value ->
+                                            value?.let(onCategoryChange)
+                                            dismiss()
+                                        },
+                                        optionLabel = { stringResource(it.labelRes) },
+                                    )
+                                }
+                            }
+                        }
                     }
-                    if (source == ComicSource.KALAM) {
-                        ToolbarRadioGroup(
-                            title = stringResource(R.string.comic_category_title),
-                            options = KalamCategory.entries,
-                            selected = category,
-                            onSelect = { value ->
-                                value?.let(onCategoryChange)
-                                dismiss()
-                            },
-                            optionLabel = { stringResource(it.labelRes) },
-                        )
-                    }
+                    libraryAction()
                 }
             }
-        }
-            libraryAction()
-        }
-    }
+        },
+    )
 }
 
 private val ComicSearchScope.labelRes: Int

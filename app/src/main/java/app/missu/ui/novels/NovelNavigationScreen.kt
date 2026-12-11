@@ -1,40 +1,31 @@
 package app.missu.ui.novels
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import app.missu.R
 import app.missu.data.novel.NovelFeed
 import app.missu.data.novel.NovelFilterGroup
 import app.missu.data.novel.NovelSource
+import app.missu.ui.components.FloatingPageHeader
 import app.missu.ui.components.LiquidGlassIsland
 import app.missu.ui.components.LocalAdditionalContentInset
-import app.missu.ui.components.LiquidToolbar
 import app.missu.ui.list.ToolbarOptionsButton
 import app.missu.ui.list.ToolbarOptionsSheet
 import app.missu.ui.list.ToolbarRadioGroup
 import app.missu.ui.list.VideoOptionMenu
+import app.missu.ui.search.InlineSearchBlock
 import app.missu.ui.search.LocalSearchBarInset
 import app.missu.ui.search.RecentSearches
 import app.missu.ui.search.SearchHostShell
-import app.missu.ui.search.SearchTopVeil
-import app.missu.ui.search.SearchToolbarChromeHeight
 import app.missu.ui.search.searchGlassSource
 
 @Composable
@@ -66,6 +57,7 @@ fun NovelNavigationScreen(
     onSearchLoadMore: () -> Unit,
     onOpen: (NovelSource, String) -> Unit,
     libraryAction: @Composable () -> Unit,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     scrollToTopSignal: Int = 0,
 ) {
@@ -99,6 +91,7 @@ fun NovelNavigationScreen(
                     onOpen = onOpen,
                     libraryAction = libraryAction,
                     searchAction = searchAction,
+                    onBack = onBack,
                 )
             } else {
                 Box(Modifier.fillMaxSize()) {
@@ -121,7 +114,6 @@ fun NovelNavigationScreen(
                             scrollToTopSignal = scrollToTopSignal,
                         )
                     }
-                    NovelTopVeil()
                     NovelSearchToolbar(
                         sources = sources,
                         source = source,
@@ -151,6 +143,7 @@ fun NovelNavigationScreen(
             onOpen = onOpen,
             libraryAction = libraryAction,
             searchAction = null,
+            onBack = onBack,
             modifier = modifier,
         )
     }
@@ -172,6 +165,7 @@ private fun NovelBrowseContent(
     onOpen: (NovelSource, String) -> Unit,
     libraryAction: @Composable () -> Unit,
     searchAction: (@Composable () -> Unit)?,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxSize()) {
@@ -182,14 +176,13 @@ private fun NovelBrowseContent(
             onOpen = { onOpen(source, it.id) },
             modifier = Modifier.searchGlassSource(),
             contentTopInset = if (searchAction == null) {
-                WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + LocalAdditionalContentInset.current +
-                    SearchToolbarChromeHeight
+                WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
+                    LocalAdditionalContentInset.current + InlineSearchBlock
             } else {
                 LocalSearchBarInset.current
             },
             scrollToTopSignal = scrollToTopSignal,
         )
-        NovelTopVeil()
         NovelToolbar(
             sources = sources,
             source = source,
@@ -200,12 +193,13 @@ private fun NovelBrowseContent(
             onFeedChange = onFeedChange,
             libraryAction = libraryAction,
             searchAction = searchAction,
+            onBack = onBack,
         )
     }
 }
 
 @Composable
-private fun NovelToolbar(
+private fun BoxScope.NovelToolbar(
     sources: List<NovelSource>,
     source: NovelSource,
     feed: NovelFeed,
@@ -215,33 +209,34 @@ private fun NovelToolbar(
     onFeedChange: (NovelFeed) -> Unit,
     libraryAction: @Composable () -> Unit,
     searchAction: (@Composable () -> Unit)?,
+    onBack: (() -> Unit)? = null,
     showFeed: Boolean = true,
     showLibrary: Boolean = true,
 ) {
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
-        LocalAdditionalContentInset.current
-    Box(Modifier.fillMaxWidth().padding(top = statusTop)) {
-        LiquidToolbar {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-            ) {
-                searchAction?.let { action ->
-                    LiquidGlassIsland { action() }
-                    Spacer(Modifier.width(12.dp))
-                }
-                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-                    VideoOptionMenu(
-                        text = source.displayName,
-                        options = sources,
-                        selected = source,
-                        onSelect = onSourceChange,
-                        optionLabel = { it.displayName },
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    FloatingPageHeader(
+        statusTop = statusTop,
+        extraScrimHeight = LocalAdditionalContentInset.current,
+        onBack = onBack,
+        titleSlot = {
+            VideoOptionMenu(
+                text = source.displayName,
+                options = sources,
+                selected = source,
+                onSelect = onSourceChange,
+                optionLabel = { it.displayName },
+                titleStyle = true,
+            )
+        },
+        actions = {
+            searchAction?.let { action ->
+                LiquidGlassIsland { action() }
+            }
+            val hasOptions = (showFeed && source.supportsFeeds) || filters.isNotEmpty()
+            if (hasOptions || showLibrary) {
                 LiquidGlassIsland {
                     Row {
-                        if ((showFeed && source.supportsFeeds) || filters.isNotEmpty()) {
+                        if (hasOptions) {
                             ToolbarOptionsButton { dismiss ->
                                 ToolbarOptionsSheet {
                                     filters.forEach { group ->
@@ -280,16 +275,6 @@ private fun NovelToolbar(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun BoxScope.NovelTopVeil() {
-    SearchTopVeil(
-        statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
-            LocalAdditionalContentInset.current,
-        veil = MaterialTheme.colorScheme.background.copy(alpha = 0.7f),
-        triggerHeight = SearchToolbarChromeHeight,
+        },
     )
 }
