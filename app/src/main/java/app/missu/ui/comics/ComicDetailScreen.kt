@@ -43,6 +43,7 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -123,6 +124,7 @@ fun ComicDetailScreen(
                 is ComicDetailUiState.Content -> ComicDetailContent(
                     sourceName = sourceName,
                     detail = current.detail,
+                    chaptersLoading = current.chaptersLoading,
                     chapterDescending = chapterDescending,
                     favorite = favorite,
                     lastRead = lastRead,
@@ -141,6 +143,7 @@ fun ComicDetailScreen(
 private fun ComicDetailContent(
     sourceName: String,
     detail: ComicDetail,
+    chaptersLoading: Boolean,
     chapterDescending: Boolean,
     favorite: Boolean,
     lastRead: ComicHistoryEntry?,
@@ -453,6 +456,11 @@ private fun ComicDetailContent(
                             title = stringResource(R.string.comic_chapters, detail.chapters.size),
                             modifier = Modifier.weight(1f),
                         )
+                        if (chaptersLoading) {
+                            LoadingIndicator(
+                                modifier = Modifier.padding(end = 4.dp).size(20.dp),
+                            )
+                        }
                         if (lastReadIndexInOrdered >= 0) {
                             TooltipIconButton(
                                 icon = Icons.Outlined.MyLocation,

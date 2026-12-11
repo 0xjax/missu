@@ -253,7 +253,9 @@ fun ComicReaderScreen(
                         controlsVisible = false
                         scrubbingPage = null
                         currentPageIndex = safeInitialPage
-                        if (current.chapter.id.isNotEmpty()) {
+                    }
+                    LaunchedEffect(current.chapter.id, current.detail.title) {
+                        if (current.chapter.id.isNotEmpty() && current.detail.title.isNotBlank()) {
                             onChapterChange(current.detail, current.chapter, current.initialPage)
                         }
                     }

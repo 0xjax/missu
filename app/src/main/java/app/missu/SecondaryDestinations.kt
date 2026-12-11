@@ -816,7 +816,9 @@ internal fun NavGraphBuilder.secondaryDestinations(
                     )
                 },
                 favorite = comicFavorites.any { it.source == source && it.mangaId == mangaId },
-                onToggleFavorite = { detail -> comicFavoriteStore.toggle(source, detail) },
+                onToggleFavorite = { detail ->
+                    if (detail.title.isNotBlank()) comicFavoriteStore.toggle(source, detail)
+                },
                 onOpenDetail = {
                     navController.navigate(
                         "comic/detail?s=${Uri.encode(source.id)}&id=${Uri.encode(mangaId)}",

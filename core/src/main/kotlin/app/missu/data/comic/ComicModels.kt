@@ -1,5 +1,8 @@
 package app.missu.data.comic
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+
 enum class ComicSource(
     val id: String,
     val displayName: String,
@@ -104,13 +107,59 @@ interface ComicSourceApi {
 
     suspend fun getDetail(id: String): ComicDetail
 
+    /**
+     * 流式加载漫画详情：支持大章节量分页源先回传封面、简介与首批章节，再分批补齐剩余目录。
+     * 其余单次即可拿到完整目录的源沿用默认单次发射，不增加额外开销。
+     */
+    fun observeDetail(id: String): Flow<ComicDetail> = flow {
+        emit(getDetail(id))
+    }
+
     suspend fun getChapterPages(mangaId: String, chapterId: String): List<ComicImage>
 }
 
 class ComicRepository(sources: List<ComicSourceApi>) {
     val available: List<ComicSourceApi> = sources.distinctBy { it.source }
     private val sources = available.associateBy { it.source }
+    private val detailCache = object : LinkedHashMap<Pair<ComicSource, String>, CachedDetail>(24, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<Pair<ComicSource, String>, CachedDetail>?,
+        ): Boolean = size > DETAIL_CACHE_LIMIT
+    }
 
     operator fun get(source: ComicSource): ComicSourceApi =
         sources.getValue(source)
+
+    /** 读取短期内存详情缓存（供详情页回退复访及详情→阅读器复用，避免重复拉取完整章节目录）。 */
+    fun cachedDetail(source: ComicSource, id: String): ComicDetail? = synchronized(detailCache) {
+        val key = source to id
+        val entry = detailCache[key] ?: return null
+        if (System.nanoTime() - entry.storedAtNanos > DETAIL_CACHE_TTL_NANOS) {
+            detailCache.remove(key)
+            return null
+        }
+        entry.detail
+    }
+
+    fun cacheDetail(source: ComicSource, detail: ComicDetail) {
+        synchronized(detailCache) {
+            detailCache[source to detail.id] = CachedDetail(detail, System.nanoTime())
+        }
+    }
+
+    fun invalidateDetail(source: ComicSource, id: String) {
+        synchronized(detailCache) {
+            detailCache.remove(source to id)
+        }
+    }
+
+    private data class CachedDetail(
+        val detail: ComicDetail,
+        val storedAtNanos: Long,
+    )
+
+    private companion object {
+        const val DETAIL_CACHE_LIMIT = 16
+        const val DETAIL_CACHE_TTL_NANOS = 5L * 60L * 1_000_000_000L
+    }
 }
