@@ -81,6 +81,10 @@
     <string name="novel_next_page">次のページ</string>
     <string name="novel_no_chapters">利用可能な章がありません</string>
     <string name="novel_reader_empty">この章には読める本文がありません</string>
+    <string name="novel_word_model_download">モデルをダウンロード</string>
+    <string name="novel_word_model_download_notice">初回のみ、英語・中国語のオフライン翻訳モデル（言語ごとに約 30 MB）をダウンロードします。完了後はオフラインで翻訳できます。</string>
+    <string name="novel_word_model_downloading">翻訳モデルをダウンロード中…</string>
+    <string name="novel_word_translating">翻訳中…</string>
     <string name="novel_history_title">小説の記録</string>
     <string name="novel_history_empty_title">閲覧履歴はまだありません</string>
     <string name="novel_history_empty_subtitle">章を開くと、読んだ位置がここに記録されます</string>

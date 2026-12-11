@@ -2,6 +2,7 @@ package app.missu.ui.novels
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.missu.data.novel.EnglishWordTranslator
 import app.missu.data.novel.NovelChapter
 import app.missu.data.novel.NovelContent
 import app.missu.data.novel.NovelDetail
@@ -10,6 +11,7 @@ import app.missu.data.novel.NovelSource
 import app.missu.ui.common.UiMessage
 import app.missu.ui.common.toUiMessage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,6 +67,19 @@ sealed interface NovelReaderUiState {
     ) : NovelReaderUiState
 }
 
+sealed interface WordLookupUiState {
+    val word: String
+
+    data class DownloadRequired(override val word: String) : WordLookupUiState
+    data class Loading(override val word: String, val downloading: Boolean = false) : WordLookupUiState
+    data class Content(override val word: String, val translation: String) : WordLookupUiState
+    data class Error(
+        override val word: String,
+        val message: UiMessage,
+        val downloading: Boolean = false,
+    ) : WordLookupUiState
+}
+
 class NovelReaderViewModel(
     private val repository: NovelRepository,
     private val source: NovelSource,
@@ -72,9 +87,13 @@ class NovelReaderViewModel(
     private val initialChapterId: String,
     private val initialChapterTitle: String,
     private val initialParagraph: Int,
+    private val wordTranslator: EnglishWordTranslator,
 ) : ViewModel() {
     private val _state = MutableStateFlow<NovelReaderUiState>(NovelReaderUiState.Loading)
     val state: StateFlow<NovelReaderUiState> = _state.asStateFlow()
+    private val _wordLookup = MutableStateFlow<WordLookupUiState?>(null)
+    val wordLookup: StateFlow<WordLookupUiState?> = _wordLookup.asStateFlow()
+    private var wordLookupJob: Job? = null
     private var detail: NovelDetail? = null
     private var currentChapterId = initialChapterId
 
@@ -83,7 +102,65 @@ class NovelReaderViewModel(
         load()
     }
 
+    fun lookupWord(word: String) {
+        val value = word.trim()
+        if (value.isEmpty()) return
+        wordLookupJob?.cancel()
+        _wordLookup.value = WordLookupUiState.Loading(value)
+        wordLookupJob = viewModelScope.launch {
+            try {
+                if (wordTranslator.isReady()) {
+                    translateWord(value)
+                } else {
+                    _wordLookup.value = WordLookupUiState.DownloadRequired(value)
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _wordLookup.value = WordLookupUiState.Error(value, error.toUiMessage())
+            }
+        }
+    }
+
+    fun downloadWordTranslationModels() {
+        val word = _wordLookup.value?.word ?: return
+        wordLookupJob?.cancel()
+        _wordLookup.value = WordLookupUiState.Loading(word, downloading = true)
+        wordLookupJob = viewModelScope.launch {
+            var downloading = true
+            try {
+                wordTranslator.downloadModels()
+                downloading = false
+                translateWord(word)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _wordLookup.value = WordLookupUiState.Error(word, error.toUiMessage(), downloading)
+            }
+        }
+    }
+
+    fun retryWordLookup() {
+        val current = _wordLookup.value as? WordLookupUiState.Error ?: return
+        if (current.downloading) downloadWordTranslationModels() else lookupWord(current.word)
+    }
+
+    fun dismissWordLookup() {
+        wordLookupJob?.cancel()
+        _wordLookup.value = null
+    }
+
+    private suspend fun translateWord(word: String) {
+        val translation = wordTranslator.translate(word).trim()
+        _wordLookup.value = if (translation.isEmpty()) {
+            WordLookupUiState.Error(word, UiMessage.Unknown)
+        } else {
+            WordLookupUiState.Content(word, translation)
+        }
+    }
+
     fun load() {
+        dismissWordLookup()
         _state.value = NovelReaderUiState.Loading
         viewModelScope.launch {
             _state.value = try {
@@ -97,6 +174,7 @@ class NovelReaderViewModel(
     }
 
     fun openChapter(chapter: NovelChapter) {
+        dismissWordLookup()
         val current = _state.value as? NovelReaderUiState.Content ?: return
         if (current.switchTarget != null && current.switchError == null) return
         _state.value = current.copy(switchTarget = chapter, switchError = null)
@@ -139,6 +217,11 @@ class NovelReaderViewModel(
             content,
             paragraph,
         )
+    }
+
+    override fun onCleared() {
+        wordTranslator.close()
+        super.onCleared()
     }
 
     private fun contentState(

@@ -85,6 +85,10 @@
     <string name="novel_next_page">下一頁</string>
     <string name="novel_no_chapters">暫無可用章節</string>
     <string name="novel_reader_empty">本章沒有可閱讀的文字</string>
+    <string name="novel_word_model_download">下載模型</string>
+    <string name="novel_word_model_download_notice">首次使用需下載英中離線翻譯模型，每種語言約 30 MB。下載後可離線翻譯。</string>
+    <string name="novel_word_model_downloading">正在下載翻譯模型…</string>
+    <string name="novel_word_translating">正在翻譯…</string>
     <string name="novel_history_title">小說紀錄</string>
     <string name="novel_history_empty_title">還沒有閱讀紀錄</string>
     <string name="novel_history_empty_subtitle">開啟章節後，這裡會記下讀到的位置</string>

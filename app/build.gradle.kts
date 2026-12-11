@@ -111,6 +111,8 @@ dependencies {
     // Jsoup 只在 :core 里用，app 不再声明。
     implementation(libs.okhttp)
     implementation(libs.coroutines.android)
+    implementation(libs.coroutines.play.services)
+    implementation(libs.mlkit.translate)
     implementation(libs.serialization.json)
 
     // 本地诗文库：Room 3 + bundled SQLite，预打包数据库与全文索引不依赖系统 SQLite 版本。

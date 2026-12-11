@@ -26,6 +26,7 @@ import app.missu.data.comic.ComicSource
 import app.missu.data.literature.LiteratureFilter
 import app.missu.data.literature.LiteraturePackManager
 import app.missu.data.literature.LiteratureRepository
+import app.missu.data.novel.EnglishWordTranslator
 import app.missu.data.novel.NovelRepository
 import app.missu.data.novel.NovelSource
 import app.missu.data.store.AppLanguage
@@ -527,16 +528,27 @@ internal fun NavGraphBuilder.secondaryDestinations(
         val viewModel: NovelReaderViewModel = viewModel(
             key = "novel-reader-${source.id}-$novelId",
             factory = missuViewModelFactory {
-                NovelReaderViewModel(novelRepository, source, novelId, chapterId, title, initialParagraph)
+                NovelReaderViewModel(
+                    novelRepository,
+                    source,
+                    novelId,
+                    chapterId,
+                    title,
+                    initialParagraph,
+                    EnglishWordTranslator(),
+                )
             },
         )
         val state by viewModel.state.collectAsStateWithLifecycle()
+        val wordLookup by viewModel.wordLookup.collectAsStateWithLifecycle()
         val favoriteEntries by novelFavoriteStore.entries.collectAsStateWithLifecycle()
         LaunchedEffect(source, chapterId) { viewModel.loadIfNeeded() }
         PageSurface {
             NovelReaderScreen(
                 title = title,
                 state = state,
+                wordLookupEnabled = source == NovelSource.ASURA,
+                wordLookup = wordLookup,
                 isFavorite = favoriteEntries.any { it.source == source && it.novelId == novelId },
                 onToggleFavorite = {
                     (state as? NovelReaderUiState.Content)?.detail?.let { novelFavoriteStore.toggle(source, it) }
@@ -569,6 +581,10 @@ internal fun NavGraphBuilder.secondaryDestinations(
                         )
                     }
                 },
+                onLookupWord = viewModel::lookupWord,
+                onDownloadWordTranslationModels = viewModel::downloadWordTranslationModels,
+                onRetryWordLookup = viewModel::retryWordLookup,
+                onDismissWordLookup = viewModel::dismissWordLookup,
             )
         }
     }
