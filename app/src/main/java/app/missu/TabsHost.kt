@@ -40,14 +40,12 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoStories as FilledAutoStories
+import androidx.compose.material.icons.filled.Explore as FilledExplore
 import androidx.compose.material.icons.filled.Home as FilledHome
 import androidx.compose.material.icons.filled.Person as FilledPerson
-import androidx.compose.material.icons.filled.VideoLibrary as FilledVideoLibrary
-import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -66,7 +64,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -102,15 +99,10 @@ import app.missu.ui.components.liquidGlass
 import app.missu.ui.components.rememberLiquidBackdrop
 import app.missu.ui.components.rememberLiquidGlassStyle
 import app.missu.ui.components.underScrim
+import app.missu.ui.explore.ExploreScreen
 import app.missu.ui.home.HomeIntroContent
 import app.missu.ui.home.HomeScreen
-import app.missu.ui.reading.ReadingHomeScreen
-import app.missu.ui.search.SearchBody
-import app.missu.ui.search.SearchHost
-import app.missu.ui.search.SearchUiState
-import app.missu.ui.search.SearchViewModel
 import app.missu.ui.theme.LocalDarkTheme
-import app.missu.ui.videos.VideoHomeScreen
 import com.kyant.backdrop.backdrops.layerBackdrop
 import kotlin.math.abs
 import kotlin.math.min
@@ -129,8 +121,7 @@ internal data class TopLevel(
 
 internal val topLevels = listOf(
     TopLevel("home", R.string.nav_home, Icons.Outlined.Home, Icons.Filled.FilledHome),
-    TopLevel("reading", R.string.nav_reading, Icons.Outlined.AutoStories, Icons.Filled.FilledAutoStories),
-    TopLevel("videos", R.string.nav_videos, Icons.Outlined.VideoLibrary, Icons.Filled.FilledVideoLibrary),
+    TopLevel("explore", R.string.nav_explore, Icons.Outlined.Explore, Icons.Filled.FilledExplore),
     TopLevel("account", R.string.nav_account, Icons.Outlined.Person, Icons.Filled.FilledPerson),
 )
 
@@ -209,22 +200,14 @@ internal fun TabsHost(
                             }
                         }
 
-                        "reading" -> {
+                        "explore" -> {
                             PageSurface(card = false, contentInset = false) {
-                                ReadingHomeScreen(
+                                ExploreScreen(
                                     scrollToTopSignal = tabReselectVersion,
                                     onOpenNovels = { navController.navigate("novel-browse") },
                                     onOpenComics = { navController.navigate("comic-browse") },
                                     onOpenLiterature = { navController.navigate("literature-browse") },
-                                )
-                            }
-                        }
-
-                        "videos" -> {
-                            PageSurface(card = false, contentInset = false) {
-                                VideoHomeScreen(
-                                    scrollToTopSignal = tabReselectVersion,
-                                    onSelectCategory = { category ->
+                                    onSelectVideoCategory = { category ->
                                         navController.navigate("video-category/${category.id}")
                                     },
                                 )
@@ -316,7 +299,7 @@ internal fun TabsHost(
                     .align(Alignment.BottomCenter)
                     .padding(start = 20.dp, end = 20.dp, bottom = dockBottomMargin)
                     .fillMaxWidth()
-                    .widthIn(max = 360.dp)
+                    .widthIn(max = 312.dp)
                     .graphicsLayer {
                         scaleX = dockSwell
                         scaleY = dockSwell
@@ -485,19 +468,7 @@ private fun LiquidNavigationItem(
             tint = contentColor,
             modifier = Modifier.size(24.dp).graphicsLayer {
                 scaleX = iconScale
-                if (item.route == "reading") {
-                    if (selected) {
-                        // NOTE: Filled.AutoStories 外框为 y=1…20.65，Outlined 为 y=0.5…20，校正高度与中心。
-                        scaleY = iconScale * (130f / 131f)
-                        translationY = -0.584.dp.toPx()
-                    } else {
-                        // NOTE: Outlined 的主体书页视觉基线较高，以书页顶端为锚点拉高，避免切换时底部缩短。
-                        transformOrigin = TransformOrigin(0.5f, 1f / 6f)
-                        scaleY = iconScale * 1.08f
-                    }
-                } else {
-                    scaleY = iconScale
-                }
+                scaleY = iconScale
             },
         )
         Spacer(Modifier.height(1.dp))

@@ -5,7 +5,6 @@ package app.missu.ui.videos
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,11 +38,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Face
-import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.LocalFireDepartment
-import androidx.compose.material.icons.outlined.Movie
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -76,15 +71,11 @@ import app.missu.data.api.VideoListOptions
 import app.missu.data.model.DirectoryItem
 import app.missu.data.model.NavGroup
 import app.missu.data.model.NavItem
-import app.missu.data.video.VideoCategory
 import app.missu.data.video.VideoSource
 import app.missu.ui.components.CategoryBarItem
 import app.missu.ui.components.CategoryFilterBar
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ErrorHint
-import app.missu.ui.components.ExpressiveIconBadge
-import app.missu.ui.components.GroupDivider
-import app.missu.ui.components.GroupSurface
 import app.missu.ui.components.LoadMoreFooter
 import app.missu.ui.components.LoadMoreOnScroll
 import app.missu.ui.components.LoadingHint
@@ -102,34 +93,9 @@ import app.missu.ui.list.filterLabel
 import app.missu.ui.list.sortLabel
 import app.missu.ui.components.FloatingPageHeader
 import app.missu.ui.components.LiquidGlassIsland
-import app.missu.ui.components.pressScale
 import app.missu.ui.search.LocalSearchBarInset
-import app.missu.ui.search.PageToolbarHeight
 import app.missu.ui.search.searchGlassSource
 import coil3.compose.AsyncImage
-
-/** 影片一级页默认入口：与阅读同构，呈现安静的四类内容定位选择，不预拉封面，点击后推入对应二级多源浏览页。 */
-@Composable
-fun VideoHomeScreen(
-    onSelectCategory: (VideoCategory) -> Unit,
-    modifier: Modifier = Modifier,
-    scrollToTopSignal: Int = 0,
-) {
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    Box(modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().searchGlassSource()) {
-            VideoChoiceContent(
-                onSelectCategory = onSelectCategory,
-                scrollToTopSignal = scrollToTopSignal,
-                topInset = statusTop + PageToolbarHeight + 16.dp,
-            )
-        }
-        FloatingPageHeader(
-            statusTop = statusTop,
-            title = stringResource(R.string.nav_videos),
-        )
-    }
-}
 
 /**
  * 无头像占位用的 expressive 形状取 M3E 的 `MaterialShapes`（`Cookie9Sided`）。
@@ -408,123 +374,6 @@ private val MissavSections = listOf(
     VideoSection.MAKERS,
     VideoSection.CHANNELS,
 )
-
-/** 影片 L2 定位大类入口：默认安静呈现，不取回远程封面。 */
-@Composable
-private fun VideoChoiceContent(
-    onSelectCategory: (VideoCategory) -> Unit,
-    scrollToTopSignal: Int,
-    topInset: androidx.compose.ui.unit.Dp,
-) {
-    val listState = rememberLazyListState()
-    LaunchedEffect(scrollToTopSignal) {
-        if (scrollToTopSignal > 0) listState.animateScrollToItem(0)
-    }
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = topInset,
-            bottom = LocalFloatingNavigationBarInset.current + 32.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item(key = "intro") {
-            Column(
-                modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.video_choice_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                )
-                Text(
-                    text = stringResource(R.string.video_choice_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        item(key = "categories-group") {
-            GroupSurface {
-                VideoCategory.entries.forEachIndexed { index, category ->
-                    if (index > 0) GroupDivider(start = 74.dp)
-                    val (icon, shape, tone) = when (category) {
-                        VideoCategory.MOVIES_TV -> Triple(
-                            Icons.Outlined.Movie,
-                            MaterialShapes.Cookie9Sided.toShape(),
-                            MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                        VideoCategory.ANIME -> Triple(
-                            Icons.Outlined.LiveTv,
-                            MaterialShapes.Clover4Leaf.toShape(),
-                            MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                        VideoCategory.DOCUMENTARY_OPEN -> Triple(
-                            Icons.Outlined.School,
-                            MaterialShapes.Arch.toShape(),
-                            MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer,
-                        )
-                        VideoCategory.ADULT -> Triple(
-                            Icons.Outlined.VideoLibrary,
-                            MaterialShapes.SoftBurst.toShape(),
-                            MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                    val (titleRes, subtitleRes) = when (category) {
-                        VideoCategory.MOVIES_TV -> R.string.video_category_movies_tv to R.string.video_category_movies_tv_subtitle
-                        VideoCategory.ANIME -> R.string.video_category_anime to R.string.video_category_anime_subtitle
-                        VideoCategory.DOCUMENTARY_OPEN -> R.string.video_category_documentary to R.string.video_category_documentary_subtitle
-                        VideoCategory.ADULT -> R.string.video_category_adult to R.string.video_category_adult_subtitle
-                    }
-                    val interactionSource = remember { MutableInteractionSource() }
-                    Surface(
-                        onClick = { onSelectCategory(category) },
-                        interactionSource = interactionSource,
-                        color = androidx.compose.ui.graphics.Color.Transparent,
-                        modifier = Modifier.fillMaxWidth().pressScale(interactionSource, pressedScale = 0.985f),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ExpressiveIconBadge(
-                                icon = icon,
-                                shape = shape,
-                                containerColor = tone.first,
-                                contentColor = tone.second,
-                                size = 44.dp,
-                                iconSize = 21.dp,
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(titleRes),
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                                Text(
-                                    text = stringResource(subtitleRes),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun VideoSectionControl(

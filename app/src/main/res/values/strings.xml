@@ -17,6 +17,7 @@
 
     <!-- 底部页签 -->
     <string name="nav_home">Home</string>
+    <string name="nav_explore">Explore</string>
     <string name="nav_reading">Reading</string>
     <string name="library_title">Library</string>
     <string name="library_empty">Nothing here yet</string>
@@ -423,17 +424,16 @@
     <string name="settings_language_note">Sets both the app language and the language of the content fetched from the site. For a system language the app has not been translated into yet, the interface falls back to English.</string>
 
 
-    <!-- 阅读入口页 -->
-    <string name="reading_choice_title">What would you like to read?</string>
-    <string name="reading_choice_body">Choose a format to enter. Catalogs and covers load only when you open them.</string>
+    <!-- 探索整合入口页 -->
+    <string name="explore_subtitle">Sources and covers load only when you open them.</string>
+    <string name="explore_sources_count">%1$d sources</string>
+    <string name="explore_offline_badge">Offline</string>
     <string name="reading_novels_subtitle">Multi-source search and chapter reader</string>
     <string name="reading_comics_subtitle">Multi-source catalog and page viewer</string>
     <string name="reading_literature_subtitle">Offline poetry and prose library</string>
 
     <!-- 影片页的目录分类 -->
     <string name="video_section_choose">Choose</string>
-    <string name="video_choice_title">What would you like to watch?</string>
-    <string name="video_choice_body">Choose a category to enter. Sources and covers load only when you open them.</string>
     <string name="video_category_movies_tv">Movies &amp; TV</string>
     <string name="video_category_movies_tv_subtitle">Multi-source films, series, and shows</string>
     <string name="video_category_anime">Anime</string>

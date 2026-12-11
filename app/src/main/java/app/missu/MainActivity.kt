@@ -604,13 +604,7 @@ private fun isAdultVideoFlow(
 }
 
 private fun usageCategory(route: String?, tabRoute: String): UsageCategory = when {
-    route.isNullOrEmpty() || route == TABS_ROUTE -> when (tabRoute) {
-        "literature" -> UsageCategory.LITERATURE
-        "novels" -> UsageCategory.NOVELS
-        "videos" -> UsageCategory.VIDEOS
-        "comics" -> UsageCategory.COMICS
-        else -> UsageCategory.OTHER
-    }
+    route.isNullOrEmpty() || route == TABS_ROUTE -> UsageCategory.OTHER
     route.startsWith("literature") -> UsageCategory.LITERATURE
     route.startsWith("novel") -> UsageCategory.NOVELS
     route.startsWith("comic") -> UsageCategory.COMICS

@@ -15,6 +15,7 @@
 
     <!-- 底部頁籤 -->
     <string name="nav_home">首頁</string>
+    <string name="nav_explore">探索</string>
     <string name="nav_reading">閱讀</string>
     <string name="library_title">內容庫</string>
     <string name="library_empty">這裡還沒有內容</string>
@@ -419,17 +420,16 @@
     <string name="settings_language_system">跟隨系統</string>
     <string name="settings_language_note">同時決定介面語言與從站點取回的內容語言。「跟隨系統」時，介面會退回英文（該語言尚未翻譯），內容仍照系統語言取。</string>
 
-    <!-- 閱讀入口頁 -->
-    <string name="reading_choice_title">這一次，想看什麼？</string>
-    <string name="reading_choice_body">從明確的類型開始，目錄與封面只在你主動進入後載入。</string>
+    <!-- 探索整合入口頁 -->
+    <string name="explore_subtitle">內容源與封面只在你主動進入後載入。</string>
+    <string name="explore_sources_count">%1$d 源</string>
+    <string name="explore_offline_badge">離線</string>
     <string name="reading_novels_subtitle">多書源檢索與章節閱讀</string>
     <string name="reading_comics_subtitle">多站點目錄與翻頁閱讀</string>
     <string name="reading_literature_subtitle">離線詩詞文選與精讀</string>
 
     <!-- 影片頁的目錄分類 -->
     <string name="video_section_choose">選擇</string>
-    <string name="video_choice_title">這一次，想看什麼？</string>
-    <string name="video_choice_body">從明確的定位開始，內容源與封面只在你主動進入後載入。</string>
     <string name="video_category_movies_tv">影視劇集</string>
     <string name="video_category_movies_tv_subtitle">多源電影、劇集與綜藝</string>
     <string name="video_category_anime">番劇動畫</string>

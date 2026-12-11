@@ -11,6 +11,7 @@
 
     <!-- ボトムタブ -->
     <string name="nav_home">ホーム</string>
+    <string name="nav_explore">探索</string>
     <string name="nav_reading">読書</string>
     <string name="library_title">ライブラリ</string>
     <string name="library_empty">まだコンテンツがありません</string>
@@ -415,17 +416,16 @@
     <string name="settings_language_system">端末の設定に合わせる</string>
     <string name="settings_language_note">アプリの表示言語と、サイトから取得するコンテンツの言語をまとめて切り替えます。未対応の言語では表示が英語になり、コンテンツは端末の言語のままになります。</string>
 
-    <!-- 読書トップ -->
-    <string name="reading_choice_title">今回は、何を開きますか？</string>
-    <string name="reading_choice_body">ジャンルを選んでから開きます。一覧や表紙は開いたときだけ読み込みます。</string>
+    <!-- 探索トップ -->
+    <string name="explore_subtitle">一覧や表紙は開いたときだけ読み込みます。</string>
+    <string name="explore_sources_count">%1$d ソース</string>
+    <string name="explore_offline_badge">オフライン</string>
     <string name="reading_novels_subtitle">複数ソース検索と章別リーダー</string>
     <string name="reading_comics_subtitle">複数サイト一覧とページリーダー</string>
     <string name="reading_literature_subtitle">オフライン漢詩文ライブラリ</string>
 
     <!-- 発見ページのディレクトリ分類 -->
     <string name="video_section_choose">選ぶ</string>
-    <string name="video_choice_title">今回は、何を観ますか？</string>
-    <string name="video_choice_body">カテゴリを選んでから開きます。一覧やサムネイルは開いたときだけ読み込みます。</string>
     <string name="video_category_movies_tv">映画・ドラマ</string>
     <string name="video_category_movies_tv_subtitle">複数ソースの映画・ドラマ・バラエティ</string>
     <string name="video_category_anime">アニメ</string>
