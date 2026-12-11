@@ -39,6 +39,7 @@ import app.missu.data.video.VideoRepository
 import app.missu.data.video.VideoSource
 import app.missu.data.store.AppLanguage
 import app.missu.data.store.ColorSource
+import app.missu.data.store.LauncherIconStyle
 import app.missu.data.store.ComicFavoriteStore
 import app.missu.data.store.ComicHistoryEntry
 import app.missu.data.store.ComicHistoryStore
@@ -140,6 +141,7 @@ internal data class AppSettingsState(
     val appLanguage: AppLanguage,
     val themeMode: ThemeMode,
     val colorSource: ColorSource,
+    val launcherIconStyle: LauncherIconStyle,
     val followThemeIcon: Boolean,
     val pureBlack: Boolean,
     val singleColumnVideos: Boolean,
@@ -153,6 +155,7 @@ internal data class AppSettingsActions(
     val onAppLanguageChange: (AppLanguage) -> Unit,
     val onThemeModeChange: (ThemeMode) -> Unit,
     val onColorSourceChange: (ColorSource) -> Unit,
+    val onLauncherIconStyleChange: (LauncherIconStyle) -> Unit,
     val onFollowThemeIconChange: (Boolean) -> Unit,
     val onPureBlackChange: (Boolean) -> Unit,
     val onSingleColumnVideosChange: (Boolean) -> Unit,
@@ -1243,11 +1246,13 @@ internal fun NavGraphBuilder.secondaryDestinations(
                 appLanguage = currentSettings.appLanguage,
                 themeMode = currentSettings.themeMode,
                 colorSource = currentSettings.colorSource,
+                launcherIconStyle = currentSettings.launcherIconStyle,
                 followThemeIcon = currentSettings.followThemeIcon,
                 pureBlack = currentSettings.pureBlack,
                 onAppLanguageChange = settingsActions.onAppLanguageChange,
                 onThemeModeChange = settingsActions.onThemeModeChange,
                 onColorSourceChange = settingsActions.onColorSourceChange,
+                onLauncherIconStyleChange = settingsActions.onLauncherIconStyleChange,
                 onFollowThemeIconChange = settingsActions.onFollowThemeIconChange,
                 onPureBlackChange = settingsActions.onPureBlackChange,
                 onBack = onGoBack,

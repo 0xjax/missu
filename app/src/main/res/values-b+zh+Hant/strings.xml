@@ -387,6 +387,11 @@
     <string name="color_source_blue">藍色</string>
     <string name="color_source_teal">青綠</string>
     <string name="color_source_amber">琥珀</string>
+    <string name="settings_app_icon">應用程式圖示</string>
+    <string name="settings_app_icon_note">離開應用程式後生效；已支援系統主題單色圖示。</string>
+    <string name="launcher_icon_ribbon">折光絲帶</string>
+    <string name="launcher_icon_obsidian">暗夜流光</string>
+    <string name="launcher_icon_folio">開卷弦月</string>
     <string name="settings_follow_icon">圖示跟隨主題色</string>
     <string name="settings_follow_icon_note">離開應用程式後生效。「跟隨桌布」時維持品牌粉</string>
     <string name="settings_pure_black">純黑背景</string>

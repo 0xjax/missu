@@ -3,8 +3,10 @@
 package app.missu.ui.settings
 
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
@@ -48,19 +51,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.missu.R
 import app.missu.data.store.AppLanguage
 import app.missu.data.store.ColorSource
+import app.missu.data.store.LauncherIconStyle
 import app.missu.data.store.ThemeMode
 import app.missu.ui.components.GroupDivider
 import app.missu.ui.components.GroupSurface
 import app.missu.ui.components.PageTopBar
+import app.missu.ui.theme.LauncherIcons
 import app.missu.ui.theme.resolveColorScheme
 import app.missu.ui.theme.staticColorScheme
 
@@ -76,11 +84,13 @@ fun SettingsScreen(
     appLanguage: AppLanguage,
     themeMode: ThemeMode,
     colorSource: ColorSource,
+    launcherIconStyle: LauncherIconStyle,
     followThemeIcon: Boolean,
     pureBlack: Boolean,
     onAppLanguageChange: (AppLanguage) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onColorSourceChange: (ColorSource) -> Unit,
+    onLauncherIconStyleChange: (LauncherIconStyle) -> Unit,
     onFollowThemeIconChange: (Boolean) -> Unit,
     onPureBlackChange: (Boolean) -> Unit,
     onBack: () -> Unit,
@@ -145,6 +155,27 @@ fun SettingsScreen(
                     Spacer(Modifier.height(12.dp))
                     Text(
                         text = stringResource(R.string.settings_color_source_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                GroupDivider()
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_app_icon),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    LauncherIconStylePicker(
+                        selected = launcherIconStyle,
+                        previewColorSource = if (followThemeIcon) colorSource else ColorSource.BRAND,
+                        onSelect = onLauncherIconStyleChange,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(R.string.settings_app_icon_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -262,6 +293,118 @@ private fun ColorSource.label(): String = when (this) {
     ColorSource.BLUE -> stringResource(R.string.color_source_blue)
     ColorSource.TEAL -> stringResource(R.string.color_source_teal)
     ColorSource.AMBER -> stringResource(R.string.color_source_amber)
+}
+
+@Composable
+private fun LauncherIconStyle.label(): String = when (this) {
+    LauncherIconStyle.RIBBON -> stringResource(R.string.launcher_icon_ribbon)
+    LauncherIconStyle.OBSIDIAN -> stringResource(R.string.launcher_icon_obsidian)
+    LauncherIconStyle.FOLIO -> stringResource(R.string.launcher_icon_folio)
+}
+
+/**
+ * 桌面图标风格三选卡：直接复用真实的自适应图标前景与背景矢量，按 108/72 = 1.5x 裁切可见区实时预览。
+ */
+@Composable
+private fun LauncherIconStylePicker(
+    selected: LauncherIconStyle,
+    previewColorSource: ColorSource,
+    onSelect: (LauncherIconStyle) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        LauncherIconStyle.entries.forEach { style ->
+            val isSelected = style == selected
+            val containerColor by animateColorAsState(
+                targetValue = if (isSelected) {
+                    MaterialTheme.colorScheme.secondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                label = "icon-style-container",
+            )
+            val borderColor by animateColorAsState(
+                targetValue = if (isSelected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                },
+                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                label = "icon-style-border",
+            )
+            val cardShape = RoundedCornerShape(16.dp)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(cardShape)
+                    .background(containerColor)
+                    .border(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = borderColor,
+                        shape = cardShape,
+                    )
+                    .selectable(
+                        selected = isSelected,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(style) },
+                    )
+                    .padding(horizontal = 8.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                val iconShape = RoundedCornerShape(15.dp)
+                val bgRes = LauncherIcons.backgroundRes(style, previewColorSource)
+                val fgRes = LauncherIcons.foregroundRes(style, previewColorSource)
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(iconShape)
+                        .border(
+                            width = 0.5.dp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+                            shape = iconShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(bgRes),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = 1.5f
+                                scaleY = 1.5f
+                            },
+                    )
+                    Image(
+                        painter = painterResource(fgRes),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = 1.5f
+                                scaleY = 1.5f
+                            },
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = style.label(),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 /**

@@ -383,6 +383,11 @@
     <string name="color_source_blue">蓝色</string>
     <string name="color_source_teal">青绿</string>
     <string name="color_source_amber">琥珀</string>
+    <string name="settings_app_icon">应用图标</string>
+    <string name="settings_app_icon_note">离开应用后生效；已支持系统主题单色图标。</string>
+    <string name="launcher_icon_ribbon">折光丝带</string>
+    <string name="launcher_icon_obsidian">暗夜流光</string>
+    <string name="launcher_icon_folio">开卷弦月</string>
     <string name="settings_follow_icon">图标跟随主题色</string>
     <string name="settings_follow_icon_note">离开应用后生效。「跟随壁纸」时保持品牌粉</string>
     <string name="settings_pure_black">纯黑背景</string>

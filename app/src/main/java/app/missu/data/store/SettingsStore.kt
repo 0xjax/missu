@@ -36,6 +36,18 @@ enum class ColorSource {
     }
 }
 
+/** 桌面图标风格：折光丝带（默认）/ 暗夜流光 / 开卷弦月；每种风格均适配全部 5 套静态主题色。 */
+enum class LauncherIconStyle {
+    RIBBON,
+    OBSIDIAN,
+    FOLIO,
+    ;
+
+    companion object {
+        fun fromKey(key: String?): LauncherIconStyle = entries.firstOrNull { it.name == key } ?: RIBBON
+    }
+}
+
 /**
  * 应用设置：语言、外观、内容列数与播放偏好。
  *
@@ -98,6 +110,14 @@ class SettingsStore(context: Context) {
 
     fun setFollowThemeIcon(enabled: Boolean) {
         prefs.edit { putBoolean(KEY_FOLLOW_THEME_ICON, enabled) }
+    }
+
+    /** 桌面图标风格，默认折光丝带（RIBBON）。 */
+    fun launcherIconStyle(): LauncherIconStyle =
+        LauncherIconStyle.fromKey(prefs.getString(KEY_LAUNCHER_ICON_STYLE, null))
+
+    fun setLauncherIconStyle(value: LauncherIconStyle) {
+        prefs.edit { putString(KEY_LAUNCHER_ICON_STYLE, value.name) }
     }
 
     /**
@@ -191,6 +211,7 @@ class SettingsStore(context: Context) {
         const val KEY_DYNAMIC_COLOR = "dynamicColor"
         const val KEY_COLOR_SOURCE = "colorSource"
         const val KEY_FOLLOW_THEME_ICON = "followThemeIcon"
+        const val KEY_LAUNCHER_ICON_STYLE = "launcherIconStyle"
         const val KEY_PURE_BLACK = "pureBlack"
         const val KEY_SINGLE_COLUMN_VIDEOS = "singleColumnVideos"
         const val KEY_COMIC_COLUMNS = "comicColumns"
