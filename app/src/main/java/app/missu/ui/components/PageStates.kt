@@ -21,12 +21,15 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -109,26 +112,35 @@ fun EmptyHint(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(horizontal = 32.dp),
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(48.dp),
+            ExpressiveIconBadge(
+                icon = icon,
+                shape = MaterialShapes.Cookie9Sided.toShape(),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                size = 72.dp,
+                iconSize = 32.dp,
             )
-            Spacer(Modifier.height(16.dp))
-            Text(text = title, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+            )
             if (subtitle != null) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
             }
             if (actionLabel != null && onAction != null) {
                 Spacer(Modifier.height(20.dp))
-                FilledTonalButton(onClick = onAction) { Text(actionLabel) }
+                FilledTonalButton(
+                    onClick = onAction,
+                    shapes = ButtonDefaults.shapesFor(ButtonDefaults.MinHeight),
+                ) { Text(actionLabel) }
             }
         }
     }
@@ -142,21 +154,26 @@ fun ErrorHint(message: String, onRetry: () -> Unit, modifier: Modifier = Modifie
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(horizontal = 32.dp),
         ) {
-            Icon(
-                imageVector = Icons.Outlined.Warning,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier.size(40.dp),
+            ExpressiveIconBadge(
+                icon = Icons.Outlined.Warning,
+                shape = MaterialShapes.SoftBurst.toShape(),
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                size = 72.dp,
+                iconSize = 30.dp,
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(16.dp))
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(16.dp))
-            FilledTonalButton(onClick = onRetry) { Text(stringResource(R.string.common_retry)) }
+            Spacer(Modifier.height(18.dp))
+            FilledTonalButton(
+                onClick = onRetry,
+                shapes = ButtonDefaults.shapesFor(ButtonDefaults.MinHeight),
+            ) { Text(stringResource(R.string.common_retry)) }
         }
     }
 }

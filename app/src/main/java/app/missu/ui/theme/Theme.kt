@@ -90,6 +90,7 @@ fun MissuTheme(
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
             motionScheme = MotionScheme.expressive(),
+            typography = MissuTypography,
             content = content,
         )
     }

@@ -1,5 +1,6 @@
 package app.missu.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,6 +71,7 @@ fun MissuBottomSheet(
                 .padding(horizontal = SheetSideMargin, vertical = SheetBottomMargin),
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
         ) {
             Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
                 // 自己的拖拽提示条：和 M3 默认把手同一个尺寸与颜色档。

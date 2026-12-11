@@ -2,6 +2,7 @@ package app.missu.ui.novels
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,7 @@ import app.missu.data.novel.NovelImage
 import app.missu.data.novel.NovelSummary
 import app.missu.ui.common.LoadMoreState
 import app.missu.ui.common.text
+import app.missu.ui.components.CoverShimmerPlaceholder
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ErrorHint
 import app.missu.ui.components.LoadMoreFooter
@@ -50,6 +52,8 @@ import app.missu.ui.components.LoadMoreOnScroll
 import app.missu.ui.components.LoadingHint
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.PageStateTransition
+import app.missu.ui.components.coverRim
+import app.missu.ui.components.pressScale
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.network.NetworkHeaders
@@ -77,25 +81,32 @@ fun NovelCover(
             .build()
     }
     var showPlaceholder by remember(image) { mutableStateOf(true) }
+    var failed by remember(image) { mutableStateOf(false) }
     Box(
         modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainer),
         contentAlignment = Alignment.Center,
     ) {
+        if (image != null && showPlaceholder && !failed) {
+            CoverShimmerPlaceholder(modifier = Modifier.fillMaxSize(), icon = Icons.Outlined.Book)
+        }
         if (image != null) {
             AsyncImage(
                 model = request,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
-                onState = { state -> showPlaceholder = state !is AsyncImagePainter.State.Success },
+                onState = { state ->
+                    showPlaceholder = state !is AsyncImagePainter.State.Success
+                    failed = state is AsyncImagePainter.State.Error
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        if (image == null || showPlaceholder) {
+        if (image == null || failed) {
             Icon(
                 Icons.Outlined.Book,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(40.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                modifier = Modifier.size(34.dp),
             )
         }
     }
@@ -156,14 +167,22 @@ fun NovelListBody(
 
 @Composable
 internal fun NovelGridCard(novel: NovelSummary, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val shape = MaterialTheme.shapes.medium
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .pressScale(interactionSource, pressedScale = 0.965f)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
+    ) {
         NovelCover(
             image = novel.cover,
             contentDescription = novel.title,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(MaterialTheme.shapes.medium),
+                .clip(shape)
+                .coverRim(shape),
         )
         Text(
             text = novel.title,

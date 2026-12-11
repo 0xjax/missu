@@ -3,6 +3,8 @@
 package app.missu.ui.settings
 
 import android.os.Build
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +23,14 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.BrightnessAuto
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +38,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -87,7 +98,7 @@ fun SettingsScreen(
 
             GroupSurface(modifier = Modifier.padding(horizontal = 16.dp)) {
                 ThemeMode.entries.forEachIndexed { index, mode ->
-                    if (index > 0) GroupDivider()
+                    if (index > 0) GroupDivider(start = 56.dp)
                     val selected = mode == themeMode
                     ListItem(
                         modifier = Modifier.selectable(
@@ -97,6 +108,21 @@ fun SettingsScreen(
                         ),
                         // NOTE: 列表项默认容器色取主题的 surface，会盖掉分组容器的底色。
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        leadingContent = {
+                            Icon(
+                                imageVector = when (mode) {
+                                    ThemeMode.SYSTEM -> Icons.Outlined.BrightnessAuto
+                                    ThemeMode.LIGHT -> Icons.Outlined.LightMode
+                                    ThemeMode.DARK -> Icons.Outlined.DarkMode
+                                },
+                                contentDescription = null,
+                                tint = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        },
                         trailingContent = { RadioButton(selected = selected, onClick = null) },
                     ) {
                         Text(text = mode.label(), style = MaterialTheme.typography.bodyLarge)
@@ -133,6 +159,13 @@ fun SettingsScreen(
                         onValueChange = onFollowThemeIconChange,
                     ),
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Outlined.Apps,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
                     supportingContent = {
                         Text(
                             text = stringResource(R.string.settings_follow_icon_note),
@@ -146,7 +179,7 @@ fun SettingsScreen(
                 ) {
                     Text(text = stringResource(R.string.settings_follow_icon), style = MaterialTheme.typography.bodyLarge)
                 }
-                GroupDivider()
+                GroupDivider(start = 56.dp)
                 // NOTE: 纯黑是省电偏好，不是默认值——M3 深色规范用 tone 6 的近黑底，容器才有台阶可踩。
                 ListItem(
                     modifier = Modifier.toggleable(
@@ -155,6 +188,13 @@ fun SettingsScreen(
                         onValueChange = onPureBlackChange,
                     ),
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Outlined.Contrast,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
                     supportingContent = {
                         Text(
                             text = stringResource(R.string.settings_pure_black_note),
@@ -273,6 +313,16 @@ private fun ColorSourceSwatch(
 ) {
     val label = source.label()
     val brush = source.swatchBrush()
+    val innerSize by animateDpAsState(
+        targetValue = if (selected) size - 8.dp else size,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "swatch-inner-size",
+    )
+    val ringAlpha by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "swatch-ring-alpha",
+    )
     Box(
         modifier = Modifier
             .size(size)
@@ -283,14 +333,27 @@ private fun ColorSourceSwatch(
     ) {
         Box(
             modifier = Modifier
-                .size(if (selected) size - 8.dp else size)
+                .size(innerSize)
                 .clip(CircleShape)
                 .background(brush),
-        )
-        if (selected) {
+            contentAlignment = Alignment.Center,
+        ) {
+            if (ringAlpha > 0.05f) {
+                Icon(
+                    imageVector = Icons.Outlined.Check,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer { alpha = ringAlpha },
+                )
+            }
+        }
+        if (ringAlpha > 0.01f) {
             Box(
                 modifier = Modifier
                     .matchParentSize()
+                    .graphicsLayer { alpha = ringAlpha }
                     .border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape),
             )
         }

@@ -1,16 +1,21 @@
 package app.missu.ui.novels
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Book
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,6 +31,7 @@ import app.missu.data.novel.NovelSummary
 import app.missu.data.store.NovelFavoriteEntry
 import app.missu.data.store.NovelHistoryEntry
 import app.missu.ui.components.EmptyHint
+import app.missu.ui.components.ExpressiveTabBar
 import app.missu.ui.components.PageTopBar
 import app.missu.ui.list.ToolbarRadioGroup
 import app.missu.ui.settings.ContentSettingsButton
@@ -69,28 +75,34 @@ fun NovelHistoryScreen(
                 }
             },
         )
-        PrimaryTabRow(selectedTabIndex = selectedTab) {
-            Tab(
-                selected = selectedTab == 0,
-                onClick = { selectedTab = 0 },
-                text = { Text(stringResource(R.string.comic_favorites_tab)) },
-            )
-            Tab(
-                selected = selectedTab == 1,
-                onClick = { selectedTab = 1 },
-                text = { Text(stringResource(R.string.comic_reading_history_tab)) },
-            )
-        }
-        val empty = if (selectedTab == 0) favorites.isEmpty() else entries.isEmpty()
+        ExpressiveTabBar(
+            tabs = listOf(
+                stringResource(R.string.comic_favorites_tab),
+                stringResource(R.string.comic_reading_history_tab),
+            ),
+            selectedIndex = selectedTab,
+            onSelect = { selectedTab = it },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        )
+        AnimatedContent(
+            targetState = selectedTab,
+            modifier = Modifier.weight(1f),
+            transitionSpec = {
+                (fadeIn(tween(210, delayMillis = 70)) + scaleIn(tween(210, delayMillis = 70), initialScale = 0.98f))
+                    .togetherWith(fadeOut(tween(70)))
+            },
+            label = "novel-library-tab",
+        ) { tab ->
+        val empty = if (tab == 0) favorites.isEmpty() else entries.isEmpty()
         if (empty) {
             EmptyHint(
                 icon = Icons.Outlined.Book,
                 title = stringResource(
-                    if (selectedTab == 0) R.string.comic_favorites_empty_title
+                    if (tab == 0) R.string.comic_favorites_empty_title
                     else R.string.novel_history_empty_title,
                 ),
                 subtitle = stringResource(
-                    if (selectedTab == 0) R.string.comic_favorites_empty_subtitle
+                    if (tab == 0) R.string.comic_favorites_empty_subtitle
                     else R.string.novel_history_empty_subtitle,
                 ),
             )
@@ -102,7 +114,7 @@ fun NovelHistoryScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                if (selectedTab == 0) {
+                if (tab == 0) {
                     items(favorites, key = { "${it.source.id}:${it.novelId}" }) { entry ->
                         NovelGridCard(
                             novel = NovelSummary(
@@ -128,6 +140,7 @@ fun NovelHistoryScreen(
                     }
                 }
             }
+        }
         }
     }
 }

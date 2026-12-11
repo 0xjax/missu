@@ -26,6 +26,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -153,6 +154,7 @@ fun VideoGridCard(
                 // 所以共享 bounds 挂在这一层，而不是整张卡片上（文字不参与这次转场）。
                 .videoHero(heroKeyFor(heroTag, video.id), MaterialTheme.shapes.medium)
                 .clip(MaterialTheme.shapes.medium)
+                .coverRim(MaterialTheme.shapes.medium)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
             // NOTE: 没有封面时给一个占位图标，而不是留一块空灰面——空面在列表里读起来像"加载失败"，
@@ -172,6 +174,21 @@ fun VideoGridCard(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+
+            if (video.badges.isNotEmpty() || video.duration != null) {
+                // 底部柔和暗化渐变：亮色封面上依然保证角标和时长清晰易读。
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(34.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f)),
+                            ),
+                        ),
+                )
             }
 
             // NOTE: 角标来自卡片 HTML（中文字幕 / 無碼影片…），按语义分色，不做标签白名单。

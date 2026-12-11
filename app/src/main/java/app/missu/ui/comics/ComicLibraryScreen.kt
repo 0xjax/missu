@@ -2,18 +2,23 @@
 
 package app.missu.ui.comics
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,6 +34,7 @@ import app.missu.data.comic.ComicSummary
 import app.missu.data.store.ComicFavoriteEntry
 import app.missu.data.store.ComicHistoryEntry
 import app.missu.ui.components.EmptyHint
+import app.missu.ui.components.ExpressiveTabBar
 import app.missu.ui.components.PageTopBar
 import app.missu.ui.list.ToolbarRadioGroup
 import app.missu.ui.settings.ContentSettingsButton
@@ -74,30 +80,36 @@ fun ComicLibraryScreen(
                 }
             },
         )
-        PrimaryTabRow(selectedTabIndex = selectedTab) {
-            Tab(
-                selected = selectedTab == 0,
-                onClick = { selectedTab = 0 },
-                text = { Text(stringResource(R.string.comic_favorites_tab)) },
-            )
-            Tab(
-                selected = selectedTab == 1,
-                onClick = { selectedTab = 1 },
-                text = { Text(stringResource(R.string.comic_reading_history_tab)) },
-            )
-        }
+        ExpressiveTabBar(
+            tabs = listOf(
+                stringResource(R.string.comic_favorites_tab),
+                stringResource(R.string.comic_reading_history_tab),
+            ),
+            selectedIndex = selectedTab,
+            onSelect = { selectedTab = it },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        )
+        AnimatedContent(
+            targetState = selectedTab,
+            modifier = Modifier.weight(1f),
+            transitionSpec = {
+                (fadeIn(tween(210, delayMillis = 70)) + scaleIn(tween(210, delayMillis = 70), initialScale = 0.98f))
+                    .togetherWith(fadeOut(tween(70)))
+            },
+            label = "comic-library-tab",
+        ) { tab ->
         when {
-            selectedTab == 0 && favorites.isEmpty() -> EmptyHint(
+            tab == 0 && favorites.isEmpty() -> EmptyHint(
                 icon = Icons.Outlined.FavoriteBorder,
                 title = stringResource(R.string.comic_favorites_empty_title),
                 subtitle = stringResource(R.string.comic_favorites_empty_subtitle),
             )
-            selectedTab == 1 && entries.isEmpty() -> EmptyHint(
+            tab == 1 && entries.isEmpty() -> EmptyHint(
                 icon = Icons.Outlined.MenuBook,
                 title = stringResource(R.string.comic_history_empty_title),
                 subtitle = stringResource(R.string.comic_history_empty_subtitle),
             )
-            selectedTab == 0 -> LazyVerticalGrid(
+            tab == 0 -> LazyVerticalGrid(
                 columns = GridCells.Fixed(comicColumns),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
@@ -139,6 +151,7 @@ fun ComicLibraryScreen(
                     )
                 }
             }
+        }
         }
     }
 }

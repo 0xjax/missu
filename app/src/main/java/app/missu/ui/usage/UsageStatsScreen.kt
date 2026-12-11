@@ -1,5 +1,11 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package app.missu.ui.usage
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -23,11 +29,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,11 +44,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.missu.R
 import app.missu.data.store.UsageCategory
@@ -57,6 +66,7 @@ import app.missu.ui.theme.LocalDarkTheme
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlin.math.roundToInt
 
 @Composable
 fun UsageStatsScreen(
@@ -87,7 +97,7 @@ fun UsageStatsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 24.dp),
+                .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             UsageTodayCard(days = days, today = today)
@@ -138,49 +148,66 @@ fun UsageStatsScreen(
 @Composable
 private fun UsageTodayCard(days: List<UsageDay>, today: LocalDate) {
     val values = UsageCategory.entries.map { it to usageTotal(days, today, 1, it) }
+    val todayTotal = values.sumOf { it.second }
     GroupSurface(modifier = Modifier.padding(horizontal = 16.dp)) {
-        Column(modifier = Modifier.padding(20.dp)) {
+        Column(modifier = Modifier.padding(22.dp)) {
             Text(
                 text = stringResource(R.string.usage_today),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
-                text = formatUsageDuration(usageTotal(days, today, 1)),
+                text = formatUsageDuration(todayTotal),
                 style = MaterialTheme.typography.displaySmall,
+                color = MaterialTheme.colorScheme.onSurface,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = stringResource(
                     R.string.usage_daily_average,
                     formatUsageDuration(usageAverage(days, today, 7)),
                 ),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(22.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 UsageDonut(values)
-                Spacer(Modifier.width(16.dp))
+                Spacer(Modifier.width(20.dp))
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     values.forEach { (category, duration) ->
+                        val share = if (todayTotal > 0L && duration > 0L) {
+                            ((duration.toDouble() * 100.0) / todayTotal.toDouble()).roundToInt().coerceAtLeast(1)
+                        } else {
+                            null
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 Modifier
-                                    .size(8.dp)
+                                    .size(9.dp)
                                     .background(usageCategoryColor(category), CircleShape),
                             )
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(10.dp))
                             Text(
                                 text = usageCategoryLabel(category),
                                 modifier = Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodyMedium,
+                                color = if (duration > 0L) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                             )
                             Text(
-                                text = formatUsageDuration(duration),
+                                text = if (share != null) {
+                                    "${formatUsageDuration(duration)} · $share%"
+                                } else {
+                                    formatUsageDuration(duration)
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -194,45 +221,55 @@ private fun UsageTodayCard(days: List<UsageDay>, today: LocalDate) {
 
 @Composable
 private fun UsageDonut(values: List<Pair<UsageCategory, Long>>) {
-    val total = values.sumOf { it.second }.coerceAtLeast(1L)
-    val segments = values.map { usageCategoryColor(it.first) to it.second }
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
-    val strokeWidth = 12.dp
-    Canvas(modifier = Modifier.size(104.dp)) {
-        val stroke = Stroke(width = strokeWidth.toPx())
+    val nonZero = values.filter { it.second > 0L }
+    val total = nonZero.sumOf { it.second }.coerceAtLeast(1L)
+    val segments = nonZero.map { usageCategoryColor(it.first) to it.second }
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val strokeWidth = 13.dp
+    val sweepProgress = remember { Animatable(0f) }
+    LaunchedEffect(values) {
+        sweepProgress.snapTo(0f)
+        sweepProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing),
+        )
+    }
+    Canvas(modifier = Modifier.size(112.dp)) {
+        val stroke = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
         val diameter = minOf(size.width, size.height) - stroke.width
         val topLeft = Offset(stroke.width / 2f, stroke.width / 2f)
         val arcSize = Size(diameter, diameter)
-        if (values.all { it.second == 0L }) {
-            drawCircle(
-                color = trackColor,
-                radius = diameter / 2f,
-                center = Offset(size.width / 2f, size.height / 2f),
-                style = stroke,
-            )
-            return@Canvas
-        }
+        // 底环始终轻铺，多段之间留轻微间隙。
+        drawCircle(
+            color = trackColor,
+            radius = diameter / 2f,
+            center = Offset(size.width / 2f, size.height / 2f),
+            style = stroke,
+        )
+        if (segments.isEmpty()) return@Canvas
+        val gapAngle = if (segments.size > 1) 8f else 0f
         var startAngle = -90f
         segments.forEach { (color, duration) ->
-            if (duration > 0L) {
-                val sweep = (duration.toDouble() * 360.0 / total).toFloat()
+            val rawSweep = (duration.toDouble() * 360.0 / total).toFloat() * sweepProgress.value
+            val drawSweep = (rawSweep - gapAngle).coerceAtLeast(if (rawSweep > 0.5f) 2f else 0f)
+            if (drawSweep > 0f) {
                 drawArc(
                     color = color,
-                    startAngle = startAngle,
-                    sweepAngle = sweep,
+                    startAngle = startAngle + gapAngle / 2f,
+                    sweepAngle = drawSweep,
                     useCenter = false,
                     topLeft = topLeft,
                     size = arcSize,
                     style = stroke,
                 )
-                startAngle += sweep
             }
+            startAngle += rawSweep
         }
     }
 }
 
 @Composable
-private fun usageCategoryColor(category: UsageCategory): Color {
+internal fun usageCategoryColor(category: UsageCategory): Color {
     val dark = LocalDarkTheme.current
     return when (category) {
         UsageCategory.LITERATURE -> if (dark) Color(0xFFFF8CA5) else Color(0xFF9B2C4D)
@@ -282,11 +319,21 @@ private fun UsageCategoryPicker(
                 categories.forEach { category ->
                     DropdownMenuItem(
                         text = {
-                            Text(
-                                text = usageCategoryLabel(category),
-                                color = if (selected == category) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface,
-                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(8.dp)
+                                        .background(usageCategoryColor(category), CircleShape),
+                                )
+                                Text(
+                                    text = usageCategoryLabel(category),
+                                    color = if (selected == category) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
                         },
                         onClick = {
                             expanded = false
@@ -307,25 +354,33 @@ private fun UsagePeriod(
     category: UsageCategory?,
 ) {
     val titleRes = if (dayCount == 7) R.string.usage_last_7_days else R.string.usage_last_30_days
+    val total = usageTotal(days, today, dayCount, category)
+    val average = usageAverage(days, today, dayCount, category)
     GroupSurface(modifier = Modifier.padding(horizontal = 16.dp)) {
-        Column(modifier = Modifier.padding(top = 16.dp)) {
+        Column(modifier = Modifier.padding(top = 18.dp)) {
             Text(
                 text = stringResource(titleRes),
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier = Modifier.padding(horizontal = 18.dp),
                 style = MaterialTheme.typography.titleMedium,
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 text = stringResource(
                     R.string.usage_period_summary,
-                    formatUsageDuration(usageTotal(days, today, dayCount, category)),
-                    formatUsageDuration(usageAverage(days, today, dayCount, category)),
+                    formatUsageDuration(total),
+                    formatUsageDuration(average),
                 ),
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier = Modifier.padding(horizontal = 18.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            UsageBarChart(days = days, today = today, dayCount = dayCount, category = category)
+            UsageBarChart(
+                days = days,
+                today = today,
+                dayCount = dayCount,
+                category = category,
+                averageMillis = average,
+            )
         }
     }
 }
@@ -338,67 +393,104 @@ private fun UsageBarChart(
     today: LocalDate,
     dayCount: Int,
     category: UsageCategory?,
+    averageMillis: Long,
 ) {
     val values = (dayCount - 1 downTo 0).map { offset ->
         val date = today.minusDays(offset.toLong())
         UsageChartValue(date, usageTotal(days, date, 1, category))
     }
     val maximum = values.maxOf { it.durationMillis }.coerceAtLeast(1L)
+    val accent = category?.let { usageCategoryColor(it) } ?: MaterialTheme.colorScheme.primary
+    val guideColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
     val locale = LocalConfiguration.current.locales[0]
     val dayFormatter = DateTimeFormatter.ofPattern("E", locale)
     val dateFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
-    val spacing = if (dayCount == 7) 8.dp else 2.dp
+    val spacing = if (dayCount == 7) 10.dp else 2.dp
+    val avgFraction = if (averageMillis > 0L) {
+        (averageMillis.toDouble() / maximum.toDouble()).toFloat().coerceIn(0.05f, 0.95f)
+    } else {
+        0f
+    }
 
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(if (dayCount == 7) 144.dp else 104.dp)
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(spacing),
-        verticalAlignment = Alignment.Bottom,
+            .height(if (dayCount == 7) 156.dp else 112.dp)
+            .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 12.dp),
     ) {
-        values.forEach { day ->
-            val description = stringResource(
-                R.string.usage_day_description,
-                day.date.format(dateFormatter),
-                formatUsageDuration(day.durationMillis),
-            )
-            Column(
+        if (avgFraction > 0f) {
+            Canvas(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .semantics(mergeDescendants = true) { contentDescription = description },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Bottom,
+                    .fillMaxSize()
+                    .padding(bottom = if (dayCount == 7) 24.dp else 0.dp),
             ) {
-                Box(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    contentAlignment = Alignment.BottomCenter,
+                val y = size.height * (1f - avgFraction)
+                drawLine(
+                    color = guideColor,
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y),
+                    strokeWidth = 1.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(spacing),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            values.forEach { day ->
+                val description = stringResource(
+                    R.string.usage_day_description,
+                    day.date.format(dateFormatter),
+                    formatUsageDuration(day.durationMillis),
+                )
+                val targetFraction = if (day.durationMillis > 0L) {
+                    (day.durationMillis.toDouble() / maximum).toFloat().coerceIn(0.05f, 1f)
+                } else {
+                    0f
+                }
+                val animatedFraction by animateFloatAsState(
+                    targetValue = targetFraction,
+                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                    label = "usage-bar-${day.date}",
+                )
+                val isToday = day.date == today
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .semantics(mergeDescendants = true) { contentDescription = description },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom,
                 ) {
-                    if (day.durationMillis > 0L) {
-                        val fraction = (day.durationMillis.toDouble() / maximum)
-                            .toFloat().coerceIn(0.04f, 1f)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(if (dayCount == 7) 0.64f else 1f)
-                                .fillMaxHeight(fraction)
-                                .background(
-                                    color = MaterialTheme.colorScheme.primary.copy(
-                                        alpha = if (day.date == today) 1f else 0.5f,
+                    Box(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        if (animatedFraction > 0.005f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(if (dayCount == 7) 0.58f else 0.85f)
+                                    .fillMaxHeight(animatedFraction)
+                                    .background(
+                                        color = accent.copy(alpha = if (isToday) 1f else 0.48f),
+                                        shape = CircleShape,
                                     ),
-                                    shape = CircleShape,
-                                ),
+                            )
+                        }
+                    }
+                    if (dayCount == 7) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = day.date.format(dayFormatter),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            color = if (isToday) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
                         )
                     }
-                }
-                if (dayCount == 7) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = day.date.format(dayFormatter),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
                 }
             }
         }
@@ -406,7 +498,7 @@ private fun UsageBarChart(
 
     if (dayCount == 30) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 14.dp),
         ) {
             Text(
                 text = values.first().date.format(dateFormatter),

@@ -1,7 +1,9 @@
 package app.missu.ui.literature
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,30 +13,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.List
-import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -45,6 +41,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.missu.R
 import app.missu.data.literature.LiteraryKind
 import app.missu.data.literature.LiteraryWork
@@ -52,6 +49,7 @@ import app.missu.data.literature.LiteraryWorkSummary
 import app.missu.data.literature.LiteratureFilter
 import app.missu.ui.common.LoadMoreState
 import app.missu.ui.common.text
+import app.missu.ui.components.EditorialSectionHeader
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ErrorHint
 import app.missu.ui.components.LoadMoreFooter
@@ -61,7 +59,10 @@ import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.MissuBottomSheet
 import app.missu.ui.components.PageStateTransition
 import app.missu.ui.components.PageTopBar
+import app.missu.ui.components.ReadingProgressBar
+import app.missu.ui.components.TonalMetaPill
 import app.missu.ui.components.TooltipIconButton
+import app.missu.ui.components.pressScale
 import kotlinx.coroutines.launch
 
 @Composable
@@ -171,9 +172,16 @@ internal fun LiteratureCard(
     onClick: () -> Unit,
 ) {
     val locale = literatureLocale()
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        shape = MaterialTheme.shapes.largeIncreased,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().pressScale(interactionSource),
+    ) {
         Row(
-            modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 8.dp),
+            modifier = Modifier.padding(start = 18.dp, top = 16.dp, bottom = 16.dp, end = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -181,26 +189,33 @@ internal fun LiteratureCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(text = work.title, style = MaterialTheme.typography.titleLarge)
-                Text(
-                    text = work.author,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TonalMetaPill(
                         text = stringResource(work.kind.labelRes()),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
                     if (work.theme(locale).isNotEmpty()) {
                         Text(
                             text = work.theme(locale),
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
+                Text(
+                    text = work.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = work.author,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             FavoriteButton(favorite = favorite, onClick = onToggleFavorite)
         }
@@ -219,6 +234,13 @@ fun LiteratureScreen(
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     var contentsOpen by rememberSaveable { mutableStateOf(false) }
+    val progress by remember {
+        derivedStateOf {
+            val total = listState.layoutInfo.totalItemsCount
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            if (total <= 1) 0f else (lastVisible.toFloat() / (total - 1).toFloat()).coerceIn(0f, 1f)
+        }
+    }
     Column(modifier.fillMaxSize()) {
         PageTopBar(
             title = work.title,
@@ -234,32 +256,52 @@ fun LiteratureScreen(
                 FavoriteButton(favorite = favorite, onClick = onToggleFavorite)
             },
         )
+        ReadingProgressBar(progress = progress)
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 48.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
-            item {
+            item(key = "work-hero") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TonalMetaPill(
+                            text = stringResource(work.kind.labelRes()),
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        if (work.theme(locale).isNotEmpty()) {
+                            TonalMetaPill(
+                                text = work.theme(locale),
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                     Text(
                         text = work.author,
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (work.theme(locale).isNotEmpty()) {
-                        Text(
-                            text = work.theme(locale),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                    if (work.text.isNotBlank()) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            shape = MaterialTheme.shapes.extraLarge,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                        ) {
+                            Text(
+                                text = work.text,
+                                style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 32.sp),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 22.dp, vertical = 22.dp),
+                            )
+                        }
                     }
-                    Text(
-                        text = work.text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(vertical = 12.dp),
-                    )
                 }
             }
             items(work.chapters, key = { it.id }) { chapter ->
@@ -271,6 +313,7 @@ fun LiteratureScreen(
                         text = stringResource(R.string.literature_content_pending),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
                     )
                 }
             }
@@ -282,7 +325,7 @@ fun LiteratureScreen(
                             color = MaterialTheme.colorScheme.surfaceContainer,
                         ) {
                             Column(
-                                modifier = Modifier.padding(16.dp),
+                                modifier = Modifier.padding(18.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 work.notes(locale).forEach { note ->
@@ -360,12 +403,12 @@ private fun LiteratureSection(
     body: String? = null,
     content: @Composable () -> Unit = {},
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(text = title, style = MaterialTheme.typography.titleMedium)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        EditorialSectionHeader(title = title)
         body?.let {
             Text(
                 text = it,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 29.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

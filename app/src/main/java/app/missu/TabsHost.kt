@@ -57,10 +57,8 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -95,15 +93,22 @@ import app.missu.data.article.Article
 import app.missu.data.comic.ComicRepository
 import app.missu.data.literature.LiteratureRepository
 import app.missu.data.novel.NovelRepository
+import app.missu.data.store.ComicFavoriteStore
+import app.missu.data.store.ComicHistoryStore
 import app.missu.data.store.ComicSourceStore
+import app.missu.data.store.HistoryStore
+import app.missu.data.store.NovelFavoriteStore
+import app.missu.data.store.NovelHistoryStore
 import app.missu.data.store.NovelSourceStore
 import app.missu.data.store.ListQueryStore
 import app.missu.data.store.ListSortStore
+import app.missu.data.store.LiteratureHistoryStore
 import app.missu.data.store.LiteratureStore
 import app.missu.data.store.SearchHistoryStore
 import app.missu.data.store.UsageStatsStore
 import app.missu.ui.account.MyHomeScreen
 import app.missu.ui.components.ContentLibraryButton
+import app.missu.ui.components.ExpressiveTabBar
 import app.missu.ui.components.LocalAdditionalContentInset
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.LocalTabAnimatedVisibilityScope
@@ -195,6 +200,12 @@ internal fun TabsHost(
     listSortStore: ListSortStore,
     listQueryStore: ListQueryStore,
     literatureStore: LiteratureStore,
+    literatureHistoryStore: LiteratureHistoryStore,
+    novelFavoriteStore: NovelFavoriteStore,
+    novelHistoryStore: NovelHistoryStore,
+    comicFavoriteStore: ComicFavoriteStore,
+    comicHistoryStore: ComicHistoryStore,
+    videoHistoryStore: HistoryStore,
     usageStats: UsageStatsStore,
     onOpenDetail: (String, String?, String) -> Unit,
     onOpenList: (String, String) -> Unit,
@@ -525,7 +536,19 @@ internal fun TabsHost(
                 }
 
                 "account" -> PageSurface(card = false, contentInset = false) {
+                    val novelFavs by novelFavoriteStore.entries.collectAsStateWithLifecycle()
+                    val comicFavs by comicFavoriteStore.entries.collectAsStateWithLifecycle()
+                    val litFavs by literatureStore.favorites.collectAsStateWithLifecycle()
+                    val novelHist by novelHistoryStore.entries.collectAsStateWithLifecycle()
+                    val comicHist by comicHistoryStore.entries.collectAsStateWithLifecycle()
+                    val litHist by literatureHistoryStore.entries.collectAsStateWithLifecycle()
+                    val usageDays by usageStats.days.collectAsStateWithLifecycle()
+                    val videoHistCount = remember(current) { videoHistoryStore.recent().size }
                     MyHomeScreen(
+                        favoritesCount = novelFavs.size + comicFavs.size + litFavs.size,
+                        historyCount = novelHist.size + comicHist.size + litHist.size + videoHistCount,
+                        usageDays = usageDays,
+                        scrollToTopSignal = tabReselectVersion,
                         onOpenFavorites = { navController.navigate("library?tab=0") },
                         onOpenHistory = { navController.navigate("library?tab=1") },
                         onOpenUsage = { navController.navigate("usage") },
@@ -686,7 +709,7 @@ internal fun TabsHost(
         }
     }
 }
-private val ReadingTabHeight = 48.dp
+private val ReadingTabHeight = 52.dp
 
 @Composable
 private fun ReadingSubTabs(
@@ -695,23 +718,27 @@ private fun ReadingSubTabs(
     modifier: Modifier = Modifier,
 ) {
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    Surface(
-        modifier = modifier.fillMaxWidth().height(statusTop + ReadingTabHeight),
-        color = MaterialTheme.colorScheme.background,
+    val background = MaterialTheme.colorScheme.background
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0f to background.copy(alpha = 0.96f),
+                        0.72f to background.copy(alpha = 0.84f),
+                        1f to Color.Transparent,
+                    ),
+                ),
+            )
+            .padding(start = 16.dp, end = 16.dp, top = statusTop + 6.dp, bottom = 2.dp),
     ) {
-        PrimaryTabRow(
-            selectedTabIndex = readingRoutes.indexOf(selectedRoute).coerceAtLeast(0),
-            modifier = Modifier.padding(top = statusTop).height(ReadingTabHeight),
-            containerColor = MaterialTheme.colorScheme.background,
-        ) {
-            readingTabs.forEach { tab ->
-                Tab(
-                    selected = selectedRoute == tab.route,
-                    onClick = { onSelect(tab.route) },
-                    text = { Text(stringResource(tab.labelRes)) },
-                )
-            }
-        }
+        ExpressiveTabBar(
+            tabs = readingTabs.map { stringResource(it.labelRes) },
+            selectedIndex = readingRoutes.indexOf(selectedRoute).coerceAtLeast(0),
+            onSelect = { index -> onSelect(readingRoutes[index]) },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+        )
     }
 }
 
@@ -742,6 +769,11 @@ private fun LiquidNavigationItem(
     LaunchedEffect(selected, interactionPressed) {
         onPressChange(selected && interactionPressed)
     }
+    val iconScale by animateFloatAsState(
+        targetValue = if (selected) 1.06f else 1f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
+        label = "navigation-icon-scale",
+    )
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -771,16 +803,19 @@ private fun LiquidNavigationItem(
             contentDescription = null,
             tint = contentColor,
             modifier = Modifier.size(24.dp).graphicsLayer {
+                scaleX = iconScale
                 if (item.route == "reading") {
                     if (selected) {
                         // NOTE: Filled.AutoStories 外框为 y=1…20.65，Outlined 为 y=0.5…20，校正高度与中心。
-                        scaleY = 130f / 131f
+                        scaleY = iconScale * (130f / 131f)
                         translationY = -0.584.dp.toPx()
                     } else {
                         // NOTE: Outlined 的主体书页视觉基线较高，以书页顶端为锚点拉高，避免切换时底部缩短。
                         transformOrigin = TransformOrigin(0.5f, 1f / 6f)
-                        scaleY = 1.08f
+                        scaleY = iconScale * 1.08f
                     }
+                } else {
+                    scaleY = iconScale
                 }
             },
         )
@@ -788,7 +823,9 @@ private fun LiquidNavigationItem(
         Text(
             text = stringResource(item.labelRes),
             color = contentColor,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            ),
         )
     }
 }

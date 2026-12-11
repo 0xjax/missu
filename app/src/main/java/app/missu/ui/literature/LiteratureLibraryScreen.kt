@@ -2,16 +2,21 @@
 
 package app.missu.ui.literature
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,6 +31,7 @@ import app.missu.R
 import app.missu.data.literature.LiteraryWorkSummary
 import app.missu.data.store.LiteratureHistoryEntry
 import app.missu.ui.components.EmptyHint
+import app.missu.ui.components.ExpressiveTabBar
 import app.missu.ui.components.PageTopBar
 import app.missu.ui.settings.ContentSettingsButton
 import app.missu.ui.settings.LiteraturePackSection
@@ -70,19 +76,25 @@ fun LiteratureLibraryScreen(
                 }
             },
         )
-        PrimaryTabRow(selectedTabIndex = selectedTab) {
-            Tab(
-                selected = selectedTab == 0,
-                onClick = { selectedTab = 0 },
-                text = { Text(stringResource(R.string.literature_favorites_tab)) },
-            )
-            Tab(
-                selected = selectedTab == 1,
-                onClick = { selectedTab = 1 },
-                text = { Text(stringResource(R.string.literature_history_tab)) },
-            )
-        }
-        if (selectedTab == 0) {
+        ExpressiveTabBar(
+            tabs = listOf(
+                stringResource(R.string.literature_favorites_tab),
+                stringResource(R.string.literature_history_tab),
+            ),
+            selectedIndex = selectedTab,
+            onSelect = { selectedTab = it },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        )
+        AnimatedContent(
+            targetState = selectedTab,
+            modifier = Modifier.weight(1f),
+            transitionSpec = {
+                (fadeIn(tween(210, delayMillis = 70)) + scaleIn(tween(210, delayMillis = 70), initialScale = 0.98f))
+                    .togetherWith(fadeOut(tween(70)))
+            },
+            label = "literature-library-tab",
+        ) { tab ->
+        if (tab == 0) {
             LiteratureList(
                 state = favoritesState,
                 favorites = favorites,
@@ -118,6 +130,7 @@ fun LiteratureLibraryScreen(
                     )
                 }
             }
+        }
         }
     }
 }

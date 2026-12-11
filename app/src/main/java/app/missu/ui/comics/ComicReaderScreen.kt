@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -101,6 +103,7 @@ fun ComicReaderScreen(
 ) {
     var controlsVisible by remember { mutableStateOf(true) }
     var directoryOpen by remember { mutableStateOf(false) }
+    var currentPageIndex by remember { mutableIntStateOf(0) }
     val content = state as? ComicReaderUiState.Content
     Box(modifier.fillMaxSize()) {
         PageStateTransition(state = state, modifier = Modifier.fillMaxSize()) { current ->
@@ -116,6 +119,7 @@ fun ComicReaderScreen(
                     )
                     LaunchedEffect(current.chapter.id) {
                         controlsVisible = true
+                        currentPageIndex = current.initialPage.coerceIn(0, current.pages.lastIndex.coerceAtLeast(0))
                         if (current.chapter.id.isNotEmpty()) {
                             onChapterChange(current.detail, current.chapter, current.initialPage)
                         }
@@ -124,7 +128,9 @@ fun ComicReaderScreen(
                         snapshotFlow { listState.firstVisibleItemIndex }
                             .distinctUntilChanged()
                             .collect { index ->
-                                onPageChange(index.coerceIn(0, current.pages.lastIndex.coerceAtLeast(0)))
+                                val clamped = index.coerceIn(0, current.pages.lastIndex.coerceAtLeast(0))
+                                currentPageIndex = clamped
+                                onPageChange(clamped)
                             }
                     }
                     LaunchedEffect(listState) {
@@ -176,6 +182,9 @@ fun ComicReaderScreen(
         ) {
             ReaderTopBar(
                 title = content?.chapter?.title ?: title,
+                pageBadge = content?.takeIf { it.pages.isNotEmpty() }?.let {
+                    "${(currentPageIndex + 1).coerceAtMost(it.pages.size)} / ${it.pages.size}"
+                },
                 onBack = onBack,
             ) {
                 if (content != null) {
@@ -211,6 +220,7 @@ fun ComicReaderScreen(
 @Composable
 private fun ReaderTopBar(
     title: String,
+    pageBadge: String? = null,
     onBack: () -> Unit,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -246,6 +256,17 @@ private fun ReaderTopBar(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(end = 8.dp),
             )
+            if (pageBadge != null) {
+                Text(
+                    text = pageBadge,
+                    color = Color.White.copy(alpha = 0.92f),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier
+                        .padding(end = 4.dp)
+                        .background(Color.Black.copy(alpha = 0.42f), CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
             actions()
         }
     }
@@ -380,6 +401,7 @@ private fun ChapterEnd(
             current.previousChapter?.let { chapter ->
                 OutlinedButton(
                     onClick = { onOpenChapter(chapter) },
+                    shapes = ButtonDefaults.shapesFor(ButtonDefaults.MinHeight),
                     enabled = !switching,
                     modifier = Modifier.weight(1f),
                 ) {
@@ -393,6 +415,7 @@ private fun ChapterEnd(
             current.nextChapter?.let { chapter ->
                 FilledTonalButton(
                     onClick = { onOpenChapter(chapter) },
+                    shapes = ButtonDefaults.shapesFor(ButtonDefaults.MinHeight),
                     enabled = !switching,
                     modifier = Modifier.weight(1f),
                 ) {

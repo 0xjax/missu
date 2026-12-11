@@ -1,5 +1,8 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package app.missu.ui.novels
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,14 +12,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,12 +45,15 @@ import app.missu.R
 import app.missu.data.novel.NovelChapter
 import app.missu.data.novel.NovelDetail
 import app.missu.ui.common.text
+import app.missu.ui.components.EditorialSectionHeader
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ErrorHint
 import app.missu.ui.components.LoadingHint
 import app.missu.ui.components.PageStateTransition
 import app.missu.ui.components.PageTopBar
+import app.missu.ui.components.TonalMetaPill
 import app.missu.ui.components.TooltipIconButton
+import app.missu.ui.components.coverRim
 
 @Composable
 fun NovelDetailScreen(
@@ -67,6 +78,7 @@ fun NovelDetailScreen(
                             if (isFavorite) R.string.comic_favorite_remove else R.string.comic_favorite_add,
                         ),
                         onClick = onToggleFavorite,
+                        tint = if (isFavorite) MaterialTheme.colorScheme.primary else null,
                     )
                 }
             },
@@ -91,51 +103,66 @@ private fun NovelDetailContent(
 ) {
     var descending by rememberSaveable(detail.id) { mutableStateOf(false) }
     val chapters = if (descending) detail.chapters.asReversed() else detail.chapters
+    val coverShape = MaterialTheme.shapes.medium
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 36.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item(key = "header") {
-            Row(Modifier.fillMaxWidth()) {
-                NovelCover(
-                    image = detail.cover,
-                    contentDescription = detail.title,
-                    modifier = Modifier.width(112.dp).height(168.dp).clip(MaterialTheme.shapes.medium),
-                )
-                Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                    Text(
-                        text = detail.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
+            Surface(
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(Modifier.fillMaxWidth().padding(16.dp)) {
+                    NovelCover(
+                        image = detail.cover,
+                        contentDescription = detail.title,
+                        modifier = Modifier
+                            .width(108.dp)
+                            .height(162.dp)
+                            .clip(coverShape)
+                            .coverRim(coverShape),
                     )
-                    if (detail.authors.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.weight(1f).padding(start = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Text(
-                            text = detail.authors.joinToString(" / "),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 8.dp),
+                            text = detail.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                    }
-                    detail.status?.let {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
+                        if (detail.authors.isNotEmpty()) {
+                            Text(
+                                text = detail.authors.joinToString(" / "),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        detail.status?.takeIf { it.isNotBlank() }?.let { status ->
+                            TonalMetaPill(
+                                text = status,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                        if (detail.tags.isNotEmpty()) {
+                            Text(
+                                text = detail.tags.joinToString(" · "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
-            }
-        }
-        if (detail.tags.isNotEmpty()) {
-            item(key = "tags") {
-                Text(
-                    text = detail.tags.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
         if (!detail.description.isNullOrBlank()) {
@@ -143,31 +170,40 @@ private fun NovelDetailContent(
                 Surface(
                     shape = MaterialTheme.shapes.largeIncreased,
                     color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
                         detail.description.orEmpty(),
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(16.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(18.dp),
                     )
                 }
             }
         }
         if (detail.chapters.isNotEmpty()) {
             item(key = "read") {
-                FilledTonalButton(
+                Button(
                     onClick = { onOpenChapter(detail.chapters.first()) },
-                    modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapesFor(48.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
                 ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AutoStories,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.comic_start_reading))
                 }
             }
             item(key = "chapter-title") {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        stringResource(
+                    EditorialSectionHeader(
+                        title = stringResource(
                             if (detail.contentUnit == app.missu.data.novel.NovelContentUnit.PAGES) {
                                 R.string.novel_pages
                             } else {
@@ -175,12 +211,14 @@ private fun NovelDetailContent(
                             },
                             detail.chapters.size,
                         ),
-                        style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f),
                     )
-                    FilledTonalButton(onClick = { descending = !descending }) {
-                        Icon(Icons.Outlined.SwapVert, contentDescription = null, modifier = Modifier.width(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                    FilledTonalButton(
+                        onClick = { descending = !descending },
+                        shapes = ButtonDefaults.shapesFor(ButtonDefaults.MinHeight),
+                    ) {
+                        Icon(Icons.Outlined.SwapVert, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             stringResource(
                                 if (descending) R.string.comic_order_descending else R.string.comic_order_ascending,
@@ -189,18 +227,38 @@ private fun NovelDetailContent(
                     }
                 }
             }
-            items(chapters, key = { it.id }) { chapter ->
+            itemsIndexed(chapters, key = { _, chapter -> chapter.id }) { index, chapter ->
+                val number = if (descending) detail.chapters.size - index else index + 1
                 Surface(
                     onClick = { onOpenChapter(chapter) },
-                    shape = MaterialTheme.shapes.medium,
+                    shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(
-                        chapter.title,
-                        style = MaterialTheme.typography.bodyLarge,
+                    Row(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                    )
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = number.toString().padStart(2, '0'),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = chapter.title,
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
         } else {

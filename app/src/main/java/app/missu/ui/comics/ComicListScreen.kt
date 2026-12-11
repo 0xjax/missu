@@ -2,7 +2,9 @@ package app.missu.ui.comics
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
@@ -21,7 +23,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -34,6 +39,7 @@ import app.missu.R
 import app.missu.data.comic.ComicImage
 import app.missu.data.comic.ComicSummary
 import app.missu.ui.common.text
+import app.missu.ui.components.CoverShimmerPlaceholder
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ErrorHint
 import app.missu.ui.components.LoadMoreFooter
@@ -41,7 +47,10 @@ import app.missu.ui.components.LoadMoreOnScroll
 import app.missu.ui.components.LoadingHint
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.PageStateTransition
+import app.missu.ui.components.coverRim
+import app.missu.ui.components.pressScale
 import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import coil3.request.ImageRequest
 
 /** 全局漫画卡片列数，浏览与内容库共用。 */
@@ -58,12 +67,19 @@ fun ComicCover(
     val request = remember(image) {
         ImageRequest.Builder(context).comicImage(image).build()
     }
-    AsyncImage(
-        model = request,
-        contentDescription = contentDescription,
-        contentScale = contentScale,
-        modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainer),
-    )
+    var loaded by remember(image) { mutableStateOf(false) }
+    Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainer)) {
+        if (!loaded) {
+            CoverShimmerPlaceholder(modifier = Modifier.fillMaxSize(), icon = Icons.Outlined.MenuBook)
+        }
+        AsyncImage(
+            model = request,
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            onState = { state -> loaded = state is AsyncImagePainter.State.Success },
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
 }
 
 @Composable
@@ -121,14 +137,22 @@ fun ComicListBody(
 
 @Composable
 internal fun ComicGridCard(comic: ComicSummary, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val shape = MaterialTheme.shapes.medium
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .pressScale(interactionSource, pressedScale = 0.965f)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
+    ) {
         ComicCover(
             image = comic.cover,
             contentDescription = comic.title,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(MaterialTheme.shapes.medium),
+                .clip(shape)
+                .coverRim(shape),
         )
         Text(
             text = comic.title,

@@ -36,6 +36,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.Face
+import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -68,6 +73,9 @@ import app.missu.data.model.NavGroup
 import app.missu.data.model.NavItem
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ErrorHint
+import app.missu.ui.components.ExpressiveIconBadge
+import app.missu.ui.components.GroupDivider
+import app.missu.ui.components.GroupSurface
 import app.missu.ui.components.LoadMoreFooter
 import app.missu.ui.components.LoadMoreOnScroll
 import app.missu.ui.components.LoadingHint
@@ -333,19 +341,19 @@ private fun VideoChoiceContent(
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
-            top = LocalSearchBarInset.current + 24.dp,
+            top = LocalSearchBarInset.current + 20.dp,
             bottom = LocalFloatingNavigationBarInset.current + 32.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item(key = "intro") {
             Column(
-                modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
                     text = stringResource(R.string.video_choice_title),
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineMedium,
                 )
                 Text(
                     text = stringResource(R.string.video_choice_body),
@@ -354,27 +362,67 @@ private fun VideoChoiceContent(
                 )
             }
         }
-        items(VideoChoiceSections, key = { it.kind }) { section ->
-            Surface(
-                onClick = { onSelect(section) },
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(section.labelRes),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+        item(key = "sections-group") {
+            GroupSurface {
+                VideoChoiceSections.forEachIndexed { index, section ->
+                    if (index > 0) GroupDivider(start = 74.dp)
+                    val (icon, shape, tone) = when (section) {
+                        VideoSection.ACTRESSES -> Triple(
+                            Icons.Outlined.Face,
+                            MaterialShapes.Cookie9Sided.toShape(),
+                            MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        VideoSection.GENRES -> Triple(
+                            Icons.Outlined.Category,
+                            MaterialShapes.Clover4Leaf.toShape(),
+                            MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        VideoSection.MAKERS -> Triple(
+                            Icons.Outlined.Movie,
+                            MaterialShapes.Arch.toShape(),
+                            MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
+                        VideoSection.CHANNELS -> Triple(
+                            Icons.Outlined.LiveTv,
+                            MaterialShapes.Sunny.toShape(),
+                            MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        else -> Triple(
+                            Icons.Outlined.LocalFireDepartment,
+                            MaterialShapes.SoftBurst.toShape(),
+                            MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    Surface(
+                        onClick = { onSelect(section) },
+                        color = androidx.compose.ui.graphics.Color.Transparent,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ExpressiveIconBadge(
+                                icon = icon,
+                                shape = shape,
+                                containerColor = tone.first,
+                                contentColor = tone.second,
+                                size = 44.dp,
+                                iconSize = 21.dp,
+                            )
+                            Text(
+                                text = stringResource(section.labelRes),
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }

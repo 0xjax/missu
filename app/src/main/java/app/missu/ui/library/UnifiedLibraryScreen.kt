@@ -1,20 +1,36 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package app.missu.ui.library
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Book
@@ -22,8 +38,7 @@ import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,22 +51,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.missu.R
 import app.missu.data.api.SourceConfig
-import app.missu.ui.common.UiMessage
 import app.missu.ui.common.text
+import app.missu.ui.components.CoverShimmerPlaceholder
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ErrorHint
+import app.missu.ui.components.ExpressiveTabBar
 import app.missu.ui.components.LoadingHint
 import app.missu.ui.components.PageTopBar
-import app.missu.ui.list.VideoOptionMenu
+import app.missu.ui.components.coverRim
+import app.missu.ui.components.pressScale
 import app.missu.ui.saved.SavedUiState
 import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
 import coil3.request.ImageRequest
@@ -92,50 +112,93 @@ fun UnifiedLibraryScreen(
     LaunchedEffect(selectedTab, media) {
         if (selectedTab == 0 && media in setOf(LibraryMedia.ALL, LibraryMedia.VIDEOS)) onRequestVideo()
     }
-    val sourceItems = if (selectedTab == 0) favorites else history
-    val items = sourceItems.filter { media == LibraryMedia.ALL || it.media == media }
-        .sortedByDescending { it.updatedAt }
     Column(modifier.fillMaxSize()) {
         PageTopBar(title = stringResource(R.string.library_title), onBack = onBack)
-        PrimaryTabRow(selectedTabIndex = selectedTab) {
-            Tab(
-                selected = selectedTab == 0,
-                onClick = { selectedTab = 0 },
-                text = { Text(stringResource(R.string.comic_favorites_tab)) },
-            )
-            Tab(
-                selected = selectedTab == 1,
-                onClick = { selectedTab = 1 },
-                text = { Text(stringResource(R.string.comic_reading_history_tab)) },
-            )
+        ExpressiveTabBar(
+            tabs = listOf(
+                stringResource(R.string.comic_favorites_tab),
+                stringResource(R.string.comic_reading_history_tab),
+            ),
+            selectedIndex = selectedTab,
+            onSelect = { selectedTab = it },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(LibraryMedia.entries, key = { it.name }) { option ->
+                val selected = option == media
+                val bg by animateColorAsState(
+                    targetValue = if (selected) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainer
+                    },
+                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                    label = "media-pill-bg",
+                )
+                val fg by animateColorAsState(
+                    targetValue = if (selected) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                    label = "media-pill-fg",
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = bg,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .selectable(selected = selected, role = Role.Tab, onClick = { media = option }),
+                ) {
+                    Text(
+                        text = stringResource(option.labelRes),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = fg,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            VideoOptionMenu(
-                text = stringResource(media.labelRes),
-                options = LibraryMedia.entries,
-                selected = media,
-                onSelect = { media = it },
-                optionLabel = { stringResource(it.labelRes) },
-            )
-        }
-        when {
-            items.isEmpty() && selectedTab == 0 && media in setOf(LibraryMedia.ALL, LibraryMedia.VIDEOS) &&
-                videoState is SavedUiState.Loading -> LoadingHint()
-            items.isEmpty() && selectedTab == 0 && videoState is SavedUiState.Error ->
-                ErrorHint(videoState.message.text(), onRetryVideo)
-            items.isEmpty() -> EmptyHint(
-                icon = Icons.Outlined.Book,
-                title = stringResource(R.string.library_empty),
-            )
-            else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                items(items, key = { it.key }) { item ->
-                    LibraryCard(item, onClick = { onOpen(item.route) })
+        AnimatedContent(
+            targetState = selectedTab to media,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            transitionSpec = {
+                (fadeIn(tween(210, delayMillis = 70)) + scaleIn(tween(210, delayMillis = 70), initialScale = 0.98f))
+                    .togetherWith(fadeOut(tween(70)))
+            },
+            label = "unified-library-content",
+        ) { (tab, filter) ->
+            val sourceItems = if (tab == 0) favorites else history
+            val items = sourceItems.filter { filter == LibraryMedia.ALL || it.media == filter }
+                .sortedByDescending { it.updatedAt }
+            when {
+                items.isEmpty() && tab == 0 && filter in setOf(LibraryMedia.ALL, LibraryMedia.VIDEOS) &&
+                    videoState is SavedUiState.Loading -> LoadingHint()
+                items.isEmpty() && tab == 0 && videoState is SavedUiState.Error ->
+                    ErrorHint(videoState.message.text(), onRetryVideo)
+                items.isEmpty() -> EmptyHint(
+                    icon = Icons.Outlined.Book,
+                    title = stringResource(R.string.library_empty),
+                )
+                else -> LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    items(items, key = { it.key }) { item ->
+                        LibraryCard(
+                            item = item,
+                            showMediaBadge = filter == LibraryMedia.ALL,
+                            onClick = { onOpen(item.route) },
+                        )
+                    }
                 }
             }
         }
@@ -143,7 +206,11 @@ fun UnifiedLibraryScreen(
 }
 
 @Composable
-private fun LibraryCard(item: LibraryItem, onClick: () -> Unit) {
+private fun LibraryCard(
+    item: LibraryItem,
+    showMediaBadge: Boolean,
+    onClick: () -> Unit,
+) {
     val context = LocalContext.current
     val request = remember(item) {
         ImageRequest.Builder(context).data(item.imageUrl).httpHeaders(
@@ -151,30 +218,92 @@ private fun LibraryCard(item: LibraryItem, onClick: () -> Unit) {
                 .apply { item.referer?.let { set("Referer", it) } }.build(),
         ).build()
     }
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+    var loaded by remember(item.imageUrl) { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val shape = MaterialTheme.shapes.medium
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .pressScale(interactionSource, pressedScale = 0.965f)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
+    ) {
         Box(
-            modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(MaterialTheme.shapes.medium)
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(shape)
+                .coverRim(shape)
                 .background(MaterialTheme.colorScheme.surfaceContainer),
             contentAlignment = Alignment.Center,
         ) {
             if (item.imageUrl == null) {
-                Icon(
-                    imageVector = when (item.media) {
-                        LibraryMedia.LITERATURE -> Icons.Outlined.AutoStories
-                        LibraryMedia.COMICS -> Icons.Outlined.MenuBook
-                        LibraryMedia.VIDEOS -> Icons.Outlined.VideoLibrary
-                        else -> Icons.Outlined.Book
-                    },
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(40.dp),
-                )
+                // 诗文等无封面文本作品使用排版书封，避免单调大图标占位。
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)),
+                ) {
+                    Row(Modifier.fillMaxSize()) {
+                        Box(
+                            Modifier
+                                .width(6.dp)
+                                .fillMaxHeight()
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                        )
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(10.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Icon(
+                                imageVector = when (item.media) {
+                                    LibraryMedia.LITERATURE -> Icons.Outlined.AutoStories
+                                    LibraryMedia.COMICS -> Icons.Outlined.MenuBook
+                                    LibraryMedia.VIDEOS -> Icons.Outlined.VideoLibrary
+                                    else -> Icons.Outlined.Book
+                                },
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
             } else {
+                if (!loaded) {
+                    CoverShimmerPlaceholder(
+                        modifier = Modifier.fillMaxSize(),
+                        icon = when (item.media) {
+                            LibraryMedia.COMICS -> Icons.Outlined.MenuBook
+                            LibraryMedia.VIDEOS -> Icons.Outlined.VideoLibrary
+                            else -> Icons.Outlined.Book
+                        },
+                    )
+                }
                 AsyncImage(
                     model = request,
                     contentDescription = item.title,
                     contentScale = ContentScale.Crop,
+                    onState = { state -> loaded = state is AsyncImagePainter.State.Success },
                     modifier = Modifier.fillMaxSize(),
+                )
+            }
+            if (showMediaBadge) {
+                Text(
+                    text = stringResource(item.media.labelRes),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .background(Color.Black.copy(alpha = 0.58f), MaterialTheme.shapes.extraSmall)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
         }
@@ -185,13 +314,15 @@ private fun LibraryCard(item: LibraryItem, onClick: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 8.dp),
         )
-        Text(
-            text = item.subtitle,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 2.dp),
-        )
+        if (item.subtitle.isNotBlank()) {
+            Text(
+                text = item.subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
     }
 }
