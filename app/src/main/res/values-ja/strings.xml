@@ -549,4 +549,15 @@
     <string name="reader_comic_page_overlay">ページ番号バッジ</string>
     <string name="reader_comic_page_overlay_note">右下にページ番号と時刻を控えめに表示します</string>
     <string name="comic_next_chapter">次の話</string>
+    <string name="reader_page_mode_label">ページ送り方式</string>
+    <string name="reader_page_mode_cover">カバー</string>
+    <string name="reader_page_mode_slide">スライド</string>
+    <string name="reader_page_mode_scroll">縦スクロール</string>
+    <string name="reader_page_mode_none">アニメーションなし</string>
+    <string name="reader_orientation_label">画面の向き</string>
+    <string name="reader_orientation_auto">自動</string>
+    <string name="reader_orientation_portrait">縦固定</string>
+    <string name="reader_orientation_landscape">横固定</string>
+    <string name="reader_two_col_landscape">横画面で2段組み表示</string>
+    <string name="reader_two_col_landscape_note">横向きページ送り時に見開き2列で表示します</string>
 </resources>

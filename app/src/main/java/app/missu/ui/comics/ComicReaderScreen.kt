@@ -121,6 +121,7 @@ import app.missu.data.comic.ComicImage
 import app.missu.data.store.ComicReadMode
 import app.missu.data.store.ComicReaderBackground
 import app.missu.data.store.ComicReaderPrefs
+import app.missu.data.store.ReaderOrientation
 import app.missu.ui.common.text
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ErrorHint
@@ -187,6 +188,7 @@ fun ComicReaderScreen(
     ReaderWindowEffects(
         keepScreenOn = prefs.keepScreenOn,
         brightnessPercent = prefs.brightnessPercent,
+        orientation = prefs.orientation,
         lightCanvas = if (controlsVisible) false else lightCanvas,
         immersiveSystemBars = !controlsVisible && activeSheet == ComicReaderSheet.NONE && content != null,
     )
@@ -1064,6 +1066,17 @@ private fun ComicReaderSettingsSheet(
                 ),
                 selected = prefs.mode,
                 onSelect = { mode -> onUpdatePrefs { it.copy(mode = mode) } },
+            )
+
+            ReaderPillSelectorRow(
+                title = stringResource(R.string.reader_orientation_label),
+                options = listOf(
+                    ReaderOrientation.AUTO to stringResource(R.string.reader_orientation_auto),
+                    ReaderOrientation.PORTRAIT to stringResource(R.string.reader_orientation_portrait),
+                    ReaderOrientation.LANDSCAPE to stringResource(R.string.reader_orientation_landscape),
+                ),
+                selected = prefs.orientation,
+                onSelect = { orientation -> onUpdatePrefs { it.copy(orientation = orientation) } },
             )
 
             if (prefs.mode == ComicReadMode.WEBTOON) {

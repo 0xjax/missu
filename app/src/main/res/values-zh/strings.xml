@@ -548,4 +548,15 @@
     <string name="reader_comic_page_overlay">角落页码微标</string>
     <string name="reader_comic_page_overlay_note">沉浸阅读时在右下角低调显示页码与时间</string>
     <string name="comic_next_chapter">下一章</string>
+    <string name="reader_page_mode_label">换页方式</string>
+    <string name="reader_page_mode_cover">覆盖</string>
+    <string name="reader_page_mode_slide">平移</string>
+    <string name="reader_page_mode_scroll">滚屏</string>
+    <string name="reader_page_mode_none">无动画</string>
+    <string name="reader_orientation_label">屏幕方向</string>
+    <string name="reader_orientation_auto">跟随系统</string>
+    <string name="reader_orientation_portrait">竖屏</string>
+    <string name="reader_orientation_landscape">横屏</string>
+    <string name="reader_two_col_landscape">横屏双栏书页</string>
+    <string name="reader_two_col_landscape_note">横屏分页阅读时自动左右双栏排布，如摊开纸书</string>
 </resources>

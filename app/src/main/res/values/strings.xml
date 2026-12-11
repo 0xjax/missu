@@ -557,4 +557,15 @@
     <string name="reader_comic_page_overlay">Corner page badge</string>
     <string name="reader_comic_page_overlay_note">Show subtle page number and time while reading</string>
     <string name="comic_next_chapter">Next chapter</string>
+    <string name="reader_page_mode_label">Page turn mode</string>
+    <string name="reader_page_mode_cover">Cover</string>
+    <string name="reader_page_mode_slide">Slide</string>
+    <string name="reader_page_mode_scroll">Scroll</string>
+    <string name="reader_page_mode_none">Instant</string>
+    <string name="reader_orientation_label">Screen orientation</string>
+    <string name="reader_orientation_auto">Auto</string>
+    <string name="reader_orientation_portrait">Portrait</string>
+    <string name="reader_orientation_landscape">Landscape</string>
+    <string name="reader_two_col_landscape">Two-column in landscape</string>
+    <string name="reader_two_col_landscape_note">Display book pages side by side on wide landscape screens</string>
 </resources>

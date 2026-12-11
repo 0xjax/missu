@@ -124,8 +124,10 @@ import app.missu.R
 import app.missu.data.novel.NovelChapter
 import app.missu.data.novel.NovelContentUnit
 import app.missu.data.novel.NovelDetail
+import app.missu.data.store.NovelPageMode
 import app.missu.data.store.NovelReaderPrefs
 import app.missu.data.store.NovelReaderTheme
+import app.missu.data.store.ReaderOrientation
 import app.missu.ui.common.text
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ErrorHint
@@ -141,7 +143,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private data class NovelReaderPalette(
+internal data class NovelReaderPalette(
     val background: Color,
     val text: Color,
     val secondaryText: Color,
@@ -233,7 +235,7 @@ fun NovelReaderScreen(
     onToggleFavorite: () -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
-    onOpenChapter: (NovelChapter) -> Unit,
+    onOpenChapter: (NovelChapter, Boolean) -> Unit,
     onChapterChange: (NovelDetail, NovelChapter, Int) -> Unit,
     onParagraphChange: (Int) -> Unit,
     onLookupWord: (String) -> Unit,
@@ -249,14 +251,18 @@ fun NovelReaderScreen(
     var containerHeightPx by remember { mutableIntStateOf(0) }
     var pageTurnAction by remember { mutableStateOf<((Int) -> Unit)?>(null) }
     var seekParagraphAction by remember { mutableStateOf<((Int) -> Unit)?>(null) }
+    var seekPagedIndexAction by remember { mutableStateOf<((Int) -> Unit)?>(null) }
     var readingProgress by remember { mutableFloatStateOf(0f) }
-    var currentParagraphIndex by remember { mutableIntStateOf(0) }
+    var pagedCurrent by remember { mutableIntStateOf(1) }
+    var pagedTotal by remember { mutableIntStateOf(1) }
     var scrubbingProgress by remember { mutableStateOf<Float?>(null) }
+    var scrubbingPage by remember { mutableStateOf<Int?>(null) }
 
     val content = state as? NovelReaderUiState.Content
     val palette = rememberNovelPalette(prefs.theme)
     val focusRequester = remember { FocusRequester() }
     val clockText = rememberClockText()
+    val isPagedMode = prefs.pageMode != NovelPageMode.SCROLL
 
     val dismissLookup = {
         lookupAnchor = null
@@ -266,6 +272,7 @@ fun NovelReaderScreen(
     ReaderWindowEffects(
         keepScreenOn = prefs.keepScreenOn,
         brightnessPercent = prefs.brightnessPercent,
+        orientation = prefs.orientation,
         lightCanvas = palette.isLight,
         immersiveSystemBars = !controlsVisible && activeSheet == NovelReaderSheet.NONE && content != null,
     )
@@ -328,173 +335,207 @@ fun NovelReaderScreen(
             when (current) {
                 NovelReaderUiState.Loading -> LoadingHint()
                 is NovelReaderUiState.Error -> ErrorHint(current.message.text(), onRetry)
-                is NovelReaderUiState.Content -> key(current.chapter.id) {
-                    val lastParagraph = current.content.paragraphs.lastIndex.coerceAtLeast(0)
-                    val listState = rememberLazyListState(
-                        initialFirstVisibleItemIndex = if (current.initialParagraph <= 0) {
-                            0
-                        } else {
-                            (current.initialParagraph + 1).coerceIn(1, current.content.paragraphs.size.coerceAtLeast(1))
-                        },
-                    )
-                    val scope = rememberCoroutineScope()
-                    val chapterIndex = remember(current.detail.chapters, current.chapter.id) {
-                        current.detail.chapters.indexOfFirst { it.id == current.chapter.id }
-                    }
-
+                is NovelReaderUiState.Content -> key(current.chapter.id, prefs.pageMode == NovelPageMode.SCROLL) {
                     LaunchedEffect(current.chapter.id) {
                         dismissLookup()
                         controlsVisible = false
                         scrubbingProgress = null
+                        scrubbingPage = null
                         if (current.chapter.id.isNotEmpty()) {
                             onChapterChange(current.detail, current.chapter, current.initialParagraph)
                         }
                     }
-                    LaunchedEffect(listState, containerHeightPx) {
-                        pageTurnAction = { direction ->
-                            val step = (containerHeightPx * 0.84f).coerceAtLeast(240f)
-                            scope.launch {
-                                listState.animateScrollBy(step * direction)
-                            }
-                        }
-                        seekParagraphAction = { paragraph ->
-                            scope.launch {
-                                listState.scrollToItem(
-                                    if (paragraph <= 0) 0 else (paragraph + 1).coerceIn(1, lastParagraph + 1),
-                                )
-                            }
-                        }
-                    }
-                    LaunchedEffect(listState.isScrollInProgress) {
-                        if (listState.isScrollInProgress) {
-                            dismissLookup()
-                            if (controlsVisible) controlsVisible = false
-                        }
-                    }
-                    LaunchedEffect(listState) {
-                        snapshotFlow { listState.firstVisibleItemIndex }
-                            .distinctUntilChanged()
-                            .collect { index ->
-                                val para = (index - 1).coerceIn(0, lastParagraph)
-                                currentParagraphIndex = para
-                                onParagraphChange(para)
-                            }
-                    }
-                    val computedProgress by remember(current.chapter.id) {
-                        derivedStateOf {
-                            val total = listState.layoutInfo.totalItemsCount
-                            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-                            if (total <= 1) 1f else (lastVisible.toFloat() / (total - 1).toFloat()).coerceIn(0f, 1f)
-                        }
-                    }
-                    LaunchedEffect(computedProgress) {
-                        readingProgress = computedProgress
-                    }
 
-                    val bodyFont = if (prefs.serifFont) FontFamily.Serif else FontFamily.Default
-                    val bodyStyle = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = prefs.fontSizeSp.sp,
-                        lineHeight = (prefs.fontSizeSp * prefs.lineHeightMultiplier).sp,
-                        fontFamily = bodyFont,
-                        color = palette.text,
-                    )
-                    val currentHandleTap by rememberUpdatedState(handleReaderTap)
-                    var listTopInWindow by remember { mutableFloatStateOf(0f) }
-
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .onGloballyPositioned { listTopInWindow = it.positionInWindow().y }
-                            .pointerInput(current.chapter.id) {
-                                detectTapGestures { offset ->
-                                    currentHandleTap(offset.y)
-                                }
+                    if (isPagedMode) {
+                        NovelPagedCanvas(
+                            current = current,
+                            prefs = prefs,
+                            palette = palette,
+                            wordLookupEnabled = wordLookupEnabled,
+                            controlsVisible = controlsVisible,
+                            hasActiveLookup = wordLookup != null,
+                            onDismissLookup = dismissLookup,
+                            onControlsVisibleChange = { controlsVisible = it },
+                            onWordClick = { word, bounds ->
+                                lookupAnchor = bounds
+                                onLookupWord(word)
                             },
-                        contentPadding = PaddingValues(
-                            start = prefs.horizontalPaddingDp.dp,
-                            end = prefs.horizontalPaddingDp.dp,
-                            top = 36.dp,
-                            bottom = 64.dp,
-                        ),
-                    ) {
-                        item(key = "title") {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .statusBarsPadding()
-                                    .padding(top = 12.dp, bottom = 26.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                if (chapterIndex >= 0 && current.detail.chapters.isNotEmpty()) {
-                                    Text(
-                                        text = stringResource(
-                                            R.string.reader_progress_chapter_ratio,
-                                            chapterIndex + 1,
-                                            current.detail.chapters.size,
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = palette.secondaryText,
+                            onParagraphChange = onParagraphChange,
+                            onPageStatsChange = { curPage, total ->
+                                pagedCurrent = curPage
+                                pagedTotal = total
+                                readingProgress = if (total <= 1) 1f else curPage.toFloat() / total.toFloat()
+                            },
+                            onRegisterTurn = { pageTurnAction = it },
+                            onRegisterSeekPage = { seekPagedIndexAction = it },
+                            onOpenChapter = onOpenChapter,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        val lastParagraph = current.content.paragraphs.lastIndex.coerceAtLeast(0)
+                        val listState = rememberLazyListState(
+                            initialFirstVisibleItemIndex = if (current.initialParagraph <= 0) {
+                                0
+                            } else {
+                                (current.initialParagraph + 1).coerceIn(1, current.content.paragraphs.size.coerceAtLeast(1))
+                            },
+                        )
+                        val scope = rememberCoroutineScope()
+                        val chapterIndex = remember(current.detail.chapters, current.chapter.id) {
+                            current.detail.chapters.indexOfFirst { it.id == current.chapter.id }
+                        }
+
+                        LaunchedEffect(listState, containerHeightPx) {
+                            pageTurnAction = { direction ->
+                                val step = (containerHeightPx * 0.84f).coerceAtLeast(240f)
+                                scope.launch {
+                                    listState.animateScrollBy(step * direction)
+                                }
+                            }
+                            seekParagraphAction = { paragraph ->
+                                scope.launch {
+                                    listState.scrollToItem(
+                                        if (paragraph <= 0) 0 else (paragraph + 1).coerceIn(1, lastParagraph + 1),
                                     )
                                 }
-                                Text(
-                                    text = current.content.title.ifBlank { current.chapter.title },
-                                    style = MaterialTheme.typography.headlineSmall.copy(
-                                        fontFamily = bodyFont,
-                                        fontWeight = FontWeight.SemiBold,
-                                        lineHeight = 32.sp,
-                                    ),
-                                    color = palette.text,
-                                )
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(top = 6.dp).width(44.dp),
-                                    thickness = 2.dp,
-                                    color = palette.accent.copy(alpha = 0.55f),
-                                )
                             }
                         }
-                        if (current.content.paragraphs.isEmpty()) {
-                            item(key = "empty") {
-                                EmptyHint(
-                                    icon = Icons.Outlined.Book,
-                                    title = stringResource(R.string.novel_reader_empty),
-                                    modifier = Modifier.fillMaxWidth().height(280.dp),
-                                )
+                        LaunchedEffect(listState.isScrollInProgress) {
+                            if (listState.isScrollInProgress) {
+                                dismissLookup()
+                                if (controlsVisible) controlsVisible = false
                             }
                         }
-                        itemsIndexed(
-                            items = current.content.paragraphs,
-                            key = { index, _ -> "${current.chapter.id}:$index" },
-                        ) { _, rawParagraph ->
-                            val displayText = remember(rawParagraph, prefs.firstLineIndent, wordLookupEnabled) {
-                                formatNovelParagraph(
-                                    raw = rawParagraph,
-                                    indent = prefs.firstLineIndent && !wordLookupEnabled,
-                                )
+                        LaunchedEffect(listState) {
+                            snapshotFlow { listState.firstVisibleItemIndex }
+                                .distinctUntilChanged()
+                                .collect { index ->
+                                    val para = (index - 1).coerceIn(0, lastParagraph)
+                                    onParagraphChange(para)
+                                }
+                        }
+                        val computedProgress by remember(current.chapter.id) {
+                            derivedStateOf {
+                                val total = listState.layoutInfo.totalItemsCount
+                                val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                                if (total <= 1) 1f else (lastVisible.toFloat() / (total - 1).toFloat()).coerceIn(0f, 1f)
                             }
-                            LookupParagraphText(
-                                text = displayText,
-                                style = bodyStyle,
-                                lookupEnabled = wordLookupEnabled,
-                                onWordClick = { word, bounds ->
-                                    lookupAnchor = bounds
-                                    onLookupWord(word)
-                                },
-                                onBlankTapInWindowY = { windowY ->
-                                    currentHandleTap((windowY - listTopInWindow).coerceAtLeast(0f))
-                                },
+                        }
+                        LaunchedEffect(computedProgress) {
+                            readingProgress = computedProgress
+                        }
+
+                        val bodyFont = if (prefs.serifFont) FontFamily.Serif else FontFamily.Default
+                        val bodyStyle = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = prefs.fontSizeSp.sp,
+                            lineHeight = (prefs.fontSizeSp * prefs.lineHeightMultiplier).sp,
+                            fontFamily = bodyFont,
+                            color = palette.text,
+                        )
+                        val currentHandleTap by rememberUpdatedState(handleReaderTap)
+                        var listTopInWindow by remember { mutableFloatStateOf(0f) }
+
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            LazyColumn(
+                                state = listState,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = prefs.paragraphSpacingDp.dp),
-                            )
-                        }
-                        if (current.chapter.id.isNotEmpty()) {
-                            item(key = "chapter-end") {
-                                NovelChapterEnd(
-                                    current = current,
-                                    palette = palette,
-                                    onOpenChapter = onOpenChapter,
-                                )
+                                    .fillMaxSize()
+                                    .widthIn(max = 760.dp)
+                                    .onGloballyPositioned { listTopInWindow = it.positionInWindow().y }
+                                    .pointerInput(current.chapter.id) {
+                                        detectTapGestures { offset ->
+                                            currentHandleTap(offset.y)
+                                        }
+                                    },
+                                contentPadding = PaddingValues(
+                                    start = prefs.horizontalPaddingDp.dp,
+                                    end = prefs.horizontalPaddingDp.dp,
+                                    top = 36.dp,
+                                    bottom = 64.dp,
+                                ),
+                            ) {
+                                item(key = "title") {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .statusBarsPadding()
+                                            .padding(top = 12.dp, bottom = 26.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        if (chapterIndex >= 0 && current.detail.chapters.isNotEmpty()) {
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.reader_progress_chapter_ratio,
+                                                    chapterIndex + 1,
+                                                    current.detail.chapters.size,
+                                                ),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = palette.secondaryText,
+                                            )
+                                        }
+                                        Text(
+                                            text = current.content.title.ifBlank { current.chapter.title },
+                                            style = MaterialTheme.typography.headlineSmall.copy(
+                                                fontFamily = bodyFont,
+                                                fontWeight = FontWeight.SemiBold,
+                                                lineHeight = 32.sp,
+                                            ),
+                                            color = palette.text,
+                                        )
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(top = 6.dp).width(44.dp),
+                                            thickness = 2.dp,
+                                            color = palette.accent.copy(alpha = 0.55f),
+                                        )
+                                    }
+                                }
+                                if (current.content.paragraphs.isEmpty()) {
+                                    item(key = "empty") {
+                                        EmptyHint(
+                                            icon = Icons.Outlined.Book,
+                                            title = stringResource(R.string.novel_reader_empty),
+                                            modifier = Modifier.fillMaxWidth().height(280.dp),
+                                        )
+                                    }
+                                }
+                                itemsIndexed(
+                                    items = current.content.paragraphs,
+                                    key = { index, _ -> "${current.chapter.id}:$index" },
+                                ) { _, rawParagraph ->
+                                    val displayText = remember(rawParagraph, prefs.firstLineIndent, wordLookupEnabled) {
+                                        formatNovelParagraph(
+                                            raw = rawParagraph,
+                                            indent = prefs.firstLineIndent && !wordLookupEnabled,
+                                        )
+                                    }
+                                    LookupParagraphText(
+                                        text = displayText,
+                                        style = bodyStyle,
+                                        lookupEnabled = wordLookupEnabled,
+                                        onWordClick = { word, bounds ->
+                                            lookupAnchor = bounds
+                                            onLookupWord(word)
+                                        },
+                                        onBlankTapInWindow = { windowPos ->
+                                            currentHandleTap((windowPos.y - listTopInWindow).coerceAtLeast(0f))
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = prefs.paragraphSpacingDp.dp),
+                                    )
+                                }
+                                if (current.chapter.id.isNotEmpty()) {
+                                    item(key = "chapter-end") {
+                                        NovelChapterEnd(
+                                            current = current,
+                                            palette = palette,
+                                            onOpenChapter = { chapter -> onOpenChapter(chapter, false) },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -523,7 +564,11 @@ fun NovelReaderScreen(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = "${(readingProgress * 100f).roundToInt()}%  ·  $clockText",
+                    text = if (isPagedMode) {
+                        "$pagedCurrent / $pagedTotal  ·  $clockText"
+                    } else {
+                        "${(readingProgress * 100f).roundToInt()}%  ·  $clockText"
+                    },
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                     color = palette.secondaryText.copy(alpha = 0.72f),
                     maxLines = 1,
@@ -531,8 +576,13 @@ fun NovelReaderScreen(
             }
         }
 
-        // 拖动进度条时的居中实时百分比气泡
-        scrubbingProgress?.let { pct ->
+        // 拖动进度条时的居中实时页码/百分比气泡
+        val scrubLabel = when {
+            isPagedMode && scrubbingPage != null -> "${scrubbingPage!! + 1} / $pagedTotal"
+            !isPagedMode && scrubbingProgress != null -> "${(scrubbingProgress!! * 100f).roundToInt()}%"
+            else -> null
+        }
+        scrubLabel?.let { label ->
             Surface(
                 modifier = Modifier.align(Alignment.Center),
                 shape = CircleShape,
@@ -541,7 +591,7 @@ fun NovelReaderScreen(
                 shadowElevation = 4.dp,
             ) {
                 Text(
-                    text = "${(pct * 100f).roundToInt()}%",
+                    text = label,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = palette.text,
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
@@ -651,7 +701,7 @@ fun NovelReaderScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             IconButton(
-                                onClick = { content.previousChapter?.let(onOpenChapter) },
+                                onClick = { content.previousChapter?.let { onOpenChapter(it, false) } },
                                 enabled = content.previousChapter != null && !switching,
                             ) {
                                 Icon(
@@ -664,20 +714,36 @@ fun NovelReaderScreen(
                                     },
                                 )
                             }
-                            Slider(
-                                value = sliderValue.coerceIn(0f, 1f),
-                                onValueChange = { value -> scrubbingProgress = value },
-                                onValueChangeFinished = {
-                                    val target = scrubbingProgress ?: return@Slider
-                                    scrubbingProgress = null
-                                    val para = ((totalParagraphs - 1) * target).roundToInt()
-                                        .coerceIn(0, (totalParagraphs - 1).coerceAtLeast(0))
-                                    seekParagraphAction?.invoke(para)
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
+                            if (isPagedMode && pagedTotal > 1) {
+                                val pageSliderValue = (scrubbingPage ?: (pagedCurrent - 1))
+                                    .coerceIn(0, pagedTotal - 1)
+                                Slider(
+                                    value = pageSliderValue.toFloat(),
+                                    onValueChange = { value -> scrubbingPage = value.roundToInt() },
+                                    onValueChangeFinished = {
+                                        val target = scrubbingPage ?: return@Slider
+                                        scrubbingPage = null
+                                        seekPagedIndexAction?.invoke(target.coerceIn(0, pagedTotal - 1))
+                                    },
+                                    valueRange = 0f..(pagedTotal - 1).toFloat(),
+                                    modifier = Modifier.weight(1f),
+                                )
+                            } else {
+                                Slider(
+                                    value = sliderValue.coerceIn(0f, 1f),
+                                    onValueChange = { value -> scrubbingProgress = value },
+                                    onValueChangeFinished = {
+                                        val target = scrubbingProgress ?: return@Slider
+                                        scrubbingProgress = null
+                                        val para = ((totalParagraphs - 1) * target).roundToInt()
+                                            .coerceIn(0, (totalParagraphs - 1).coerceAtLeast(0))
+                                        seekParagraphAction?.invoke(para)
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                             IconButton(
-                                onClick = { content.nextChapter?.let(onOpenChapter) },
+                                onClick = { content.nextChapter?.let { onOpenChapter(it, false) } },
                                 enabled = content.nextChapter != null && !switching,
                             ) {
                                 Icon(
@@ -765,7 +831,7 @@ fun NovelReaderScreen(
                 detail = content.detail,
                 currentChapter = content.chapter,
                 onDismiss = { activeSheet = NovelReaderSheet.NONE },
-                onOpenChapter = onOpenChapter,
+                onOpenChapter = { chapter -> onOpenChapter(chapter, false) },
                 onOpenDetail = onOpenDetail?.let { handler -> { handler(content.detail) } },
             )
         }
@@ -911,6 +977,19 @@ private fun NovelTypographySheet(
                 }
             }
 
+            // 换页方式（覆盖 / 平移 / 滚屏 / 无动画）
+            ReaderPillSelectorRow(
+                title = stringResource(R.string.reader_page_mode_label),
+                options = listOf(
+                    NovelPageMode.COVER to stringResource(R.string.reader_page_mode_cover),
+                    NovelPageMode.SLIDE to stringResource(R.string.reader_page_mode_slide),
+                    NovelPageMode.SCROLL to stringResource(R.string.reader_page_mode_scroll),
+                    NovelPageMode.NONE to stringResource(R.string.reader_page_mode_none),
+                ),
+                selected = prefs.pageMode,
+                onSelect = { mode -> onUpdatePrefs { it.copy(pageMode = mode) } },
+            )
+
             // 字号调节
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
@@ -1007,6 +1086,27 @@ private fun NovelTypographySheet(
                 checked = prefs.firstLineIndent,
                 onCheckedChange = { enabled -> onUpdatePrefs { it.copy(firstLineIndent = enabled) } },
             )
+
+            // 屏幕方向与横屏双栏排版归属于版面设置
+            ReaderPillSelectorRow(
+                title = stringResource(R.string.reader_orientation_label),
+                options = listOf(
+                    ReaderOrientation.AUTO to stringResource(R.string.reader_orientation_auto),
+                    ReaderOrientation.PORTRAIT to stringResource(R.string.reader_orientation_portrait),
+                    ReaderOrientation.LANDSCAPE to stringResource(R.string.reader_orientation_landscape),
+                ),
+                selected = prefs.orientation,
+                onSelect = { orientation -> onUpdatePrefs { it.copy(orientation = orientation) } },
+            )
+
+            if (prefs.pageMode != NovelPageMode.SCROLL) {
+                ReaderSwitchRow(
+                    title = stringResource(R.string.reader_two_col_landscape),
+                    subtitle = stringResource(R.string.reader_two_col_landscape_note),
+                    checked = prefs.twoColumnInLandscape,
+                    onCheckedChange = { enabled -> onUpdatePrefs { it.copy(twoColumnInLandscape = enabled) } },
+                )
+            }
         }
     }
 }
@@ -1188,7 +1288,7 @@ private fun formatCurrentTime(): String = LocalTime.now().format(CLOCK_FORMATTER
 
 private val CjkCharPattern = Regex("[\\u4E00-\\u9FFF]")
 
-private fun formatNovelParagraph(raw: String, indent: Boolean): String {
+internal fun formatNovelParagraph(raw: String, indent: Boolean): String {
     val trimmed = raw.trim()
     if (!indent || trimmed.isEmpty()) return trimmed
     if (trimmed.startsWith("\u3000") || !CjkCharPattern.containsMatchIn(trimmed)) return trimmed
@@ -1208,12 +1308,12 @@ private val NovelReaderTheme.labelRes: Int
 private val EnglishWordPattern = Regex("[A-Za-z]+(?:['’-][A-Za-z]+)*")
 
 @Composable
-private fun LookupParagraphText(
+internal fun LookupParagraphText(
     text: String,
     style: androidx.compose.ui.text.TextStyle,
     lookupEnabled: Boolean,
     onWordClick: (String, Rect) -> Unit,
-    onBlankTapInWindowY: (Float) -> Unit,
+    onBlankTapInWindow: (Offset) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (!lookupEnabled) {
@@ -1224,7 +1324,7 @@ private fun LookupParagraphText(
     var textPosition by remember { mutableStateOf(Offset.Zero) }
     val words = remember(text) { EnglishWordPattern.findAll(text).toList() }
     val currentOnWordClick by rememberUpdatedState(onWordClick)
-    val currentOnBlankTap by rememberUpdatedState(onBlankTapInWindowY)
+    val currentOnBlankTap by rememberUpdatedState(onBlankTapInWindow)
     Text(
         text = text,
         style = style,
@@ -1237,7 +1337,7 @@ private fun LookupParagraphText(
                     val offset = layout.getOffsetForPosition(tap)
                     val word = words.firstOrNull { offset in it.range }
                     if (word == null) {
-                        currentOnBlankTap(textPosition.y + tap.y)
+                        currentOnBlankTap(textPosition + tap)
                     } else {
                         val bounds = layout.getBoundingBox(word.range.first).translate(textPosition)
                         currentOnWordClick(word.value, bounds)

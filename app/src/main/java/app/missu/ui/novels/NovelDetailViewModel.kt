@@ -62,6 +62,7 @@ sealed interface NovelReaderUiState {
         val previousChapter: NovelChapter?,
         val nextChapter: NovelChapter?,
         val initialParagraph: Int,
+        val startAtEnd: Boolean = false,
         val switchTarget: NovelChapter? = null,
         val switchError: UiMessage? = null,
     ) : NovelReaderUiState
@@ -179,14 +180,20 @@ class NovelReaderViewModel(
         }
     }
 
-    fun openChapter(chapter: NovelChapter) {
+    fun openChapter(chapter: NovelChapter, startAtEnd: Boolean = false) {
         dismissWordLookup()
         val current = _state.value as? NovelReaderUiState.Content ?: return
         if (current.switchTarget != null && current.switchError == null) return
         val cached = synchronized(chapterCache) { chapterCache[chapter.id] }
         if (cached != null) {
             currentChapterId = chapter.id
-            val nextState = contentState(current.detail, chapter, cached, initialParagraph = 0)
+            val nextState = contentState(
+                current.detail,
+                chapter,
+                cached,
+                initialParagraph = if (startAtEnd) cached.paragraphs.lastIndex.coerceAtLeast(0) else 0,
+                startAtEnd = startAtEnd,
+            )
             _state.value = nextState
             schedulePrefetchNext(nextState.nextChapter)
             return
@@ -197,7 +204,13 @@ class NovelReaderViewModel(
                 val content = repository[source].getChapter(novelId, chapter.id)
                 synchronized(chapterCache) { chapterCache[chapter.id] = content }
                 currentChapterId = chapter.id
-                contentState(current.detail, chapter, content, initialParagraph = 0).also {
+                contentState(
+                    current.detail,
+                    chapter,
+                    content,
+                    initialParagraph = if (startAtEnd) content.paragraphs.lastIndex.coerceAtLeast(0) else 0,
+                    startAtEnd = startAtEnd,
+                ).also {
                     schedulePrefetchNext(it.nextChapter)
                 }
             } catch (error: CancellationException) {
@@ -265,6 +278,7 @@ class NovelReaderViewModel(
         chapter: NovelChapter,
         content: NovelContent,
         initialParagraph: Int,
+        startAtEnd: Boolean = false,
     ): NovelReaderUiState.Content {
         val index = detail.chapters.indexOfFirst { it.id == chapter.id }
         return NovelReaderUiState.Content(
@@ -274,6 +288,7 @@ class NovelReaderViewModel(
             previousChapter = detail.chapters.getOrNull(index - 1).takeIf { index > 0 },
             nextChapter = detail.chapters.getOrNull(index + 1).takeIf { index >= 0 },
             initialParagraph = initialParagraph,
+            startAtEnd = startAtEnd,
         )
     }
 }

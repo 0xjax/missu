@@ -23,6 +23,33 @@ enum class NovelReaderTheme {
     }
 }
 
+/** 小说换页方式：覆盖翻页 / 左右平移 / 上下滚屏 / 无动画瞬切。 */
+enum class NovelPageMode {
+    COVER,
+    SLIDE,
+    SCROLL,
+    NONE,
+    ;
+
+    companion object {
+        fun fromKey(key: String?): NovelPageMode =
+            entries.firstOrNull { it.name == key } ?: COVER
+    }
+}
+
+/** 阅读器屏幕方向偏好：跟随系统 / 锁定竖屏 / 锁定横屏。 */
+enum class ReaderOrientation {
+    AUTO,
+    PORTRAIT,
+    LANDSCAPE,
+    ;
+
+    companion object {
+        fun fromKey(key: String?): ReaderOrientation =
+            entries.firstOrNull { it.name == key } ?: AUTO
+    }
+}
+
 /** 漫画阅读模式：条漫连续竖滚 / 单页左到右 / 日漫右到左。 */
 enum class ComicReadMode {
     WEBTOON,
@@ -51,6 +78,9 @@ enum class ComicReaderBackground {
 
 data class NovelReaderPrefs(
     val theme: NovelReaderTheme = NovelReaderTheme.FOLLOW_APP,
+    val pageMode: NovelPageMode = NovelPageMode.COVER,
+    val orientation: ReaderOrientation = ReaderOrientation.AUTO,
+    val twoColumnInLandscape: Boolean = true,
     val fontSizeSp: Int = 18,
     val lineHeightPercent: Int = 175,
     val paragraphSpacingDp: Int = 16,
@@ -70,6 +100,7 @@ data class NovelReaderPrefs(
 
 data class ComicReaderPrefs(
     val mode: ComicReadMode = ComicReadMode.WEBTOON,
+    val orientation: ReaderOrientation = ReaderOrientation.AUTO,
     val pageGapDp: Int = 0,
     val background: ComicReaderBackground = ComicReaderBackground.PURE_BLACK,
     val tapTurnPage: Boolean = true,
@@ -97,6 +128,9 @@ class ReaderPreferencesStore(context: Context) {
         _novelPrefs.value = next
         prefs.edit {
             putString(KEY_NOVEL_THEME, next.theme.name)
+            putString(KEY_NOVEL_PAGE_MODE, next.pageMode.name)
+            putString(KEY_NOVEL_ORIENTATION, next.orientation.name)
+            putBoolean(KEY_NOVEL_TWO_COL_LANDSCAPE, next.twoColumnInLandscape)
             putInt(KEY_NOVEL_FONT_SIZE, next.fontSizeSp)
             putInt(KEY_NOVEL_LINE_HEIGHT, next.lineHeightPercent)
             putInt(KEY_NOVEL_PARAGRAPH_SPACING, next.paragraphSpacingDp)
@@ -116,6 +150,7 @@ class ReaderPreferencesStore(context: Context) {
         _comicPrefs.value = next
         prefs.edit {
             putString(KEY_COMIC_MODE, next.mode.name)
+            putString(KEY_COMIC_ORIENTATION, next.orientation.name)
             putInt(KEY_COMIC_PAGE_GAP, next.pageGapDp)
             putString(KEY_COMIC_BG, next.background.name)
             putBoolean(KEY_COMIC_TAP_TURN, next.tapTurnPage)
@@ -129,6 +164,9 @@ class ReaderPreferencesStore(context: Context) {
     private fun readNovelPrefs(): NovelReaderPrefs = normalizeNovel(
         NovelReaderPrefs(
             theme = NovelReaderTheme.fromKey(prefs.getString(KEY_NOVEL_THEME, null)),
+            pageMode = NovelPageMode.fromKey(prefs.getString(KEY_NOVEL_PAGE_MODE, null)),
+            orientation = ReaderOrientation.fromKey(prefs.getString(KEY_NOVEL_ORIENTATION, null)),
+            twoColumnInLandscape = prefs.getBoolean(KEY_NOVEL_TWO_COL_LANDSCAPE, true),
             fontSizeSp = prefs.getInt(KEY_NOVEL_FONT_SIZE, 18),
             lineHeightPercent = prefs.getInt(KEY_NOVEL_LINE_HEIGHT, 175),
             paragraphSpacingDp = prefs.getInt(KEY_NOVEL_PARAGRAPH_SPACING, 16),
@@ -146,6 +184,7 @@ class ReaderPreferencesStore(context: Context) {
     private fun readComicPrefs(): ComicReaderPrefs = normalizeComic(
         ComicReaderPrefs(
             mode = ComicReadMode.fromKey(prefs.getString(KEY_COMIC_MODE, null)),
+            orientation = ReaderOrientation.fromKey(prefs.getString(KEY_COMIC_ORIENTATION, null)),
             pageGapDp = prefs.getInt(KEY_COMIC_PAGE_GAP, 0),
             background = ComicReaderBackground.fromKey(prefs.getString(KEY_COMIC_BG, null)),
             tapTurnPage = prefs.getBoolean(KEY_COMIC_TAP_TURN, true),
@@ -171,6 +210,9 @@ class ReaderPreferencesStore(context: Context) {
 
     private companion object {
         const val KEY_NOVEL_THEME = "novel.theme"
+        const val KEY_NOVEL_PAGE_MODE = "novel.pageMode"
+        const val KEY_NOVEL_ORIENTATION = "novel.orientation"
+        const val KEY_NOVEL_TWO_COL_LANDSCAPE = "novel.twoColLandscape"
         const val KEY_NOVEL_FONT_SIZE = "novel.fontSize"
         const val KEY_NOVEL_LINE_HEIGHT = "novel.lineHeight"
         const val KEY_NOVEL_PARAGRAPH_SPACING = "novel.paragraphSpacing"
@@ -184,6 +226,7 @@ class ReaderPreferencesStore(context: Context) {
         const val KEY_NOVEL_STATUS_BAR = "novel.statusBar"
 
         const val KEY_COMIC_MODE = "comic.mode"
+        const val KEY_COMIC_ORIENTATION = "comic.orientation"
         const val KEY_COMIC_PAGE_GAP = "comic.pageGap"
         const val KEY_COMIC_BG = "comic.bg"
         const val KEY_COMIC_TAP_TURN = "comic.tapTurn"
