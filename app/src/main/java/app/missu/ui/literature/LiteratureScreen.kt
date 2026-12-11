@@ -29,11 +29,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -60,6 +62,7 @@ import app.missu.ui.components.MissuBottomSheet
 import app.missu.ui.components.PageStateTransition
 import app.missu.ui.components.PageTopBar
 import app.missu.ui.components.ReadingProgressBar
+import app.missu.ui.components.ScrollableCategoryHost
 import app.missu.ui.components.TonalMetaPill
 import app.missu.ui.components.TooltipIconButton
 import app.missu.ui.components.pressScale
@@ -76,20 +79,38 @@ fun LiteratureList(
     modifier: Modifier = Modifier,
     scrollToTopSignal: Int = 0,
     contentTopInset: androidx.compose.ui.unit.Dp = 0.dp,
+    topHeader: (@Composable () -> Unit)? = null,
 ) {
-    PageStateTransition(state = state, modifier = modifier.fillMaxSize()) { current ->
-        when (current) {
-            LiteratureUiState.Loading -> LoadingHint()
-            is LiteratureUiState.Error -> ErrorHint(current.message.text(), onRetry)
-            is LiteratureUiState.Content -> LiteratureContent(
-                state = current,
-                favorites = favorites,
-                onToggleFavorite = onToggleFavorite,
-                onLoadMore = onLoadMore,
-                onOpen = onOpen,
-                scrollToTopSignal = scrollToTopSignal,
-                contentTopInset = contentTopInset,
-            )
+    val scrollOffsetPx = remember { mutableFloatStateOf(0f) }
+    val baseTop = contentTopInset + 12.dp
+    ScrollableCategoryHost(
+        hasHeader = topHeader != null,
+        topInset = baseTop,
+        scrollOffsetPx = { scrollOffsetPx.floatValue },
+        header = { topHeader?.invoke() },
+        modifier = modifier,
+    ) { extraTop ->
+        PageStateTransition(state = state, modifier = Modifier.fillMaxSize()) { current ->
+            when (current) {
+                LiteratureUiState.Loading -> {
+                    LaunchedEffect(Unit) { scrollOffsetPx.floatValue = 0f }
+                    LoadingHint()
+                }
+                is LiteratureUiState.Error -> {
+                    LaunchedEffect(Unit) { scrollOffsetPx.floatValue = 0f }
+                    ErrorHint(current.message.text(), onRetry)
+                }
+                is LiteratureUiState.Content -> LiteratureContent(
+                    state = current,
+                    favorites = favorites,
+                    onToggleFavorite = onToggleFavorite,
+                    onLoadMore = onLoadMore,
+                    onOpen = onOpen,
+                    scrollToTopSignal = scrollToTopSignal,
+                    contentTopInset = baseTop + extraTop,
+                    onScrollOffsetChange = { scrollOffsetPx.floatValue = it },
+                )
+            }
         }
     }
 }
@@ -103,11 +124,21 @@ private fun LiteratureContent(
     onOpen: (String) -> Unit,
     scrollToTopSignal: Int,
     contentTopInset: androidx.compose.ui.unit.Dp,
+    onScrollOffsetChange: (Float) -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
     val listState = rememberLazyListState()
     LaunchedEffect(scrollToTopSignal) {
         if (scrollToTopSignal > 0) listState.animateScrollToItem(0)
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            if (listState.firstVisibleItemIndex == 0) {
+                listState.firstVisibleItemScrollOffset.toFloat()
+            } else {
+                Float.MAX_VALUE
+            }
+        }.collect(onScrollOffsetChange)
     }
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress) focusManager.clearFocus()
@@ -125,7 +156,7 @@ private fun LiteratureContent(
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
-            top = contentTopInset + 16.dp,
+            top = contentTopInset,
             bottom = LocalFloatingNavigationBarInset.current + 16.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),

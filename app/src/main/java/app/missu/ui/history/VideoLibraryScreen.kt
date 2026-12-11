@@ -103,37 +103,6 @@ fun VideoLibraryScreen(
                 ContentSettingsButton(
                     contentDescription = stringResource(R.string.settings_video),
                 ) { dismiss ->
-                    SectionLabel(stringResource(R.string.account_title))
-                    GroupSurface(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        ListItem(
-                            modifier = Modifier.clickable {
-                                dismiss()
-                                onOpenAccount()
-                            },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            leadingContent = {
-                                Icon(
-                                    imageVector = Icons.Outlined.Person,
-                                    contentDescription = null,
-                                )
-                            },
-                            supportingContent = {
-                                Text(
-                                    stringResource(
-                                        if (signedIn) R.string.account_logged_in else R.string.account_go_login,
-                                    ),
-                                )
-                            },
-                            trailingContent = {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                                    contentDescription = null,
-                                )
-                            },
-                        ) {
-                            Text(stringResource(R.string.settings_account_login))
-                        }
-                    }
                     SectionLabel(stringResource(R.string.settings_video_list))
                     ToolbarRadioGroup(
                         title = stringResource(R.string.settings_video_columns),
@@ -194,6 +163,41 @@ fun VideoLibraryScreen(
                         onSelect = { value -> value?.let(onContinuousReminderMinutesChange) },
                         optionLabel = { stringResource(R.string.reminder_minutes, it) },
                     )
+                    SectionLabel(stringResource(R.string.settings_missav_section))
+                    GroupSurface(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        ListItem(
+                            modifier = Modifier.clickable {
+                                dismiss()
+                                onOpenAccount()
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            leadingContent = {
+                                Icon(
+                                    imageVector = Icons.Outlined.Person,
+                                    contentDescription = null,
+                                )
+                            },
+                            supportingContent = {
+                                Text(
+                                    stringResource(
+                                        if (signedIn) {
+                                            R.string.settings_missav_account_logged_in
+                                        } else {
+                                            R.string.settings_missav_account_note
+                                        },
+                                    ),
+                                )
+                            },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                    contentDescription = null,
+                                )
+                            },
+                        ) {
+                            Text(stringResource(R.string.settings_missav_account_login))
+                        }
+                    }
                 }
             },
         )

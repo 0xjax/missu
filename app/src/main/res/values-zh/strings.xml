@@ -424,8 +424,23 @@
 
     <!-- 影片页的目录分类 -->
     <string name="video_section_choose">选择</string>
-    <string name="video_choice_title">这一次，想怎样选择？</string>
-    <string name="video_choice_body">可以搜索，或从明确的分类开始。热门只在你主动选择后出现。</string>
+    <string name="video_choice_title">这一次，想看什么？</string>
+    <string name="video_choice_body">从明确的定位开始，内容源与封面只在你主动进入后加载。</string>
+    <string name="video_category_movies_tv">影视剧集</string>
+    <string name="video_category_movies_tv_subtitle">多源电影、剧集与综艺</string>
+    <string name="video_category_anime">番剧动画</string>
+    <string name="video_category_anime_subtitle">国创、日韩番剧与剧场版动画</string>
+    <string name="video_category_documentary">纪录与公开课</string>
+    <string name="video_category_documentary_subtitle">央视纪录与科教、TED 演讲及公版影像</string>
+    <string name="video_category_adult">成人影片</string>
+    <string name="video_category_adult_subtitle">主动进入 · MissAV 与 Hanime1 多源</string>
+    <string name="video_episodes_title">选集</string>
+    <string name="settings_missav_section">MissAV 源站账号</string>
+    <string name="settings_missav_account_login">MissAV 账号与登录</string>
+    <string name="settings_missav_account_note">仅用于 MissAV 收藏与片单，其他影片源无需登录</string>
+    <string name="settings_missav_account_logged_in">已登录（仅用于 MissAV 收藏与片单）</string>
+    <string name="toolbar_expand_more">展开全部（%1$d）</string>
+    <string name="toolbar_collapse">收起</string>
     <string name="video_section_actresses">女优</string>
     <string name="video_section_genres">类型</string>
     <string name="video_section_makers">厂商</string>

@@ -58,6 +58,8 @@ import app.missu.data.article.selectNextArticle
 import app.missu.data.comic.ComicSource
 import app.missu.data.model.VideoListQuery
 import app.missu.data.novel.NovelSource
+import app.missu.data.video.VideoCategory
+import app.missu.data.video.VideoSource
 import app.missu.data.store.AppLanguage
 import app.missu.data.store.ColorSource
 import app.missu.data.store.ComicFavoriteStore
@@ -418,14 +420,19 @@ private fun MissuApp(
         reminderViewModel.configure(continuousReminderEnabled, continuousReminderMinutes)
     }
     LaunchedEffect(
-        currentRoute,
+        backStackEntry.value,
         tabRoute,
         reminderForeground,
         continuousReminderEnabled,
         continuousReminderMinutes,
     ) {
+        val entry = backStackEntry.value
         reminderViewModel.update(
-            inVideo = isVideoFlow(currentRoute, tabRoute),
+            inVideo = isAdultVideoFlow(
+                route = entry?.destination?.route,
+                categoryId = entry?.arguments?.getString("categoryId"),
+                sourceId = entry?.arguments?.getString("sourceId"),
+            ),
             foreground = reminderForeground,
         )
     }
@@ -525,7 +532,6 @@ private fun MissuApp(
                     comicHistoryStore = comicHistoryStore,
                     videoHistoryStore = historyStore,
                     usageStats = dependencies.usageStats,
-                    onOpenDetail = ::openDetail,
                 )
             }
             secondaryDestinations(
@@ -533,6 +539,7 @@ private fun MissuApp(
                 backStackEntry = backStackEntry,
                 tabRoute = tabRouteState,
                 api = api,
+                videoRepository = dependencies.videoRepository,
                 comicRepository = dependencies.comicRepository,
                 novelRepository = dependencies.novelRepository,
                 literatureRepository = literatureRepository,
@@ -577,9 +584,17 @@ private fun MissuApp(
     }
 }
 
-private fun isVideoFlow(route: String?, tabRoute: String): Boolean = when {
-    route.isNullOrEmpty() || route == TABS_ROUTE -> tabRoute == "videos"
-    route.startsWith("video") || route == "login" || route.startsWith("list") ||
+/** 连续使用提醒默认仅作用于成人影片流程，避免观看纪录片、公开课、影视或番剧时被提醒打断。 */
+private fun isAdultVideoFlow(
+    route: String?,
+    categoryId: String?,
+    sourceId: String?,
+): Boolean = when {
+    route.isNullOrEmpty() || route == TABS_ROUTE -> false
+    route.startsWith("video-category/") -> categoryId == VideoCategory.ADULT.id
+    route.startsWith("video-source-detail/") ->
+        sourceId?.let(VideoSource::fromId)?.category == VideoCategory.ADULT
+    route == "login" || route.startsWith("list") ||
         route.startsWith("playlist/") || route.startsWith("search/") ||
         route.startsWith("detail/") -> true
     else -> false

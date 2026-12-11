@@ -3,6 +3,7 @@ package app.missu.ui.comics
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.missu.data.comic.ComicFeed
+import app.missu.data.comic.ComicFilterGroup
 import app.missu.data.comic.ComicListPage
 import app.missu.data.comic.ComicRepository
 import app.missu.data.comic.ComicSource
@@ -45,8 +46,9 @@ class ComicNavigationViewModel(
     private val _feed = MutableStateFlow(ComicFeed.POPULAR)
     val feed: StateFlow<ComicFeed> = _feed.asStateFlow()
 
-    private val _category = MutableStateFlow(app.missu.data.comic.KalamCategory.ALL)
-    val category: StateFlow<app.missu.data.comic.KalamCategory> = _category.asStateFlow()
+    private val _browseFilters = MutableStateFlow<List<ComicFilterGroup>>(emptyList())
+    val browseFilters: StateFlow<List<ComicFilterGroup>> = _browseFilters.asStateFlow()
+    private var browseSelection = emptyMap<String, String>()
 
     private val _listState = MutableStateFlow<ComicListUiState>(ComicListUiState.Loading)
     val listState: StateFlow<ComicListUiState> = _listState.asStateFlow()
@@ -87,7 +89,8 @@ class ComicNavigationViewModel(
         store.setSource(value)
         _source.value = value
         _feed.value = ComicFeed.POPULAR
-        _category.value = app.missu.data.comic.KalamCategory.ALL
+        browseSelection = emptyMap()
+        _browseFilters.value = emptyList()
         _listState.value = ComicListUiState.Loading
         clearSearchState()
         load()
@@ -100,11 +103,14 @@ class ComicNavigationViewModel(
         load()
     }
 
-    fun setCategory(value: app.missu.data.comic.KalamCategory) {
-        if (_category.value == value || _source.value != ComicSource.KALAM) return
-        _category.value = value
+    fun setBrowseFilter(group: String, option: String) {
+        if (browseSelection[group] == option) return
+        browseSelection = browseSelection + (group to option)
+        _browseFilters.value = _browseFilters.value.map {
+            if (it.id == group) it.copy(selected = option) else it
+        }
         _listState.value = ComicListUiState.Loading
-        load()
+        loadList(page = 1, append = false)
     }
 
     fun search(query: String) {
@@ -124,7 +130,8 @@ class ComicNavigationViewModel(
         store.setSource(value)
         _source.value = value
         _feed.value = ComicFeed.POPULAR
-        _category.value = app.missu.data.comic.KalamCategory.ALL
+        browseSelection = emptyMap()
+        _browseFilters.value = emptyList()
         _listState.value = ComicListUiState.Loading
         _searchScope.value = ComicSearchScope.CURRENT
         _keyword.value.takeIf { it.isNotBlank() }?.let { loadSearch(it, page = 1, append = false) }
@@ -179,11 +186,12 @@ class ComicNavigationViewModel(
         if (append && previous != null) _listState.value = previous.copy(more = LoadMoreState.Loading)
         val source = _source.value
         val feed = _feed.value
-        val category = _category.value.takeIf { source == ComicSource.KALAM }?.value
+        val selection = browseSelection
         listJob = viewModelScope.launch {
             runCatching {
-                repository[source].getComics(feed, page, category)
+                repository[source].getComics(feed, page, selection)
             }.onSuccess { result ->
+                if (!append) _browseFilters.value = result.filterGroups
                 _listState.value = result.toState(previous, append)
             }.onFailure { error ->
                 if (error is CancellationException) throw error

@@ -15,6 +15,8 @@ import app.missu.R
 import app.missu.data.novel.NovelFeed
 import app.missu.data.novel.NovelFilterGroup
 import app.missu.data.novel.NovelSource
+import app.missu.ui.components.CategoryBarItem
+import app.missu.ui.components.CategoryFilterBar
 import app.missu.ui.components.FloatingPageHeader
 import app.missu.ui.components.LiquidGlassIsland
 import app.missu.ui.components.LocalAdditionalContentInset
@@ -168,6 +170,12 @@ private fun NovelBrowseContent(
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val primaryFilter = filters.firstOrNull { it.id == "category" } ?: filters.firstOrNull()
+    val secondaryFilters = if (primaryFilter != null) {
+        filters.filterNot { it.id == primaryFilter.id }
+    } else {
+        filters
+    }
     Box(modifier.fillMaxSize()) {
         NovelListBody(
             state = state,
@@ -182,12 +190,21 @@ private fun NovelBrowseContent(
                 LocalSearchBarInset.current
             },
             scrollToTopSignal = scrollToTopSignal,
+            topHeader = primaryFilter?.takeIf { it.options.size > 1 }?.let { group ->
+                {
+                    CategoryFilterBar(
+                        items = group.options.map { CategoryBarItem(it.id, it.title) },
+                        selectedId = group.selected,
+                        onSelect = { optionId -> onFilterChange(group.id, optionId) },
+                    )
+                }
+            },
         )
         NovelToolbar(
             sources = sources,
             source = source,
             feed = feed,
-            filters = filters,
+            filters = secondaryFilters,
             onFilterChange = onFilterChange,
             onSourceChange = onSourceChange,
             onFeedChange = onFeedChange,

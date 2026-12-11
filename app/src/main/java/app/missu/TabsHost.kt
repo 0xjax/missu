@@ -156,11 +156,7 @@ internal fun TabsHost(
     comicHistoryStore: ComicHistoryStore,
     videoHistoryStore: HistoryStore,
     usageStats: UsageStatsStore,
-    onOpenDetail: (String, String?, String) -> Unit,
 ) {
-    val searchViewModel: SearchViewModel = viewModel(
-        factory = missuViewModelFactory { SearchViewModel(api, searchHistory, listQueryStore) },
-    )
     var tabReselectVersion by remember { mutableIntStateOf(0) }
     val selectedTopRoute = if (topLevels.any { it.route == tabRoute }) tabRoute else topLevels.first().route
 
@@ -225,55 +221,13 @@ internal fun TabsHost(
                         }
 
                         "videos" -> {
-                            ProvideHeroVisibility(navScope, namespace = "videos") {
-                                val searchState by searchViewModel.state.collectAsStateWithLifecycle()
-                                val searchSort by searchViewModel.sort.collectAsStateWithLifecycle()
-                                val searchFilter by searchViewModel.filter.collectAsStateWithLifecycle()
-                                val searchDetectedSort by searchViewModel.detectedSort.collectAsStateWithLifecycle()
-                                val recent by searchViewModel.recent.collectAsStateWithLifecycle()
-                                PageSurface(card = false, contentInset = false) {
-                                    SearchHost(
-                                        state = searchState,
-                                        recent = recent,
-                                        onSearch = searchViewModel::search,
-                                        onLoadMore = searchViewModel::loadMore,
-                                        onOpen = { id, thumbnail -> onOpenDetail(id, thumbnail, "") },
-                                        onClearHistory = searchViewModel::clearHistory,
-                                        onClear = searchViewModel::clear,
-                                        inlineTrigger = true,
-                                    ) { searchAction ->
-                                        if (searchState is SearchUiState.Idle) {
-                                            VideoHomeScreen(
-                                                scrollToTopSignal = tabReselectVersion,
-                                                searchAction = searchAction,
-                                                libraryAction = {
-                                                    ContentLibraryButton(
-                                                        contentDescription = stringResource(R.string.video_library_title),
-                                                        onClick = { navController.navigate("video-library") },
-                                                    )
-                                                },
-                                                onSelect = { section ->
-                                                    navController.navigate("video-section/${section.kind}")
-                                                },
-                                            )
-                                        } else {
-                                            SearchBody(
-                                                scrollToTopSignal = tabReselectVersion,
-                                                state = searchState,
-                                                keyword = (searchState as? SearchUiState.Content)?.keyword.orEmpty(),
-                                                sort = searchSort,
-                                                filter = searchFilter,
-                                                detectedSort = searchDetectedSort,
-                                                onSortChange = searchViewModel::setSort,
-                                                onFilterChange = searchViewModel::setFilter,
-                                                onRetry = searchViewModel::search,
-                                                onLoadMore = searchViewModel::loadMore,
-                                                onOpen = { id, thumbnail -> onOpenDetail(id, thumbnail, "") },
-                                                searchAction = searchAction,
-                                            )
-                                        }
-                                    }
-                                }
+                            PageSurface(card = false, contentInset = false) {
+                                VideoHomeScreen(
+                                    scrollToTopSignal = tabReselectVersion,
+                                    onSelectCategory = { category ->
+                                        navController.navigate("video-category/${category.id}")
+                                    },
+                                )
                             }
                         }
 

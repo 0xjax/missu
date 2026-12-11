@@ -113,10 +113,12 @@ class NovelNavigationViewModel(
     }
 
     fun setBrowseFilter(group: String, option: String) {
+        if (browseSelection[group] == option) return
         browseSelection = browseSelection + (group to option)
         _browseFilters.value = _browseFilters.value.map {
             if (it.id == group) it.copy(selected = option) else it
         }
+        _listState.value = NovelListUiState.Loading
         loadList(1, append = false)
     }
 

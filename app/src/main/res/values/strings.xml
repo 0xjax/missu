@@ -432,8 +432,23 @@
 
     <!-- 影片页的目录分类 -->
     <string name="video_section_choose">Choose</string>
-    <string name="video_choice_title">How would you like to choose?</string>
-    <string name="video_choice_body">Search or start with a specific category. Popular videos appear only when you explicitly open them.</string>
+    <string name="video_choice_title">What would you like to watch?</string>
+    <string name="video_choice_body">Choose a category to enter. Sources and covers load only when you open them.</string>
+    <string name="video_category_movies_tv">Movies &amp; TV</string>
+    <string name="video_category_movies_tv_subtitle">Multi-source films, series, and shows</string>
+    <string name="video_category_anime">Anime</string>
+    <string name="video_category_anime_subtitle">Seasonal series, domestic &amp; Japanese animation</string>
+    <string name="video_category_documentary">Documentaries &amp; Lectures</string>
+    <string name="video_category_documentary_subtitle">CCTV documentaries, TED Talks, and public archives</string>
+    <string name="video_category_adult">Adult Videos</string>
+    <string name="video_category_adult_subtitle">Intentional entry · MissAV &amp; Hanime1</string>
+    <string name="video_episodes_title">Episodes</string>
+    <string name="settings_missav_section">MissAV source account</string>
+    <string name="settings_missav_account_login">MissAV account &amp; sign in</string>
+    <string name="settings_missav_account_note">Only for MissAV favorites and playlists; other video sources require no login</string>
+    <string name="settings_missav_account_logged_in">Signed in (for MissAV favorites &amp; playlists)</string>
+    <string name="toolbar_expand_more">More (%1$d)</string>
+    <string name="toolbar_collapse">Less</string>
     <string name="video_section_actresses">Actresses</string>
     <string name="video_section_genres">Genres</string>
     <string name="video_section_makers">Makers</string>

@@ -33,6 +33,10 @@ import app.missu.data.literature.LiteratureRepository
 import app.missu.data.novel.EnglishWordTranslator
 import app.missu.data.novel.NovelRepository
 import app.missu.data.novel.NovelSource
+import app.missu.data.store.VideoSourceStore
+import app.missu.data.video.VideoCategory
+import app.missu.data.video.VideoRepository
+import app.missu.data.video.VideoSource
 import app.missu.data.store.AppLanguage
 import app.missu.data.store.ColorSource
 import app.missu.data.store.ComicFavoriteStore
@@ -107,9 +111,13 @@ import app.missu.ui.settings.LiteraturePackViewModel
 import app.missu.ui.settings.SettingsScreen
 import app.missu.ui.usage.UsageStatsScreen
 import app.missu.ui.videos.HOT_PATH
+import app.missu.ui.videos.VideoCategoryViewModel
 import app.missu.ui.videos.VideoNavigationScreen
 import app.missu.ui.videos.VideoNavigationViewModel
 import app.missu.ui.videos.VideoSection
+import app.missu.ui.videos.VideoSourceBrowseScreen
+import app.missu.ui.videos.VideoSourceDetailScreen
+import app.missu.ui.videos.VideoSourceDetailViewModel
 import app.missu.ui.literature.LiteratureDetailUiState
 import app.missu.ui.literature.LiteratureDetailViewModel
 import app.missu.ui.literature.LiteratureNavigationScreen
@@ -158,6 +166,7 @@ internal fun NavGraphBuilder.secondaryDestinations(
     backStackEntry: State<NavBackStackEntry?>,
     tabRoute: State<String>,
     api: MissavApi,
+    videoRepository: VideoRepository,
     comicRepository: ComicRepository,
     novelRepository: NovelRepository,
     literatureRepository: LiteratureRepository,
@@ -257,7 +266,7 @@ internal fun NavGraphBuilder.secondaryDestinations(
         )
         val source by viewModel.source.collectAsStateWithLifecycle()
         val feed by viewModel.feed.collectAsStateWithLifecycle()
-        val category by viewModel.category.collectAsStateWithLifecycle()
+        val comicBrowseFilters by viewModel.browseFilters.collectAsStateWithLifecycle()
         val comicState by viewModel.listState.collectAsStateWithLifecycle()
         val comicSearchState by viewModel.searchState.collectAsStateWithLifecycle()
         val comicAggregateState by viewModel.aggregateSearchState.collectAsStateWithLifecycle()
@@ -270,7 +279,7 @@ internal fun NavGraphBuilder.secondaryDestinations(
                 ComicNavigationScreen(
                     source = source,
                     feed = feed,
-                    category = category,
+                    browseFilters = comicBrowseFilters,
                     state = comicState,
                     searchState = comicSearchState,
                     aggregateSearchState = comicAggregateState,
@@ -279,7 +288,7 @@ internal fun NavGraphBuilder.secondaryDestinations(
                     recent = comicRecent,
                     onSourceChange = viewModel::setSource,
                     onFeedChange = viewModel::setFeed,
-                    onCategoryChange = viewModel::setCategory,
+                    onBrowseFilterChange = viewModel::setBrowseFilter,
                     onLoad = viewModel::load,
                     onLoadMore = { viewModel.loadMore() },
                     onRetry = viewModel::refresh,
@@ -342,110 +351,207 @@ internal fun NavGraphBuilder.secondaryDestinations(
         }
     }
 
-    composable("video-section/{kind}") { entry ->
-        val kind = entry.arguments?.getString("kind").orEmpty()
-        val initialSection = VideoSection.entries.firstOrNull { it.kind == kind && it != VideoSection.CHOOSE }
-            ?: VideoSection.ACTRESSES
-        val videoNavigationViewModel: VideoNavigationViewModel = viewModel(
-            factory = missuViewModelFactory { VideoNavigationViewModel(api) },
+    composable("video-category/{categoryId}") { entry ->
+        val category = VideoCategory.fromId(entry.arguments?.getString("categoryId").orEmpty())
+        val context = LocalContext.current
+        val videoSourceStore = remember { VideoSourceStore(context.applicationContext) }
+        val categoryViewModel: VideoCategoryViewModel = viewModel(
+            key = "video-category-${category.id}",
+            factory = missuViewModelFactory {
+                VideoCategoryViewModel(category, videoRepository, videoSourceStore, searchHistory)
+            },
         )
-        val searchViewModel: SearchViewModel = viewModel(
-            factory = missuViewModelFactory { SearchViewModel(api, searchHistory, listQueryStore) },
-        )
-        val states by videoNavigationViewModel.states.collectAsStateWithLifecycle()
-        val sort by videoNavigationViewModel.sort.collectAsStateWithLifecycle()
-        val filters by videoNavigationViewModel.filters.collectAsStateWithLifecycle()
-        val refreshingKinds by videoNavigationViewModel.refreshing.collectAsStateWithLifecycle()
-        val channels by videoNavigationViewModel.channels.collectAsStateWithLifecycle()
-        var hotSort by rememberSaveable { mutableStateOf(listQueryStore.get(HOT_PATH).sort) }
-        var hotFilter by rememberSaveable { mutableStateOf(listQueryStore.get(HOT_PATH).filter) }
-        val hotQuery = remember(hotSort, hotFilter) {
-            VideoListQuery(HOT_PATH, sort = hotSort, filter = hotFilter)
-        }
-        val hotViewModel: VideoListViewModel = viewModel(
-            key = "hot-${hotQuery.cacheKey}",
-            factory = missuViewModelFactory { VideoListViewModel(api, hotQuery, listSortStore) },
-        )
-        val hotState by hotViewModel.state.collectAsStateWithLifecycle()
-        val hotDetectedSort by hotViewModel.detectedSort.collectAsStateWithLifecycle()
-        val searchState by searchViewModel.state.collectAsStateWithLifecycle()
-        val searchSort by searchViewModel.sort.collectAsStateWithLifecycle()
-        val searchFilter by searchViewModel.filter.collectAsStateWithLifecycle()
-        val searchDetectedSort by searchViewModel.detectedSort.collectAsStateWithLifecycle()
-        val recent by searchViewModel.recent.collectAsStateWithLifecycle()
+        val currentSource by categoryViewModel.source.collectAsStateWithLifecycle()
         val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        ProvideHeroVisibility(this, namespace = "video-section") {
-            PageSurface(contentInset = false) {
-                CompositionLocalProvider(LocalFloatingNavigationBarInset provides navBottom) {
-                    SearchHost(
-                        state = searchState,
-                        recent = recent,
-                        onSearch = searchViewModel::search,
-                        onLoadMore = searchViewModel::loadMore,
-                        onOpen = { id, thumbnail -> onOpenDetail(id, thumbnail, "") },
-                        onClearHistory = searchViewModel::clearHistory,
-                        onClear = searchViewModel::clear,
-                        inlineTrigger = true,
-                    ) { searchAction ->
-                        if (searchState is SearchUiState.Idle) {
-                            VideoNavigationScreen(
-                                initialSection = initialSection,
-                                states = states,
-                                searchAction = searchAction,
-                                libraryAction = {
-                                    ContentLibraryButton(
-                                        contentDescription = stringResource(R.string.video_library_title),
-                                        onClick = { navController.navigate("video-library") },
-                                    )
-                                },
-                                sort = sort,
-                                filters = filters,
-                                refreshingKinds = refreshingKinds,
-                                hotSort = hotSort,
-                                hotFilter = hotFilter,
-                                hotDetectedSort = hotDetectedSort,
-                                hotState = hotState,
-                                channels = channels,
-                                onLoad = videoNavigationViewModel::load,
-                                onLoadMore = videoNavigationViewModel::loadMore,
-                                onRefresh = videoNavigationViewModel::refresh,
-                                onChannelsLoad = { videoNavigationViewModel.loadChannels() },
-                                onChannelsRetry = { videoNavigationViewModel.loadChannels(force = true) },
-                                onHotSortChange = {
-                                    listQueryStore.put(hotQuery.copy(sort = it))
-                                    hotSort = it
-                                },
-                                onHotFilterChange = {
-                                    listQueryStore.put(hotQuery.copy(filter = it))
-                                    hotFilter = it
-                                },
-                                onHotLoadMore = hotViewModel::loadMore,
-                                onHotRetry = hotViewModel::load,
-                                onOpen = onOpenList,
-                                onOpenVideo = { id, thumbnail -> onOpenDetail(id, thumbnail, "") },
-                                onSortChange = videoNavigationViewModel::setSort,
-                                onFilterChange = videoNavigationViewModel::setFilter,
-                                onResetFilters = videoNavigationViewModel::resetFilters,
-                                onBack = onGoBack,
-                            )
-                        } else {
-                            SearchBody(
-                                state = searchState,
-                                keyword = (searchState as? SearchUiState.Content)?.keyword.orEmpty(),
-                                sort = searchSort,
-                                filter = searchFilter,
-                                detectedSort = searchDetectedSort,
-                                onSortChange = searchViewModel::setSort,
-                                onFilterChange = searchViewModel::setFilter,
-                                onRetry = searchViewModel::search,
-                                onLoadMore = searchViewModel::loadMore,
-                                onOpen = { id, thumbnail -> onOpenDetail(id, thumbnail, "") },
-                                searchAction = searchAction,
-                            )
+
+        if (currentSource == VideoSource.MISSAV) {
+            val videoNavigationViewModel: VideoNavigationViewModel = viewModel(
+                factory = missuViewModelFactory { VideoNavigationViewModel(api) },
+            )
+            val searchViewModel: SearchViewModel = viewModel(
+                factory = missuViewModelFactory { SearchViewModel(api, searchHistory, listQueryStore) },
+            )
+            val states by videoNavigationViewModel.states.collectAsStateWithLifecycle()
+            val sort by videoNavigationViewModel.sort.collectAsStateWithLifecycle()
+            val filters by videoNavigationViewModel.filters.collectAsStateWithLifecycle()
+            val refreshingKinds by videoNavigationViewModel.refreshing.collectAsStateWithLifecycle()
+            val channels by videoNavigationViewModel.channels.collectAsStateWithLifecycle()
+            var hotSort by rememberSaveable { mutableStateOf(listQueryStore.get(HOT_PATH).sort) }
+            var hotFilter by rememberSaveable { mutableStateOf(listQueryStore.get(HOT_PATH).filter) }
+            val hotQuery = remember(hotSort, hotFilter) {
+                VideoListQuery(HOT_PATH, sort = hotSort, filter = hotFilter)
+            }
+            val hotViewModel: VideoListViewModel = viewModel(
+                key = "hot-${hotQuery.cacheKey}",
+                factory = missuViewModelFactory { VideoListViewModel(api, hotQuery, listSortStore) },
+            )
+            val hotState by hotViewModel.state.collectAsStateWithLifecycle()
+            val hotDetectedSort by hotViewModel.detectedSort.collectAsStateWithLifecycle()
+            val searchState by searchViewModel.state.collectAsStateWithLifecycle()
+            val searchSort by searchViewModel.sort.collectAsStateWithLifecycle()
+            val searchFilter by searchViewModel.filter.collectAsStateWithLifecycle()
+            val searchDetectedSort by searchViewModel.detectedSort.collectAsStateWithLifecycle()
+            val recent by searchViewModel.recent.collectAsStateWithLifecycle()
+
+            ProvideHeroVisibility(this, namespace = "video-category") {
+                PageSurface(contentInset = false) {
+                    CompositionLocalProvider(LocalFloatingNavigationBarInset provides navBottom) {
+                        SearchHost(
+                            state = searchState,
+                            recent = recent,
+                            onSearch = searchViewModel::search,
+                            onLoadMore = searchViewModel::loadMore,
+                            onOpen = { id, thumbnail -> onOpenDetail(id, thumbnail, "") },
+                            onClearHistory = searchViewModel::clearHistory,
+                            onClear = searchViewModel::clear,
+                            inlineTrigger = true,
+                        ) { searchAction ->
+                            if (searchState is SearchUiState.Idle) {
+                                VideoNavigationScreen(
+                                    sources = categoryViewModel.sources,
+                                    currentSource = currentSource,
+                                    onSourceChange = categoryViewModel::setSource,
+                                    initialSection = VideoSection.HOT,
+                                    states = states,
+                                    searchAction = searchAction,
+                                    libraryAction = {
+                                        ContentLibraryButton(
+                                            contentDescription = stringResource(R.string.video_library_title),
+                                            onClick = { navController.navigate("video-library") },
+                                        )
+                                    },
+                                    sort = sort,
+                                    filters = filters,
+                                    refreshingKinds = refreshingKinds,
+                                    hotSort = hotSort,
+                                    hotFilter = hotFilter,
+                                    hotDetectedSort = hotDetectedSort,
+                                    hotState = hotState,
+                                    channels = channels,
+                                    onLoad = videoNavigationViewModel::load,
+                                    onLoadMore = videoNavigationViewModel::loadMore,
+                                    onRefresh = videoNavigationViewModel::refresh,
+                                    onChannelsLoad = { videoNavigationViewModel.loadChannels() },
+                                    onChannelsRetry = { videoNavigationViewModel.loadChannels(force = true) },
+                                    onHotSortChange = {
+                                        listQueryStore.put(hotQuery.copy(sort = it))
+                                        hotSort = it
+                                    },
+                                    onHotFilterChange = {
+                                        listQueryStore.put(hotQuery.copy(filter = it))
+                                        hotFilter = it
+                                    },
+                                    onHotLoadMore = hotViewModel::loadMore,
+                                    onHotRetry = hotViewModel::load,
+                                    onOpen = onOpenList,
+                                    onOpenVideo = { id, thumbnail -> onOpenDetail(id, thumbnail, "") },
+                                    onSortChange = videoNavigationViewModel::setSort,
+                                    onFilterChange = videoNavigationViewModel::setFilter,
+                                    onResetFilters = videoNavigationViewModel::resetFilters,
+                                    onBack = onGoBack,
+                                )
+                            } else {
+                                SearchBody(
+                                    state = searchState,
+                                    keyword = (searchState as? SearchUiState.Content)?.keyword.orEmpty(),
+                                    sort = searchSort,
+                                    filter = searchFilter,
+                                    detectedSort = searchDetectedSort,
+                                    onSortChange = searchViewModel::setSort,
+                                    onFilterChange = searchViewModel::setFilter,
+                                    onRetry = searchViewModel::search,
+                                    onLoadMore = searchViewModel::loadMore,
+                                    onOpen = { id, thumbnail -> onOpenDetail(id, thumbnail, "") },
+                                    searchAction = searchAction,
+                                )
+                            }
                         }
                     }
                 }
             }
+        } else {
+            val listState by categoryViewModel.listState.collectAsStateWithLifecycle()
+            val refreshing by categoryViewModel.refreshing.collectAsStateWithLifecycle()
+            val browseFilters by categoryViewModel.browseFilters.collectAsStateWithLifecycle()
+            val searchState by categoryViewModel.searchState.collectAsStateWithLifecycle()
+            val aggregateState by categoryViewModel.aggregateSearchState.collectAsStateWithLifecycle()
+            val searchScope by categoryViewModel.searchScope.collectAsStateWithLifecycle()
+            val keyword by categoryViewModel.keyword.collectAsStateWithLifecycle()
+            val recent by categoryViewModel.recent.collectAsStateWithLifecycle()
+
+            PageSurface(contentInset = false) {
+                CompositionLocalProvider(LocalFloatingNavigationBarInset provides navBottom) {
+                    VideoSourceBrowseScreen(
+                        sources = categoryViewModel.sources,
+                        source = currentSource,
+                        state = listState,
+                        refreshing = refreshing,
+                        browseFilters = browseFilters,
+                        searchState = searchState,
+                        aggregateSearchState = aggregateState,
+                        searchScope = searchScope,
+                        keyword = keyword,
+                        recent = recent,
+                        onSourceChange = categoryViewModel::setSource,
+                        onBrowseFilterChange = categoryViewModel::setBrowseFilter,
+                        onLoad = categoryViewModel::load,
+                        onRefresh = categoryViewModel::refresh,
+                        onLoadMore = { categoryViewModel.loadMore(search = false) },
+                        onSearch = categoryViewModel::search,
+                        onClearSearch = categoryViewModel::clearSearch,
+                        onClearSearchHistory = categoryViewModel::clearSearchHistory,
+                        onSearchScopeChange = categoryViewModel::setSearchScope,
+                        onOpenSourceSearch = categoryViewModel::openSourceSearch,
+                        onRetrySourceSearch = categoryViewModel::retrySourceSearch,
+                        onSearchLoadMore = { categoryViewModel.loadMore(search = true) },
+                        onOpen = { src, item ->
+                            navController.navigate(
+                                videoSourceDetailRoute(src.id, item.id, item.title, item.coverUrl),
+                            )
+                        },
+                        libraryAction = {
+                            ContentLibraryButton(
+                                contentDescription = stringResource(R.string.video_library_title),
+                                onClick = { navController.navigate("video-library") },
+                            )
+                        },
+                        onBack = onGoBack,
+                    )
+                }
+            }
+        }
+    }
+
+    composable(
+        route = "video-source-detail/{sourceId}/{videoId}?title={title}&cover={cover}",
+        arguments = listOf(
+            navArgument("title") { type = NavType.StringType; defaultValue = "" },
+            navArgument("cover") { type = NavType.StringType; defaultValue = "" },
+        ),
+    ) { entry ->
+        val sourceId = entry.arguments?.getString("sourceId").orEmpty()
+        val videoId = entry.arguments?.getString("videoId").orEmpty()
+        val title = entry.arguments?.getString("title").orEmpty()
+        val cover = entry.arguments?.getString("cover").orEmpty().ifEmpty { null }
+        val source = VideoSource.fromId(sourceId) ?: VideoSource.BAOFENG
+        val detailViewModel: VideoSourceDetailViewModel = viewModel(
+            key = "video-source-detail-$sourceId-$videoId",
+            factory = missuViewModelFactory {
+                VideoSourceDetailViewModel(videoRepository, historyStore, source, videoId)
+            },
+        )
+        val detailState by detailViewModel.state.collectAsStateWithLifecycle()
+        val isCurrent = backStackEntry.value?.id == entry.id
+        PageSurface(contentInset = false) {
+            VideoSourceDetailScreen(
+                state = detailState,
+                fallbackTitle = title,
+                fallbackCover = cover,
+                isCurrent = isCurrent,
+                onRetry = detailViewModel::load,
+                onSelectEpisode = detailViewModel::selectEpisode,
+                onPositionReport = detailViewModel::reportPosition,
+            )
         }
     }
 
@@ -1043,14 +1149,22 @@ internal fun NavGraphBuilder.secondaryDestinations(
                 )
             }
             historyStore.recent().forEach { item ->
+                val itemRoute = if (item.sourceId == VideoSource.MISSAV.id) {
+                    videoRoute(item.id, item.thumbnailUrl)
+                } else {
+                    videoSourceDetailRoute(item.sourceId, item.id, item.title, item.thumbnailUrl)
+                }
+                val sourceLabel = VideoSource.fromId(item.sourceId)?.displayName
+                val itemSubtitle = listOfNotNull(sourceLabel, item.duration?.takeIf { it.isNotBlank() })
+                    .joinToString(" · ")
                 add(
                     LibraryItem(
-                        key = "video-history:${item.id}",
+                        key = "video-history:${item.sourceId}:${item.id}",
                         media = LibraryMedia.VIDEOS,
                         title = item.title,
-                        subtitle = item.duration.orEmpty(),
+                        subtitle = itemSubtitle,
                         imageUrl = item.thumbnailUrl,
-                        route = videoRoute(item.id, item.thumbnailUrl),
+                        route = itemRoute,
                         updatedAt = item.updatedAt,
                     ),
                 )
@@ -1193,7 +1307,23 @@ internal fun NavGraphBuilder.secondaryDestinations(
                     continuousReminderEnabled = settingsState.continuousReminderEnabled,
                     continuousReminderMinutes = settingsState.continuousReminderMinutes,
                     signedIn = authState is AuthUiState.LoggedIn,
-                    onOpen = { id, thumbnail -> onOpenDetail(id, thumbnail, "") },
+                    onOpen = { id, thumbnail ->
+                        val nonMissav = entries.firstOrNull {
+                            it.id == id && it.sourceId != VideoSource.MISSAV.id
+                        }
+                        if (nonMissav != null) {
+                            navController.navigate(
+                                videoSourceDetailRoute(
+                                    nonMissav.sourceId,
+                                    nonMissav.id,
+                                    nonMissav.title,
+                                    nonMissav.thumbnailUrl,
+                                ),
+                            )
+                        } else {
+                            onOpenDetail(id, thumbnail, "")
+                        }
+                    },
                     onOpenList = { onOpenListQuery(it.query, it.title) },
                     onToggleListPin = historyViewModel::toggleListPin,
                     onClearVideos = historyViewModel::clearVideos,
@@ -1384,3 +1514,11 @@ internal fun NavGraphBuilder.secondaryDestinations(
         }
     }
 }
+
+private fun videoSourceDetailRoute(
+    sourceId: String,
+    videoId: String,
+    title: String,
+    coverUrl: String?,
+): String = "video-source-detail/${Uri.encode(sourceId)}/${Uri.encode(videoId)}" +
+    "?title=${Uri.encode(title)}&cover=${Uri.encode(coverUrl.orEmpty())}"

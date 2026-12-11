@@ -424,8 +424,23 @@
 
     <!-- 発見ページのディレクトリ分類 -->
     <string name="video_section_choose">選ぶ</string>
-    <string name="video_choice_title">今回は、どう選びますか？</string>
-    <string name="video_choice_body">検索するか、具体的な分類から始められます。人気動画は、自分で開いたときだけ表示されます。</string>
+    <string name="video_choice_title">今回は、何を観ますか？</string>
+    <string name="video_choice_body">カテゴリを選んでから開きます。一覧やサムネイルは開いたときだけ読み込みます。</string>
+    <string name="video_category_movies_tv">映画・ドラマ</string>
+    <string name="video_category_movies_tv_subtitle">複数ソースの映画・ドラマ・バラエティ</string>
+    <string name="video_category_anime">アニメ</string>
+    <string name="video_category_anime_subtitle">新作アニメ・劇場版アニメ</string>
+    <string name="video_category_documentary">ドキュメンタリー・講義</string>
+    <string name="video_category_documentary_subtitle">CCTV ドキュメンタリー・TED・公開アーカイブ</string>
+    <string name="video_category_adult">アダルト動画</string>
+    <string name="video_category_adult_subtitle">明示的な入口 · MissAV と Hanime1</string>
+    <string name="video_episodes_title">エピソード</string>
+    <string name="settings_missav_section">MissAV ソースアカウント</string>
+    <string name="settings_missav_account_login">MissAV アカウントとログイン</string>
+    <string name="settings_missav_account_note">MissAV のお気に入り・プレイリスト専用です。他の動画ソースはログイン不要です</string>
+    <string name="settings_missav_account_logged_in">ログイン済み（MissAV 専用）</string>
+    <string name="toolbar_expand_more">すべて表示（%1$d）</string>
+    <string name="toolbar_collapse">折りたたむ</string>
     <string name="video_section_actresses">女優</string>
     <string name="video_section_genres">ジャンル</string>
     <string name="video_section_makers">メーカー</string>

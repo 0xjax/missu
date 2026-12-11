@@ -16,17 +16,19 @@ import okhttp3.OkHttpClient
  * 不带这两个头同样被拒；两个播放器都在同一个函数里取，就不存在「一个能放一个放不了」。
  */
 @UnstableApi
-fun mediaDataSourceFactory(baseClient: OkHttpClient): DataSource.Factory {
+fun mediaDataSourceFactory(
+    baseClient: OkHttpClient,
+    referer: String? = SourceConfig.BASE_URL + "/",
+): DataSource.Factory {
     val callFactory = baseClient.newBuilder()
         .cookieJar(AndroidCookieJar())
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
+    val headers = buildMap {
+        put("User-Agent", SourceConfig.DEFAULT_USER_AGENT)
+        referer?.takeIf { it.isNotBlank() }?.let { put("Referer", it) }
+    }
     return OkHttpDataSource.Factory(callFactory)
-        .setDefaultRequestProperties(
-            mapOf(
-                "Referer" to SourceConfig.BASE_URL + "/",
-                "User-Agent" to SourceConfig.DEFAULT_USER_AGENT,
-            ),
-        )
+        .setDefaultRequestProperties(headers)
 }

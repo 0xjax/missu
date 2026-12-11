@@ -24,9 +24,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -47,6 +49,7 @@ import app.missu.ui.components.LoadMoreOnScroll
 import app.missu.ui.components.LoadingHint
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.PageStateTransition
+import app.missu.ui.components.ScrollableCategoryHost
 import app.missu.ui.components.coverRim
 import app.missu.ui.components.pressScale
 import coil3.compose.AsyncImage
@@ -91,43 +94,72 @@ fun ComicListBody(
     modifier: Modifier = Modifier,
     contentTopInset: Dp = 0.dp,
     scrollToTopSignal: Int = 0,
+    topHeader: (@Composable () -> Unit)? = null,
 ) {
-    PageStateTransition(state = state, modifier = modifier) { current ->
-        when (current) {
-            ComicListUiState.Loading -> LoadingHint()
-            ComicListUiState.Empty -> EmptyHint(
-                icon = Icons.Outlined.MenuBook,
-                title = stringResource(R.string.comic_empty),
-            )
-            is ComicListUiState.Error -> ErrorHint(current.message.text(), onRetry)
-            is ComicListUiState.Content -> {
-                val gridState = rememberLazyGridState()
-                LaunchedEffect(scrollToTopSignal) {
-                    if (scrollToTopSignal > 0) gridState.animateScrollToItem(0)
+    val scrollOffsetPx = remember { mutableFloatStateOf(0f) }
+    val baseTop = contentTopInset + 12.dp
+    ScrollableCategoryHost(
+        hasHeader = topHeader != null,
+        topInset = baseTop,
+        scrollOffsetPx = { scrollOffsetPx.floatValue },
+        header = { topHeader?.invoke() },
+        modifier = modifier,
+    ) { extraTop ->
+        PageStateTransition(state = state, modifier = Modifier.fillMaxSize()) { current ->
+            when (current) {
+                ComicListUiState.Loading -> {
+                    LaunchedEffect(Unit) { scrollOffsetPx.floatValue = 0f }
+                    LoadingHint()
                 }
-                LoadMoreOnScroll(
-                    state = gridState,
-                    enabled = current.more == app.missu.ui.common.LoadMoreState.Idle,
-                    onLoadMore = onLoadMore,
-                )
-                LazyVerticalGrid(
-                    state = gridState,
-                    modifier = Modifier.fillMaxSize(),
-                    columns = GridCells.Fixed(LocalComicGridColumns.current),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = contentTopInset + 12.dp,
-                        bottom = LocalFloatingNavigationBarInset.current + 24.dp,
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    items(current.items, key = { it.id }) { comic ->
-                        ComicGridCard(comic, onClick = { onOpen(comic) })
+                ComicListUiState.Empty -> {
+                    LaunchedEffect(Unit) { scrollOffsetPx.floatValue = 0f }
+                    EmptyHint(
+                        icon = Icons.Outlined.MenuBook,
+                        title = stringResource(R.string.comic_empty),
+                    )
+                }
+                is ComicListUiState.Error -> {
+                    LaunchedEffect(Unit) { scrollOffsetPx.floatValue = 0f }
+                    ErrorHint(current.message.text(), onRetry)
+                }
+                is ComicListUiState.Content -> {
+                    val gridState = rememberLazyGridState()
+                    LaunchedEffect(scrollToTopSignal) {
+                        if (scrollToTopSignal > 0) gridState.animateScrollToItem(0)
                     }
-                    item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
-                        LoadMoreFooter(current.nextPage, current.more, onLoadMore)
+                    LaunchedEffect(gridState) {
+                        snapshotFlow {
+                            if (gridState.firstVisibleItemIndex == 0) {
+                                gridState.firstVisibleItemScrollOffset.toFloat()
+                            } else {
+                                Float.MAX_VALUE
+                            }
+                        }.collect { scrollOffsetPx.floatValue = it }
+                    }
+                    LoadMoreOnScroll(
+                        state = gridState,
+                        enabled = current.more == app.missu.ui.common.LoadMoreState.Idle,
+                        onLoadMore = onLoadMore,
+                    )
+                    LazyVerticalGrid(
+                        state = gridState,
+                        modifier = Modifier.fillMaxSize(),
+                        columns = GridCells.Fixed(LocalComicGridColumns.current),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = baseTop + extraTop,
+                            bottom = LocalFloatingNavigationBarInset.current + 24.dp,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        items(current.items, key = { it.id }) { comic ->
+                            ComicGridCard(comic, onClick = { onOpen(comic) })
+                        }
+                        item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
+                            LoadMoreFooter(current.nextPage, current.more, onLoadMore)
+                        }
                     }
                 }
             }

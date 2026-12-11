@@ -2,10 +2,11 @@ package app.missu.data.store
 
 import android.content.Context
 import androidx.core.content.edit
+import app.missu.data.video.VideoSource
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** 一条观看记录。`positionMs` 是上次播放位置，用于「继续播放」。 */
+/** 一条观看记录。`positionMs` 是上次播放位置，用于「继续播放」；旧数据无 `sourceId` 时默认归属 MissAV。 */
 data class HistoryEntry(
     val id: String,
     val title: String,
@@ -13,6 +14,8 @@ data class HistoryEntry(
     val duration: String?,
     val positionMs: Long,
     val updatedAt: Long,
+    val sourceId: String = VideoSource.MISSAV.id,
+    val episodeId: String? = null,
 )
 
 /**
@@ -25,13 +28,14 @@ class HistoryStore(context: Context) {
 
     private val prefs = context.getSharedPreferences("missu:history", Context.MODE_PRIVATE)
 
-    fun get(id: String): HistoryEntry? = readAll().firstOrNull { it.id == id }
+    fun get(id: String, sourceId: String = VideoSource.MISSAV.id): HistoryEntry? =
+        readAll().firstOrNull { it.id == id && it.sourceId == sourceId }
 
     fun recent(limit: Int = DEFAULT_LIMIT): List<HistoryEntry> =
         readAll().sortedByDescending { it.updatedAt }.take(limit)
 
     fun record(entry: HistoryEntry) {
-        val others = readAll().filterNot { it.id == entry.id }
+        val others = readAll().filterNot { it.id == entry.id && it.sourceId == entry.sourceId }
         val next = (listOf(entry) + others).sortedByDescending { it.updatedAt }.take(MAX_ENTRIES)
         writeAll(next)
     }
@@ -52,6 +56,8 @@ class HistoryStore(context: Context) {
                     duration = json.optString("duration").ifEmpty { null },
                     positionMs = json.optLong("positionMs"),
                     updatedAt = json.optLong("updatedAt"),
+                    sourceId = json.optString("sourceId").ifEmpty { VideoSource.MISSAV.id },
+                    episodeId = json.optString("episodeId").ifEmpty { null },
                 )
             }
         }.getOrDefault(emptyList())
@@ -68,6 +74,8 @@ class HistoryStore(context: Context) {
                     put("duration", entry.duration.orEmpty())
                     put("positionMs", entry.positionMs)
                     put("updatedAt", entry.updatedAt)
+                    put("sourceId", entry.sourceId)
+                    put("episodeId", entry.episodeId.orEmpty())
                 },
             )
         }

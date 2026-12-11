@@ -46,6 +46,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.missu.data.api.LocalAppDependencies
+import app.missu.data.api.SourceConfig
 import app.missu.data.model.SeekPreviewSpec
 import app.missu.data.store.SettingsStore
 import kotlin.math.abs
@@ -106,6 +107,7 @@ fun ExoVideoPlayer(
     onToggleFullscreen: () -> Unit = {},
     initialPositionMs: Long = 0L,
     seekPreview: SeekPreviewSpec? = null,
+    referer: String? = SourceConfig.BASE_URL + "/",
     onPositionReport: ((Long) -> Unit)? = null,
     onPlayerAvailable: (Player?) -> Unit = {},
     // NOTE: 第一帧真正出画。上层（详情页）要靠它决定什么时候撤掉封面：
@@ -139,9 +141,9 @@ fun ExoVideoPlayer(
     // NOTE: seek 之后的静默窗口（对齐 legacy 的 `seekingRef`）：seek 会让播放器短暂报 paused，
     // 那是加载不是用户暂停，这段时间内不认它，播放键图标才不会闪。
     var seekingUntil by remember { mutableLongStateOf(0L) }
-    val player = remember {
+    val player = remember(referer) {
         ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(mediaDataSourceFactory(httpClient)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(mediaDataSourceFactory(httpClient, referer)))
             .setSeekBackIncrementMs(SEEK_STEP_MS)
             .setSeekForwardIncrementMs(SEEK_STEP_MS)
             .build()

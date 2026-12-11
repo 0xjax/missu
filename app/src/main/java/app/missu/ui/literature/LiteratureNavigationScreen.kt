@@ -14,6 +14,8 @@ import androidx.compose.ui.res.stringResource
 import app.missu.R
 import app.missu.data.literature.LiteratureFilter
 import app.missu.data.literature.LiteratureSort
+import app.missu.ui.components.CategoryBarItem
+import app.missu.ui.components.CategoryFilterBar
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.FloatingPageHeader
 import app.missu.ui.components.LiquidGlassIsland
@@ -71,6 +73,10 @@ fun LiteratureNavigationScreen(
         },
     ) { searchAction ->
         Box(Modifier.fillMaxSize()) {
+            val browseFilters = LiteratureFilter.entries.filterNot { it == LiteratureFilter.FAVORITES }
+            val filterItems = browseFilters.map { item ->
+                CategoryBarItem(id = item.name, label = stringResource(item.labelRes()))
+            }
             LiteratureList(
                 state = literatureState,
                 favorites = favorites,
@@ -81,6 +87,17 @@ fun LiteratureNavigationScreen(
                 modifier = Modifier.searchGlassSource(),
                 scrollToTopSignal = scrollToTopSignal,
                 contentTopInset = LocalSearchBarInset.current,
+                topHeader = {
+                    CategoryFilterBar(
+                        items = filterItems,
+                        selectedId = filter.name,
+                        onSelect = { id ->
+                            browseFilters.firstOrNull { it.name == id }?.let { next ->
+                                if (next != filter) onFilterChange(next)
+                            }
+                        },
+                    )
+                },
             )
             val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             FloatingPageHeader(
@@ -100,16 +117,6 @@ fun LiteratureNavigationScreen(
                                         selected = sort,
                                         onSelect = { value ->
                                             if (value != null && value != sort) onSortChange(value)
-                                            dismiss()
-                                        },
-                                        optionLabel = { stringResource(it.labelRes()) },
-                                    )
-                                    ToolbarRadioGroup(
-                                        title = stringResource(R.string.literature_filter_title),
-                                        options = LiteratureFilter.entries.filterNot { it == LiteratureFilter.FAVORITES },
-                                        selected = filter,
-                                        onSelect = { value ->
-                                            if (value != null && value != filter) onFilterChange(value)
                                             dismiss()
                                         },
                                         optionLabel = { stringResource(it.labelRes()) },

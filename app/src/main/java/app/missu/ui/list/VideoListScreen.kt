@@ -33,6 +33,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -55,6 +58,7 @@ import app.missu.ui.components.LiquidGlassIsland
 import app.missu.ui.components.LiquidToolbar
 import app.missu.ui.components.PageStateTransition
 import app.missu.ui.components.PageTopBar
+import app.missu.ui.components.ScrollableCategoryHost
 import app.missu.ui.components.VideoGridCard
 import app.missu.ui.search.LocalSearchBarInset
 import app.missu.ui.search.PageToolbarHeight
@@ -140,6 +144,7 @@ fun VideoListContent(
     libraryAction: (@Composable () -> Unit)? = null,
     showControls: Boolean = true,
     scrollToTopSignal: Int = 0,
+    topHeader: (@Composable () -> Unit)? = null,
 ) {
     Column(modifier) {
         if (showControls) {
@@ -164,6 +169,7 @@ fun VideoListContent(
             onLoadMore = onLoadMore,
             onOpen = onOpen,
             modifier = Modifier.weight(1f),
+            topHeader = topHeader,
         )
     }
 }
@@ -250,54 +256,81 @@ fun VideoListBody(
     onOpen: (id: String, thumbnail: String?) -> Unit,
     modifier: Modifier = Modifier,
     scrollToTopSignal: Int = 0,
+    topHeader: (@Composable () -> Unit)? = null,
 ) {
-    PageStateTransition(state = state, modifier = modifier) { current ->
-        when (current) {
-            VideoListUiState.Loading -> LoadingHint()
-
-            VideoListUiState.Empty -> EmptyHint(
-                icon = Icons.AutoMirrored.Outlined.List,
-                title = stringResource(R.string.list_empty_title),
-            )
-
-            is VideoListUiState.Error -> ErrorHint(current.message.text(), onRetry)
-
-            is VideoListUiState.Content -> {
-                val gridState = rememberLazyGridState()
-                LaunchedEffect(scrollToTopSignal) {
-                    if (scrollToTopSignal > 0) gridState.animateScrollToItem(0)
+    val scrollOffsetPx = remember { mutableFloatStateOf(0f) }
+    val baseTop = LocalSearchBarInset.current + 12.dp
+    ScrollableCategoryHost(
+        hasHeader = topHeader != null,
+        topInset = baseTop,
+        scrollOffsetPx = { scrollOffsetPx.floatValue },
+        header = { topHeader?.invoke() },
+        modifier = modifier,
+    ) { extraTop ->
+        PageStateTransition(state = state, modifier = Modifier.fillMaxSize()) { current ->
+            when (current) {
+                VideoListUiState.Loading -> {
+                    LaunchedEffect(Unit) { scrollOffsetPx.floatValue = 0f }
+                    LoadingHint()
                 }
-                LoadMoreOnScroll(
-                    state = gridState,
-                    enabled = current.more == LoadMoreState.Idle,
-                    onLoadMore = onLoadMore,
-                )
-                LazyVerticalGrid(
-                    state = gridState,
-                    modifier = Modifier.fillMaxSize(),
-                    columns = GridCells.Fixed(LocalVideoListColumns.current),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = LocalSearchBarInset.current + 12.dp,
-                        bottom = LocalFloatingNavigationBarInset.current + 32.dp,
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    items(items = current.videos, key = { it.id + it.pageUrl }) { video ->
-                        VideoGridCard(video = video, onClick = { onOpen(video.id, video.thumbnailUrl) })
-                    }
 
-                    // NOTE: 脚注无条件存在（到底时它自己变成「没有更多了」），所以最后一个 item 的
-                    // index 永远是 total-1，自动加载的判定不用为「有没有脚注」分两种情形。
-                    item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
-                        LoadMoreFooter(
-                            nextPage = current.nextPage,
-                            state = current.more,
-                            onRetry = onLoadMore,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                VideoListUiState.Empty -> {
+                    LaunchedEffect(Unit) { scrollOffsetPx.floatValue = 0f }
+                    EmptyHint(
+                        icon = Icons.AutoMirrored.Outlined.List,
+                        title = stringResource(R.string.list_empty_title),
+                    )
+                }
+
+                is VideoListUiState.Error -> {
+                    LaunchedEffect(Unit) { scrollOffsetPx.floatValue = 0f }
+                    ErrorHint(current.message.text(), onRetry)
+                }
+
+                is VideoListUiState.Content -> {
+                    val gridState = rememberLazyGridState()
+                    LaunchedEffect(scrollToTopSignal) {
+                        if (scrollToTopSignal > 0) gridState.animateScrollToItem(0)
+                    }
+                    LaunchedEffect(gridState) {
+                        snapshotFlow {
+                            if (gridState.firstVisibleItemIndex == 0) {
+                                gridState.firstVisibleItemScrollOffset.toFloat()
+                            } else {
+                                Float.MAX_VALUE
+                            }
+                        }.collect { scrollOffsetPx.floatValue = it }
+                    }
+                    LoadMoreOnScroll(
+                        state = gridState,
+                        enabled = current.more == LoadMoreState.Idle,
+                        onLoadMore = onLoadMore,
+                    )
+                    LazyVerticalGrid(
+                        state = gridState,
+                        modifier = Modifier.fillMaxSize(),
+                        columns = GridCells.Fixed(LocalVideoListColumns.current),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = baseTop + extraTop,
+                            bottom = LocalFloatingNavigationBarInset.current + 32.dp,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        items(items = current.videos, key = { it.id + it.pageUrl }) { video ->
+                            VideoGridCard(video = video, onClick = { onOpen(video.id, video.thumbnailUrl) })
+                        }
+
+                        item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
+                            LoadMoreFooter(
+                                nextPage = current.nextPage,
+                                state = current.more,
+                                onRetry = onLoadMore,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
             }

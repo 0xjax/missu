@@ -42,6 +42,8 @@ import androidx.compose.material.icons.outlined.Face
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -55,10 +57,12 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,6 +76,10 @@ import app.missu.data.api.VideoListOptions
 import app.missu.data.model.DirectoryItem
 import app.missu.data.model.NavGroup
 import app.missu.data.model.NavItem
+import app.missu.data.video.VideoCategory
+import app.missu.data.video.VideoSource
+import app.missu.ui.components.CategoryBarItem
+import app.missu.ui.components.CategoryFilterBar
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ErrorHint
 import app.missu.ui.components.ExpressiveIconBadge
@@ -81,6 +89,7 @@ import app.missu.ui.components.LoadMoreFooter
 import app.missu.ui.components.LoadMoreOnScroll
 import app.missu.ui.components.LoadingHint
 import app.missu.ui.components.LocalFloatingNavigationBarInset
+import app.missu.ui.components.ScrollableCategoryHost
 import app.missu.ui.common.LoadMoreState
 import app.missu.ui.common.text
 import app.missu.ui.list.ToolbarOptionsButton
@@ -99,12 +108,10 @@ import app.missu.ui.search.PageToolbarHeight
 import app.missu.ui.search.searchGlassSource
 import coil3.compose.AsyncImage
 
-/** 影片一级页默认入口：只呈现安静的分类选择，不预拉封面，点击后推入对应二级浏览页。 */
+/** 影片一级页默认入口：与阅读同构，呈现安静的四类内容定位选择，不预拉封面，点击后推入对应二级多源浏览页。 */
 @Composable
 fun VideoHomeScreen(
-    searchAction: @Composable () -> Unit,
-    libraryAction: @Composable () -> Unit,
-    onSelect: (VideoSection) -> Unit,
+    onSelectCategory: (VideoCategory) -> Unit,
     modifier: Modifier = Modifier,
     scrollToTopSignal: Int = 0,
 ) {
@@ -112,7 +119,7 @@ fun VideoHomeScreen(
     Box(modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().searchGlassSource()) {
             VideoChoiceContent(
-                onSelect = onSelect,
+                onSelectCategory = onSelectCategory,
                 scrollToTopSignal = scrollToTopSignal,
                 topInset = statusTop + PageToolbarHeight + 16.dp,
             )
@@ -120,10 +127,6 @@ fun VideoHomeScreen(
         FloatingPageHeader(
             statusTop = statusTop,
             title = stringResource(R.string.nav_videos),
-            actions = {
-                LiquidGlassIsland { searchAction() }
-                LiquidGlassIsland { libraryAction() }
-            },
         )
     }
 }
@@ -137,7 +140,10 @@ fun VideoHomeScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VideoNavigationScreen(
-    initialSection: VideoSection,
+    sources: List<VideoSource>,
+    currentSource: VideoSource,
+    onSourceChange: (VideoSource) -> Unit,
+    initialSection: VideoSection = VideoSection.HOT,
     states: Map<String, DirectoryUiState>,
     searchAction: @Composable () -> Unit,
     libraryAction: @Composable () -> Unit,
@@ -167,11 +173,24 @@ fun VideoNavigationScreen(
     modifier: Modifier = Modifier,
     scrollToTopSignal: Int = 0,
 ) {
-    val tabs = VideoChoiceSections
+    val tabs = MissavSections
     var tabIndex by rememberSaveable(initialSection) {
         mutableIntStateOf(tabs.indexOf(initialSection).coerceAtLeast(0))
     }
     val tab = tabs[tabIndex]
+    val sectionItems = tabs.map { section ->
+        CategoryBarItem(id = section.kind, label = stringResource(section.labelRes))
+    }
+    val sectionBar: @Composable () -> Unit = {
+        CategoryFilterBar(
+            items = sectionItems,
+            selectedId = tab.kind,
+            onSelect = { kind ->
+                val idx = tabs.indexOfFirst { it.kind == kind }
+                if (idx >= 0) tabIndex = idx
+            },
+        )
+    }
 
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().searchGlassSource()) {
@@ -189,8 +208,6 @@ fun VideoNavigationScreen(
         }
 
         if (tab == VideoSection.HOT) {
-            // NOTE: 热门就是 `/today-hot` 这面列表本身——今日 / 本周 / 本月只是它的三个排序取值，
-            // 所以这里不另造一套「周期」结构，直接用列表页那一行口径（栏目 + 排序 + 过滤菜单）。
             VideoListContent(
                 state = hotState,
                 sort = hotSort,
@@ -206,6 +223,7 @@ fun VideoNavigationScreen(
                 modifier = Modifier.fillMaxSize(),
                 showControls = false,
                 scrollToTopSignal = scrollToTopSignal,
+                topHeader = sectionBar,
             )
         } else if (tab == VideoSection.CHANNELS) {
             ChannelsContent(
@@ -213,70 +231,96 @@ fun VideoNavigationScreen(
                 onRetry = onChannelsRetry,
                 onOpen = onOpen,
                 scrollToTopSignal = scrollToTopSignal,
+                topHeader = sectionBar,
             )
-        } else when (val state = states[tab.kind]) {
-            null, DirectoryUiState.Loading -> LoadingHint()
-
-            DirectoryUiState.Empty -> EmptyHint(
-                icon = Icons.AutoMirrored.Outlined.List,
-                title = stringResource(R.string.list_empty_title),
-            )
-
-            is DirectoryUiState.Error -> ErrorHint(state.message.text(), onRetry = { onLoad(tab.kind) })
-
-            // NOTE: 下拉刷新只包住有内容的这一支：Loading / Empty / Error 三支本来就有自己的重试入口，
-            // 给不可滚动的空态套下手势没有意义。
-            is DirectoryUiState.Content -> PullToRefreshBox(
-                isRefreshing = tab.kind in refreshingKinds,
-                onRefresh = { onRefresh(tab.kind) },
+        } else {
+            val scrollOffsetPx = remember(tab.kind) { mutableFloatStateOf(0f) }
+            val baseTop = LocalSearchBarInset.current + 12.dp
+            ScrollableCategoryHost(
+                hasHeader = true,
+                topInset = baseTop,
+                scrollOffsetPx = { scrollOffsetPx.floatValue },
+                header = sectionBar,
                 modifier = Modifier.fillMaxSize(),
-            ) {
-                // NOTE: 女优带头像走双列卡片，类型/厂商没有头像图，走三列文字块——两者都是一屏多放 60% 的密度。
-                val actresses = tab == VideoSection.ACTRESSES
-                // NOTE: 站点的 `/genres` 索引里没有 VR（实测翻到第 2 页也没有），但 `/genres/VR`
-                // 是正常类型页。按「它是类型」补一格，而不是给它另开一个维度。
-                val gridItems = if (tab == VideoSection.GENRES) {
-                    listOf(VideoPins.vrGenre) +
-                        state.items.filterNot { it.path == VideoPins.vrGenre.path }
-                } else {
-                    state.items
-                }
-                val gridState = rememberLazyGridState()
-                LaunchedEffect(scrollToTopSignal) {
-                    if (scrollToTopSignal > 0) gridState.animateScrollToItem(0)
-                }
-                LoadMoreOnScroll(
-                    state = gridState,
-                    enabled = state.more == LoadMoreState.Idle,
-                    onLoadMore = { onLoadMore(tab.kind) },
-                )
-                LazyVerticalGrid(
-                    state = gridState,
-                    modifier = Modifier.fillMaxSize(),
-                    columns = GridCells.Fixed(if (actresses) 2 else 3),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = LocalSearchBarInset.current + 8.dp,
-                        bottom = LocalFloatingNavigationBarInset.current + 8.dp,
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (actresses) 4.dp else 8.dp),
-                ) {
-                    items(items = gridItems, key = { it.path }) { item ->
-                        if (actresses) {
-                            ActressCell(item = item, onClick = { onOpen(item.path, item.name) })
-                        } else {
-                            DirectoryTextCell(item = item, onClick = { onOpen(item.path, item.name) })
-                        }
+            ) { extraTop ->
+                when (val state = states[tab.kind]) {
+                    null, DirectoryUiState.Loading -> {
+                        LaunchedEffect(tab.kind) { scrollOffsetPx.floatValue = 0f }
+                        LoadingHint()
                     }
 
-                    item(key = "more-${tab.kind}", span = { GridItemSpan(maxLineSpan) }) {
-                        LoadMoreFooter(
-                            nextPage = state.nextPage,
-                            state = state.more,
-                            onRetry = { onLoadMore(tab.kind) },
+                    DirectoryUiState.Empty -> {
+                        LaunchedEffect(tab.kind) { scrollOffsetPx.floatValue = 0f }
+                        EmptyHint(
+                            icon = Icons.AutoMirrored.Outlined.List,
+                            title = stringResource(R.string.list_empty_title),
                         )
+                    }
+
+                    is DirectoryUiState.Error -> {
+                        LaunchedEffect(tab.kind) { scrollOffsetPx.floatValue = 0f }
+                        ErrorHint(state.message.text(), onRetry = { onLoad(tab.kind) })
+                    }
+
+                    is DirectoryUiState.Content -> PullToRefreshBox(
+                        isRefreshing = tab.kind in refreshingKinds,
+                        onRefresh = { onRefresh(tab.kind) },
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        val actresses = tab == VideoSection.ACTRESSES
+                        val gridItems = if (tab == VideoSection.GENRES) {
+                            listOf(VideoPins.vrGenre) +
+                                state.items.filterNot { it.path == VideoPins.vrGenre.path }
+                        } else {
+                            state.items
+                        }
+                        val gridState = rememberLazyGridState()
+                        LaunchedEffect(scrollToTopSignal) {
+                            if (scrollToTopSignal > 0) gridState.animateScrollToItem(0)
+                        }
+                        LaunchedEffect(gridState) {
+                            snapshotFlow {
+                                if (gridState.firstVisibleItemIndex == 0) {
+                                    gridState.firstVisibleItemScrollOffset.toFloat()
+                                } else {
+                                    Float.MAX_VALUE
+                                }
+                            }.collect { scrollOffsetPx.floatValue = it }
+                        }
+                        LoadMoreOnScroll(
+                            state = gridState,
+                            enabled = state.more == LoadMoreState.Idle,
+                            onLoadMore = { onLoadMore(tab.kind) },
+                        )
+                        LazyVerticalGrid(
+                            state = gridState,
+                            modifier = Modifier.fillMaxSize(),
+                            columns = GridCells.Fixed(if (actresses) 2 else 3),
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = baseTop + extraTop,
+                                bottom = LocalFloatingNavigationBarInset.current + 8.dp,
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (actresses) 4.dp else 8.dp),
+                        ) {
+                            items(items = gridItems, key = { it.path }) { item ->
+                                if (actresses) {
+                                    ActressCell(item = item, onClick = { onOpen(item.path, item.name) })
+                                } else {
+                                    DirectoryTextCell(item = item, onClick = { onOpen(item.path, item.name) })
+                                }
+                            }
+
+                            item(key = "more-${tab.kind}", span = { GridItemSpan(maxLineSpan) }) {
+                                LoadMoreFooter(
+                                    nextPage = state.nextPage,
+                                    state = state.more,
+                                    onRetry = { onLoadMore(tab.kind) },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -288,10 +332,13 @@ fun VideoNavigationScreen(
             statusTop = statusTop,
             onBack = onBack,
             titleSlot = {
-                VideoSectionControl(
-                    selected = tab,
-                    options = tabs,
-                    onSelect = { section -> tabIndex = tabs.indexOf(section).coerceAtLeast(0) },
+                VideoOptionMenu(
+                    text = currentSource.displayName,
+                    options = sources,
+                    selected = currentSource,
+                    onSelect = onSourceChange,
+                    optionLabel = { it.displayName },
+                    titleStyle = true,
                 )
             },
             actions = {
@@ -354,18 +401,18 @@ fun VideoNavigationScreen(
 }
 }
 
-private val VideoChoiceSections = listOf(
+private val MissavSections = listOf(
+    VideoSection.HOT,
     VideoSection.ACTRESSES,
     VideoSection.GENRES,
     VideoSection.MAKERS,
     VideoSection.CHANNELS,
-    VideoSection.HOT,
 )
 
-/** 默认入口只呈现选择，不取回封面。 */
+/** 影片 L2 定位大类入口：默认安静呈现，不取回远程封面。 */
 @Composable
 private fun VideoChoiceContent(
-    onSelect: (VideoSection) -> Unit,
+    onSelectCategory: (VideoCategory) -> Unit,
     scrollToTopSignal: Int,
     topInset: androidx.compose.ui.unit.Dp,
 ) {
@@ -400,40 +447,41 @@ private fun VideoChoiceContent(
                 )
             }
         }
-        item(key = "sections-group") {
+        item(key = "categories-group") {
             GroupSurface {
-                VideoChoiceSections.forEachIndexed { index, section ->
+                VideoCategory.entries.forEachIndexed { index, category ->
                     if (index > 0) GroupDivider(start = 74.dp)
-                    val (icon, shape, tone) = when (section) {
-                        VideoSection.ACTRESSES -> Triple(
-                            Icons.Outlined.Face,
+                    val (icon, shape, tone) = when (category) {
+                        VideoCategory.MOVIES_TV -> Triple(
+                            Icons.Outlined.Movie,
                             MaterialShapes.Cookie9Sided.toShape(),
                             MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer,
                         )
-                        VideoSection.GENRES -> Triple(
-                            Icons.Outlined.Category,
+                        VideoCategory.ANIME -> Triple(
+                            Icons.Outlined.LiveTv,
                             MaterialShapes.Clover4Leaf.toShape(),
                             MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer,
                         )
-                        VideoSection.MAKERS -> Triple(
-                            Icons.Outlined.Movie,
+                        VideoCategory.DOCUMENTARY_OPEN -> Triple(
+                            Icons.Outlined.School,
                             MaterialShapes.Arch.toShape(),
                             MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer,
                         )
-                        VideoSection.CHANNELS -> Triple(
-                            Icons.Outlined.LiveTv,
-                            MaterialShapes.Sunny.toShape(),
+                        VideoCategory.ADULT -> Triple(
+                            Icons.Outlined.VideoLibrary,
+                            MaterialShapes.SoftBurst.toShape(),
                             MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer,
                         )
-                        else -> Triple(
-                            Icons.Outlined.LocalFireDepartment,
-                            MaterialShapes.SoftBurst.toShape(),
-                            MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
+                    }
+                    val (titleRes, subtitleRes) = when (category) {
+                        VideoCategory.MOVIES_TV -> R.string.video_category_movies_tv to R.string.video_category_movies_tv_subtitle
+                        VideoCategory.ANIME -> R.string.video_category_anime to R.string.video_category_anime_subtitle
+                        VideoCategory.DOCUMENTARY_OPEN -> R.string.video_category_documentary to R.string.video_category_documentary_subtitle
+                        VideoCategory.ADULT -> R.string.video_category_adult to R.string.video_category_adult_subtitle
                     }
                     val interactionSource = remember { MutableInteractionSource() }
                     Surface(
-                        onClick = { onSelect(section) },
+                        onClick = { onSelectCategory(category) },
                         interactionSource = interactionSource,
                         color = androidx.compose.ui.graphics.Color.Transparent,
                         modifier = Modifier.fillMaxWidth().pressScale(interactionSource, pressedScale = 0.985f),
@@ -451,11 +499,20 @@ private fun VideoChoiceContent(
                                 size = 44.dp,
                                 iconSize = 21.dp,
                             )
-                            Text(
-                                text = stringResource(section.labelRes),
-                                style = MaterialTheme.typography.titleMedium,
+                            Column(
                                 modifier = Modifier.weight(1f),
-                            )
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(titleRes),
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                Text(
+                                    text = stringResource(subtitleRes),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                             Icon(
                                 imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                                 contentDescription = null,
@@ -498,16 +555,39 @@ private fun ChannelsContent(
     onRetry: () -> Unit,
     onOpen: (path: String, title: String) -> Unit,
     scrollToTopSignal: Int,
+    topHeader: (@Composable () -> Unit)? = null,
 ) {
     when (state) {
-        ChannelsUiState.Loading -> LoadingHint()
+        ChannelsUiState.Loading -> Column(Modifier.fillMaxSize()) {
+            if (topHeader != null) {
+                Spacer(Modifier.height(LocalSearchBarInset.current + 12.dp))
+                Box(Modifier.padding(horizontal = 16.dp)) { topHeader() }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) { LoadingHint() }
+        }
 
-        ChannelsUiState.Empty -> EmptyHint(
-            icon = Icons.AutoMirrored.Outlined.List,
-            title = stringResource(R.string.list_empty_title),
-        )
+        ChannelsUiState.Empty -> Column(Modifier.fillMaxSize()) {
+            if (topHeader != null) {
+                Spacer(Modifier.height(LocalSearchBarInset.current + 12.dp))
+                Box(Modifier.padding(horizontal = 16.dp)) { topHeader() }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                EmptyHint(
+                    icon = Icons.AutoMirrored.Outlined.List,
+                    title = stringResource(R.string.list_empty_title),
+                )
+            }
+        }
 
-        is ChannelsUiState.Error -> ErrorHint(state.message.text(), onRetry)
+        is ChannelsUiState.Error -> Column(Modifier.fillMaxSize()) {
+            if (topHeader != null) {
+                Spacer(Modifier.height(LocalSearchBarInset.current + 12.dp))
+                Box(Modifier.padding(horizontal = 16.dp)) { topHeader() }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                ErrorHint(state.message.text(), onRetry)
+            }
+        }
 
         is ChannelsUiState.Content -> {
             val liveTitle = stringResource(R.string.video_channels_live)
@@ -522,11 +602,16 @@ private fun ChannelsContent(
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = LocalSearchBarInset.current + 8.dp,
+                    top = LocalSearchBarInset.current + 12.dp,
                     bottom = LocalFloatingNavigationBarInset.current + 8.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (topHeader != null) {
+                    item(key = "l4-bar") {
+                        topHeader()
+                    }
+                }
                 groups.forEach { group ->
                     item(key = "group-${group.title}") {
                         Text(

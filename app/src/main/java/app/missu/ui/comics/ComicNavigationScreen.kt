@@ -38,9 +38,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.missu.R
 import app.missu.data.comic.ComicFeed
+import app.missu.data.comic.ComicFilterGroup
 import app.missu.data.comic.ComicSource
-import app.missu.data.comic.KalamCategory
 import app.missu.ui.common.text
+import app.missu.ui.components.CategoryBarItem
+import app.missu.ui.components.CategoryFilterBar
 import app.missu.ui.components.FloatingPageHeader
 import app.missu.ui.components.LiquidGlassIsland
 import app.missu.ui.components.LocalAdditionalContentInset
@@ -58,7 +60,7 @@ import app.missu.ui.search.searchGlassSource
 fun ComicNavigationScreen(
     source: ComicSource,
     feed: ComicFeed,
-    category: KalamCategory,
+    browseFilters: List<ComicFilterGroup>,
     state: ComicListUiState,
     searchState: ComicListUiState,
     aggregateSearchState: Map<ComicSource, ComicListUiState>,
@@ -67,7 +69,7 @@ fun ComicNavigationScreen(
     recent: List<String>,
     onSourceChange: (ComicSource) -> Unit,
     onFeedChange: (ComicFeed) -> Unit,
-    onCategoryChange: (KalamCategory) -> Unit,
+    onBrowseFilterChange: (String, String) -> Unit,
     onLoad: () -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
@@ -84,7 +86,7 @@ fun ComicNavigationScreen(
     modifier: Modifier = Modifier,
     scrollToTopSignal: Int = 0,
 ) {
-    LaunchedEffect(source, feed, category) { onLoad() }
+    LaunchedEffect(source, feed) { onLoad() }
     SearchHostShell(
         searching = keyword.isNotBlank(),
         onSearch = onSearch,
@@ -106,11 +108,11 @@ fun ComicNavigationScreen(
                 scrollToTopSignal = scrollToTopSignal,
                 source = source,
                 feed = feed,
-                category = category,
+                filters = browseFilters,
                 state = state,
                 onSourceChange = onSourceChange,
                 onFeedChange = onFeedChange,
-                onCategoryChange = onCategoryChange,
+                onFilterChange = onBrowseFilterChange,
                 onRetry = onRetry,
                 onLoadMore = onLoadMore,
                 onOpen = onOpen,
@@ -144,11 +146,11 @@ private fun ComicBrowseContent(
     scrollToTopSignal: Int,
     source: ComicSource,
     feed: ComicFeed,
-    category: KalamCategory,
+    filters: List<ComicFilterGroup>,
     state: ComicListUiState,
     onSourceChange: (ComicSource) -> Unit,
     onFeedChange: (ComicFeed) -> Unit,
-    onCategoryChange: (KalamCategory) -> Unit,
+    onFilterChange: (String, String) -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onOpen: (ComicSource, String) -> Unit,
@@ -156,6 +158,12 @@ private fun ComicBrowseContent(
     searchAction: @Composable () -> Unit,
     onBack: (() -> Unit)? = null,
 ) {
+    val primaryFilter = filters.firstOrNull { it.primary } ?: filters.firstOrNull()
+    val secondaryFilters = if (primaryFilter != null) {
+        filters.filterNot { it.id == primaryFilter.id }
+    } else {
+        filters
+    }
     Box(Modifier.fillMaxSize()) {
         ComicListBody(
             state = state,
@@ -165,14 +173,23 @@ private fun ComicBrowseContent(
             modifier = Modifier.searchGlassSource(),
             contentTopInset = LocalSearchBarInset.current,
             scrollToTopSignal = scrollToTopSignal,
+            topHeader = primaryFilter?.takeIf { it.options.size > 1 }?.let { group ->
+                {
+                    CategoryFilterBar(
+                        items = group.options.map { CategoryBarItem(it.id, it.title) },
+                        selectedId = group.selected,
+                        onSelect = { optionId -> onFilterChange(group.id, optionId) },
+                    )
+                }
+            },
         )
         ComicToolbar(
             source = source,
             feed = feed,
-            category = category,
+            filters = secondaryFilters,
             onSourceChange = onSourceChange,
             onFeedChange = onFeedChange,
-            onCategoryChange = onCategoryChange,
+            onFilterChange = onFilterChange,
             libraryAction = libraryAction,
             searchAction = searchAction,
             onBack = onBack,
@@ -339,10 +356,10 @@ private fun ComicAggregateResults(
 private fun BoxScope.ComicToolbar(
     source: ComicSource,
     feed: ComicFeed?,
-    category: KalamCategory,
+    filters: List<ComicFilterGroup>,
     onSourceChange: (ComicSource) -> Unit,
     onFeedChange: (ComicFeed) -> Unit,
-    onCategoryChange: (KalamCategory) -> Unit,
+    onFilterChange: (String, String) -> Unit,
     libraryAction: @Composable () -> Unit,
     searchAction: @Composable () -> Unit,
     onBack: (() -> Unit)? = null,
@@ -366,10 +383,11 @@ private fun BoxScope.ComicToolbar(
             LiquidGlassIsland { searchAction() }
             LiquidGlassIsland {
                 Row {
-                    if (feed != null && (source.supportsLatest || source == ComicSource.KALAM)) {
+                    val hasOptions = (feed != null && source.supportsLatest) || filters.isNotEmpty()
+                    if (hasOptions) {
                         ToolbarOptionsButton { dismiss ->
                             ToolbarOptionsSheet {
-                                if (source.supportsLatest) {
+                                if (feed != null && source.supportsLatest) {
                                     ToolbarRadioGroup(
                                         title = stringResource(R.string.comic_feed_title),
                                         options = ComicFeed.entries,
@@ -383,16 +401,16 @@ private fun BoxScope.ComicToolbar(
                                         },
                                     )
                                 }
-                                if (source == ComicSource.KALAM) {
+                                filters.forEach { group ->
                                     ToolbarRadioGroup(
-                                        title = stringResource(R.string.comic_category_title),
-                                        options = KalamCategory.entries,
-                                        selected = category,
+                                        title = group.title,
+                                        options = group.options,
+                                        selected = group.options.firstOrNull { it.id == group.selected },
                                         onSelect = { value ->
-                                            value?.let(onCategoryChange)
+                                            value?.let { onFilterChange(group.id, it.id) }
                                             dismiss()
                                         },
-                                        optionLabel = { stringResource(it.labelRes) },
+                                        optionLabel = { it.title },
                                     )
                                 }
                             }
@@ -409,14 +427,4 @@ private val ComicSearchScope.labelRes: Int
     get() = when (this) {
         ComicSearchScope.CURRENT -> R.string.comic_search_current_source
         ComicSearchScope.ALL -> R.string.comic_search_all_sources
-    }
-
-private val KalamCategory.labelRes: Int
-    get() = when (this) {
-        KalamCategory.ALL -> R.string.comic_category_all
-        KalamCategory.KOREAN -> R.string.comic_category_korean
-        KalamCategory.JAPANESE -> R.string.comic_category_japanese
-        KalamCategory.CHINESE -> R.string.comic_category_chinese
-        KalamCategory.WESTERN -> R.string.comic_category_western
-        KalamCategory.OTHER -> R.string.comic_category_other
     }
