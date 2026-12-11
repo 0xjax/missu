@@ -119,18 +119,18 @@ class SettingsStore(context: Context) {
         prefs.edit { putBoolean(KEY_SINGLE_COLUMN_VIDEOS, enabled) }
     }
 
-    /** 漫画卡片列数，默认三列。 */
-    fun comicColumns(): Int = prefs.getInt(KEY_COMIC_COLUMNS, 3).coerceIn(2, 3)
+    /** 漫画卡片列数（1 = 详情卡，2 = 双列，3 = 三列），默认三列。 */
+    fun comicColumns(): Int = prefs.getInt(KEY_COMIC_COLUMNS, 3).coerceIn(1, 3)
 
     fun setComicColumns(value: Int) {
-        prefs.edit { putInt(KEY_COMIC_COLUMNS, value.coerceIn(2, 3)) }
+        prefs.edit { putInt(KEY_COMIC_COLUMNS, value.coerceIn(1, 3)) }
     }
 
-    /** 小说卡片列数，默认三列。 */
-    fun novelColumns(): Int = prefs.getInt(KEY_NOVEL_COLUMNS, 3).coerceIn(2, 3)
+    /** 小说卡片列数（1 = 书刊详情卡，2 = 双列，3 = 三列），默认三列。 */
+    fun novelColumns(): Int = prefs.getInt(KEY_NOVEL_COLUMNS, 3).coerceIn(1, 3)
 
     fun setNovelColumns(value: Int) {
-        prefs.edit { putInt(KEY_NOVEL_COLUMNS, value.coerceIn(2, 3)) }
+        prefs.edit { putInt(KEY_NOVEL_COLUMNS, value.coerceIn(1, 3)) }
     }
 
     fun continuousReminderEnabled(): Boolean = prefs.getBoolean(KEY_CONTINUOUS_REMINDER_ENABLED, false)

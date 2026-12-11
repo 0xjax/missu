@@ -57,7 +57,7 @@ fun NovelAggregateResults(
     onViewAll: (NovelSource) -> Unit,
     onRetry: (NovelSource) -> Unit,
 ) {
-    val columns = LocalNovelGridColumns.current
+    val columns = LocalNovelGridColumns.current.coerceIn(1, 3)
     val gridState = rememberLazyGridState()
     LaunchedEffect(scrollToTopSignal) {
         if (scrollToTopSignal > 0) gridState.animateScrollToItem(0)
@@ -73,7 +73,7 @@ fun NovelAggregateResults(
             bottom = LocalFloatingNavigationBarInset.current + 24.dp,
         ),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(if (columns == 1) 12.dp else 16.dp),
     ) {
         NovelSource.entries.filter { it.supportsSearch }.forEach { source ->
             val state = states[source] ?: NovelListUiState.Loading
@@ -121,10 +121,14 @@ fun NovelAggregateResults(
                     }
                 }
                 is NovelListUiState.Content -> items(
-                    items = state.items.take(columns),
+                    items = state.items.take(columns.coerceAtLeast(2)),
                     key = { "${source.id}:${it.id}" },
                 ) { novel ->
-                    NovelGridCard(novel, onClick = { onOpen(source, novel.id) })
+                    if (columns == 1) {
+                        NovelEditorialCard(novel, onClick = { onOpen(source, novel.id) })
+                    } else {
+                        NovelGridCard(novel, onClick = { onOpen(source, novel.id) })
+                    }
                 }
             }
         }

@@ -55,6 +55,7 @@ import app.missu.data.store.NovelHistoryEntry
 import app.missu.data.store.NovelFavoriteStore
 import app.missu.data.store.NovelHistoryStore
 import app.missu.data.store.NovelSourceStore
+import app.missu.data.store.ReaderPreferencesStore
 import app.missu.data.store.SearchHistoryStore
 import app.missu.data.store.SettingsStore
 import app.missu.data.store.ThemeMode
@@ -183,6 +184,7 @@ internal fun NavGraphBuilder.secondaryDestinations(
     comicFavoriteStore: ComicFavoriteStore,
     novelFavoriteStore: NovelFavoriteStore,
     novelHistoryStore: NovelHistoryStore,
+    readerPreferencesStore: ReaderPreferencesStore,
     literatureHistoryStore: LiteratureHistoryStore,
     listSortStore: ListSortStore,
     listQueryStore: ListQueryStore,
@@ -250,6 +252,7 @@ internal fun NavGraphBuilder.secondaryDestinations(
                             onClick = { navController.navigate("novel-library") },
                         )
                     },
+                    onColumnsChange = settingsActions.onNovelColumnsChange,
                     onBack = onGoBack,
                 )
             }
@@ -306,6 +309,7 @@ internal fun NavGraphBuilder.secondaryDestinations(
                             onClick = { navController.navigate("comic-library") },
                         )
                     },
+                    onColumnsChange = settingsActions.onComicColumnsChange,
                     onBack = onGoBack,
                 )
             }
@@ -715,6 +719,10 @@ internal fun NavGraphBuilder.secondaryDestinations(
         val state by viewModel.state.collectAsStateWithLifecycle()
         val chapterDescending by viewModel.chapterDescending.collectAsStateWithLifecycle()
         val comicFavorites by comicFavoriteStore.entries.collectAsStateWithLifecycle()
+        val comicHistories by comicHistoryStore.entries.collectAsStateWithLifecycle()
+        val lastComicRead = remember(comicHistories, source, id) {
+            comicHistories.firstOrNull { it.source == source && it.mangaId == id }
+        }
         LaunchedEffect(source, id) { viewModel.loadIfNeeded() }
         PageSurface {
             ComicDetailScreen(
@@ -722,12 +730,19 @@ internal fun NavGraphBuilder.secondaryDestinations(
                 state = state,
                 chapterDescending = chapterDescending,
                 favorite = comicFavorites.any { it.source == source && it.mangaId == id },
+                lastRead = lastComicRead,
                 onToggleFavorite = {
                     (state as? ComicDetailUiState.Content)?.detail?.let { comicFavoriteStore.toggle(source, it) }
                 },
                 onToggleChapterOrder = viewModel::toggleChapterOrder,
                 onRetry = viewModel::load,
                 onBack = onGoBack,
+                onResumeReading = { history ->
+                    navController.navigate(
+                        "comic/reader?s=${Uri.encode(source.id)}&m=${Uri.encode(id)}" +
+                            "&c=${Uri.encode(history.chapterId)}&t=${Uri.encode(history.chapterTitle)}&p=${history.page}",
+                    )
+                },
                 onOpenChapter = { chapter ->
                     (state as? ComicDetailUiState.Content)?.detail?.let { detail ->
                         comicHistoryStore.record(
@@ -775,11 +790,14 @@ internal fun NavGraphBuilder.secondaryDestinations(
         )
         val state by viewModel.state.collectAsStateWithLifecycle()
         val comicFavorites by comicFavoriteStore.entries.collectAsStateWithLifecycle()
+        val comicReaderPrefs by readerPreferencesStore.comicPrefs.collectAsStateWithLifecycle()
         LaunchedEffect(source, chapterId) { viewModel.loadIfNeeded() }
         PageSurface(contentInset = false) {
             ComicReaderScreen(
                 title = title,
                 state = state,
+                prefs = comicReaderPrefs,
+                onUpdatePrefs = readerPreferencesStore::updateComic,
                 onRetry = viewModel::load,
                 onBack = onGoBack,
                 onOpenChapter = viewModel::openChapter,
@@ -865,17 +883,28 @@ internal fun NavGraphBuilder.secondaryDestinations(
         )
         val state by viewModel.state.collectAsStateWithLifecycle()
         val favoriteEntries by novelFavoriteStore.entries.collectAsStateWithLifecycle()
+        val novelHistories by novelHistoryStore.entries.collectAsStateWithLifecycle()
+        val lastNovelRead = remember(novelHistories, source, id) {
+            novelHistories.firstOrNull { it.source == source && it.novelId == id }
+        }
         LaunchedEffect(source, id) { viewModel.loadIfNeeded() }
         PageSurface {
             NovelDetailScreen(
                 sourceName = source.displayName,
                 state = state,
                 isFavorite = favoriteEntries.any { it.source == source && it.novelId == id },
+                lastRead = lastNovelRead,
                 onToggleFavorite = {
                     (state as? NovelDetailUiState.Content)?.detail?.let { novelFavoriteStore.toggle(source, it) }
                 },
                 onRetry = viewModel::load,
                 onBack = onGoBack,
+                onResumeReading = { history ->
+                    navController.navigate(
+                        "novel/reader?s=${Uri.encode(source.id)}&m=${Uri.encode(id)}" +
+                            "&c=${Uri.encode(history.chapterId)}&t=${Uri.encode(history.chapterTitle)}&p=${history.paragraph}",
+                    )
+                },
                 onOpenChapter = { chapter ->
                     (state as? NovelDetailUiState.Content)?.detail?.let { detail ->
                         novelHistoryStore.record(
@@ -932,11 +961,14 @@ internal fun NavGraphBuilder.secondaryDestinations(
         val state by viewModel.state.collectAsStateWithLifecycle()
         val wordLookup by viewModel.wordLookup.collectAsStateWithLifecycle()
         val favoriteEntries by novelFavoriteStore.entries.collectAsStateWithLifecycle()
+        val novelReaderPrefs by readerPreferencesStore.novelPrefs.collectAsStateWithLifecycle()
         LaunchedEffect(source, chapterId) { viewModel.loadIfNeeded() }
-        PageSurface {
+        PageSurface(contentInset = false) {
             NovelReaderScreen(
                 title = title,
                 state = state,
+                prefs = novelReaderPrefs,
+                onUpdatePrefs = readerPreferencesStore::updateNovel,
                 wordLookupEnabled = source == NovelSource.ASURA,
                 wordLookup = wordLookup,
                 isFavorite = favoriteEntries.any { it.source == source && it.novelId == novelId },
@@ -945,6 +977,11 @@ internal fun NavGraphBuilder.secondaryDestinations(
                 },
                 onRetry = viewModel::load,
                 onBack = onGoBack,
+                onOpenDetail = {
+                    navController.navigate(
+                        "novel/detail?s=${Uri.encode(source.id)}&id=${Uri.encode(novelId)}",
+                    )
+                },
                 onOpenChapter = viewModel::openChapter,
                 onChapterChange = { detail, chapter, paragraph ->
                     novelHistoryStore.record(

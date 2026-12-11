@@ -1,30 +1,38 @@
 package app.missu.ui.novels
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,12 +42,15 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.missu.R
 import app.missu.data.api.SourceConfig
 import app.missu.data.novel.NovelImage
@@ -128,6 +139,7 @@ fun NovelListBody(
 ) {
     val scrollOffsetPx = remember { mutableFloatStateOf(0f) }
     val baseTop = contentTopInset + 12.dp
+    val columns = LocalNovelGridColumns.current.coerceIn(1, 3)
     ScrollableCategoryHost(
         hasHeader = topHeader != null,
         topInset = baseTop,
@@ -174,7 +186,7 @@ fun NovelListBody(
                     LazyVerticalGrid(
                         state = gridState,
                         modifier = Modifier.fillMaxSize(),
-                        columns = GridCells.Fixed(LocalNovelGridColumns.current),
+                        columns = GridCells.Fixed(columns),
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,
@@ -182,15 +194,119 @@ fun NovelListBody(
                             bottom = LocalFloatingNavigationBarInset.current + 24.dp,
                         ),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (columns == 1) 12.dp else 16.dp),
                     ) {
                         items(current.items, key = { it.id }) { novel ->
-                            NovelGridCard(novel, onClick = { onOpen(novel) })
+                            if (columns == 1) {
+                                NovelEditorialCard(novel, onClick = { onOpen(novel) })
+                            } else {
+                                NovelGridCard(novel, onClick = { onOpen(novel) })
+                            }
                         }
                         item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
                             LoadMoreFooter(current.nextPage, current.more, onLoadMore)
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 单列书刊详情卡：呈现完整封面、标题、评分/状态、元信息、标签胶囊与简介预览，
+ * 便于用户在不点进详情页的前提下快速判断选书。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun NovelEditorialCard(novel: NovelSummary, onClick: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val coverShape = MaterialTheme.shapes.medium
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressScale(interactionSource, pressedScale = 0.985f)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(86.dp)
+                    .height(124.dp)
+                    .clip(coverShape)
+                    .coverRim(coverShape),
+            ) {
+                NovelCover(
+                    image = novel.cover,
+                    contentDescription = novel.title,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                novel.badge?.takeIf { it.isNotBlank() }?.let { badge ->
+                    CoverCornerBadge(
+                        text = badge,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = novel.title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                novel.subtitle?.takeIf { it.isNotBlank() }?.let { subtitle ->
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (novel.tags.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        novel.tags.take(4).forEach { tag ->
+                            Box(
+                                modifier = Modifier
+                                    .background(
+                                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        RoundedCornerShape(8.dp),
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = tag,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+                novel.description?.takeIf { it.isNotBlank() }?.let { desc ->
+                    Text(
+                        text = desc,
+                        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.88f),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -207,18 +323,28 @@ internal fun NovelGridCard(novel: NovelSummary, onClick: () -> Unit) {
             .pressScale(interactionSource, pressedScale = 0.965f)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
     ) {
-        NovelCover(
-            image = novel.cover,
-            contentDescription = novel.title,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
                 .clip(shape)
                 .coverRim(shape),
-        )
+        ) {
+            NovelCover(
+                image = novel.cover,
+                contentDescription = novel.title,
+                modifier = Modifier.fillMaxSize(),
+            )
+            novel.badge?.takeIf { it.isNotBlank() }?.let { badge ->
+                CoverCornerBadge(
+                    text = badge,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
+                )
+            }
+        }
         Text(
             text = novel.title,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 8.dp),
@@ -228,10 +354,27 @@ internal fun NovelGridCard(novel: NovelSummary, onClick: () -> Unit) {
                 text = subtitle,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
     }
+}
+
+@Composable
+internal fun CoverCornerBadge(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Medium),
+        color = Color.White.copy(alpha = 0.94f),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
 }

@@ -94,8 +94,14 @@ class NovelReaderViewModel(
     private val _wordLookup = MutableStateFlow<WordLookupUiState?>(null)
     val wordLookup: StateFlow<WordLookupUiState?> = _wordLookup.asStateFlow()
     private var wordLookupJob: Job? = null
+    private var prefetchJob: Job? = null
     private var detail: NovelDetail? = null
     private var currentChapterId = initialChapterId
+    /** 章节正文内存缓存（按访问顺序保留最近 8 章），实现前后章与预加载秒切。 */
+    private val chapterCache = object : LinkedHashMap<String, NovelContent>(12, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, NovelContent>?): Boolean =
+            size > 8
+    }
 
     fun loadIfNeeded() {
         if (_state.value !is NovelReaderUiState.Loading) return
@@ -177,16 +183,40 @@ class NovelReaderViewModel(
         dismissWordLookup()
         val current = _state.value as? NovelReaderUiState.Content ?: return
         if (current.switchTarget != null && current.switchError == null) return
+        val cached = synchronized(chapterCache) { chapterCache[chapter.id] }
+        if (cached != null) {
+            currentChapterId = chapter.id
+            val nextState = contentState(current.detail, chapter, cached, initialParagraph = 0)
+            _state.value = nextState
+            schedulePrefetchNext(nextState.nextChapter)
+            return
+        }
         _state.value = current.copy(switchTarget = chapter, switchError = null)
         viewModelScope.launch {
             _state.value = try {
                 val content = repository[source].getChapter(novelId, chapter.id)
+                synchronized(chapterCache) { chapterCache[chapter.id] = content }
                 currentChapterId = chapter.id
-                contentState(current.detail, chapter, content, initialParagraph = 0)
+                contentState(current.detail, chapter, content, initialParagraph = 0).also {
+                    schedulePrefetchNext(it.nextChapter)
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 current.copy(switchTarget = chapter, switchError = error.toUiMessage())
+            }
+        }
+    }
+
+    private fun schedulePrefetchNext(nextChapter: NovelChapter?) {
+        prefetchJob?.cancel()
+        if (nextChapter == null || nextChapter.id.isEmpty()) return
+        val alreadyCached = synchronized(chapterCache) { chapterCache.containsKey(nextChapter.id) }
+        if (alreadyCached) return
+        prefetchJob = viewModelScope.launch {
+            runCatching {
+                val content = repository[source].getChapter(novelId, nextChapter.id)
+                synchronized(chapterCache) { chapterCache[nextChapter.id] = content }
             }
         }
     }
@@ -211,15 +241,21 @@ class NovelReaderViewModel(
             else -> repository[source].getChapter(novelId, chapter.id)
         }
         currentChapterId = chapter?.id.orEmpty()
-        contentState(
+        if (chapter != null && chapter.id.isNotEmpty()) {
+            synchronized(chapterCache) { chapterCache[chapter.id] = content }
+        }
+        return@coroutineScope contentState(
             loadedDetail,
             chapter ?: NovelChapter("", loadedDetail.title),
             content,
             paragraph,
-        )
+        ).also {
+            schedulePrefetchNext(it.nextChapter)
+        }
     }
 
     override fun onCleared() {
+        prefetchJob?.cancel()
         wordTranslator.close()
         super.onCleared()
     }

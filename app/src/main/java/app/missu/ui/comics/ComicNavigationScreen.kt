@@ -82,6 +82,7 @@ fun ComicNavigationScreen(
     onSearchLoadMore: () -> Unit,
     onOpen: (ComicSource, String) -> Unit,
     libraryAction: @Composable () -> Unit,
+    onColumnsChange: ((Int) -> Unit)? = null,
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     scrollToTopSignal: Int = 0,
@@ -118,6 +119,7 @@ fun ComicNavigationScreen(
                 onOpen = onOpen,
                 libraryAction = libraryAction,
                 searchAction = searchAction,
+                onColumnsChange = onColumnsChange,
                 onBack = onBack,
             )
         } else {
@@ -156,6 +158,7 @@ private fun ComicBrowseContent(
     onOpen: (ComicSource, String) -> Unit,
     libraryAction: @Composable () -> Unit,
     searchAction: @Composable () -> Unit,
+    onColumnsChange: ((Int) -> Unit)? = null,
     onBack: (() -> Unit)? = null,
 ) {
     val primaryFilter = filters.firstOrNull { it.primary } ?: filters.firstOrNull()
@@ -192,6 +195,7 @@ private fun ComicBrowseContent(
             onFilterChange = onFilterChange,
             libraryAction = libraryAction,
             searchAction = searchAction,
+            onColumnsChange = onColumnsChange,
             onBack = onBack,
         )
     }
@@ -278,7 +282,7 @@ private fun ComicAggregateResults(
     onViewAll: (ComicSource) -> Unit,
     onRetry: (ComicSource) -> Unit,
 ) {
-    val columns = LocalComicGridColumns.current
+    val columns = LocalComicGridColumns.current.coerceIn(1, 3)
     val gridState = rememberLazyGridState()
     LaunchedEffect(scrollToTopSignal) {
         if (scrollToTopSignal > 0) gridState.animateScrollToItem(0)
@@ -294,7 +298,7 @@ private fun ComicAggregateResults(
             bottom = LocalFloatingNavigationBarInset.current + 24.dp,
         ),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(if (columns == 1) 12.dp else 16.dp),
     ) {
         ComicSource.entries.forEach { source ->
             val state = states[source] ?: ComicListUiState.Loading
@@ -342,10 +346,14 @@ private fun ComicAggregateResults(
                     }
                 }
                 is ComicListUiState.Content -> items(
-                    items = state.items.take(columns),
+                    items = state.items.take(columns.coerceAtLeast(2)),
                     key = { "${source.id}:${it.id}" },
                 ) { comic ->
-                    ComicGridCard(comic, onClick = { onOpen(source, comic.id) })
+                    if (columns == 1) {
+                        ComicEditorialCard(comic, onClick = { onOpen(source, comic.id) })
+                    } else {
+                        ComicGridCard(comic, onClick = { onOpen(source, comic.id) })
+                    }
                 }
             }
         }
@@ -362,9 +370,11 @@ private fun BoxScope.ComicToolbar(
     onFilterChange: (String, String) -> Unit,
     libraryAction: @Composable () -> Unit,
     searchAction: @Composable () -> Unit,
+    onColumnsChange: ((Int) -> Unit)? = null,
     onBack: (() -> Unit)? = null,
 ) {
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val currentColumns = LocalComicGridColumns.current
     FloatingPageHeader(
         statusTop = statusTop,
         extraScrimHeight = LocalAdditionalContentInset.current,
@@ -383,7 +393,7 @@ private fun BoxScope.ComicToolbar(
             LiquidGlassIsland { searchAction() }
             LiquidGlassIsland {
                 Row {
-                    val hasOptions = (feed != null && source.supportsLatest) || filters.isNotEmpty()
+                    val hasOptions = (feed != null && source.supportsLatest) || filters.isNotEmpty() || onColumnsChange != null
                     if (hasOptions) {
                         ToolbarOptionsButton { dismiss ->
                             ToolbarOptionsSheet {
@@ -411,6 +421,26 @@ private fun BoxScope.ComicToolbar(
                                             dismiss()
                                         },
                                         optionLabel = { it.title },
+                                    )
+                                }
+                                if (onColumnsChange != null) {
+                                    ToolbarRadioGroup(
+                                        title = stringResource(R.string.settings_comic_columns),
+                                        options = listOf(1, 2, 3),
+                                        selected = currentColumns,
+                                        onSelect = { value ->
+                                            value?.let(onColumnsChange)
+                                            dismiss()
+                                        },
+                                        optionLabel = { value ->
+                                            stringResource(
+                                                when (value) {
+                                                    1 -> R.string.settings_reader_layout_editorial
+                                                    2 -> R.string.settings_comic_columns_double
+                                                    else -> R.string.settings_comic_columns_triple
+                                                },
+                                            )
+                                        },
                                     )
                                 }
                             }

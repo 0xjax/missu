@@ -59,6 +59,7 @@ fun NovelNavigationScreen(
     onSearchLoadMore: () -> Unit,
     onOpen: (NovelSource, String) -> Unit,
     libraryAction: @Composable () -> Unit,
+    onColumnsChange: ((Int) -> Unit)? = null,
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     scrollToTopSignal: Int = 0,
@@ -93,6 +94,7 @@ fun NovelNavigationScreen(
                     onOpen = onOpen,
                     libraryAction = libraryAction,
                     searchAction = searchAction,
+                    onColumnsChange = onColumnsChange,
                     onBack = onBack,
                 )
             } else {
@@ -145,6 +147,7 @@ fun NovelNavigationScreen(
             onOpen = onOpen,
             libraryAction = libraryAction,
             searchAction = null,
+            onColumnsChange = onColumnsChange,
             onBack = onBack,
             modifier = modifier,
         )
@@ -167,6 +170,7 @@ private fun NovelBrowseContent(
     onOpen: (NovelSource, String) -> Unit,
     libraryAction: @Composable () -> Unit,
     searchAction: (@Composable () -> Unit)?,
+    onColumnsChange: ((Int) -> Unit)? = null,
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -210,6 +214,7 @@ private fun NovelBrowseContent(
             onFeedChange = onFeedChange,
             libraryAction = libraryAction,
             searchAction = searchAction,
+            onColumnsChange = onColumnsChange,
             onBack = onBack,
         )
     }
@@ -226,11 +231,13 @@ private fun BoxScope.NovelToolbar(
     onFeedChange: (NovelFeed) -> Unit,
     libraryAction: @Composable () -> Unit,
     searchAction: (@Composable () -> Unit)?,
+    onColumnsChange: ((Int) -> Unit)? = null,
     onBack: (() -> Unit)? = null,
     showFeed: Boolean = true,
     showLibrary: Boolean = true,
 ) {
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val currentColumns = LocalNovelGridColumns.current
     FloatingPageHeader(
         statusTop = statusTop,
         extraScrimHeight = LocalAdditionalContentInset.current,
@@ -249,7 +256,7 @@ private fun BoxScope.NovelToolbar(
             searchAction?.let { action ->
                 LiquidGlassIsland { action() }
             }
-            val hasOptions = (showFeed && source.supportsFeeds) || filters.isNotEmpty()
+            val hasOptions = (showFeed && source.supportsFeeds) || filters.isNotEmpty() || onColumnsChange != null
             if (hasOptions || showLibrary) {
                 LiquidGlassIsland {
                     Row {
@@ -281,6 +288,24 @@ private fun BoxScope.NovelToolbar(
                                                     it == NovelFeed.LATEST -> R.string.comic_latest
                                                     source == NovelSource.IXDZS -> R.string.novel_feed_monthly
                                                     else -> R.string.comic_popular
+                                                },
+                                            )
+                                        },
+                                    )
+                                    if (onColumnsChange != null) ToolbarRadioGroup(
+                                        title = stringResource(R.string.settings_comic_columns),
+                                        options = listOf(1, 2, 3),
+                                        selected = currentColumns,
+                                        onSelect = { value ->
+                                            value?.let(onColumnsChange)
+                                            dismiss()
+                                        },
+                                        optionLabel = { value ->
+                                            stringResource(
+                                                when (value) {
+                                                    1 -> R.string.settings_reader_layout_editorial
+                                                    2 -> R.string.settings_comic_columns_double
+                                                    else -> R.string.settings_comic_columns_triple
                                                 },
                                             )
                                         },

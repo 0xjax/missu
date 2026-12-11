@@ -68,12 +68,16 @@ fun ComicLibraryScreen(
                     SectionLabel(stringResource(R.string.settings_comic_list))
                     ToolbarRadioGroup(
                         title = stringResource(R.string.settings_comic_columns),
-                        options = listOf(2, 3),
+                        options = listOf(1, 2, 3),
                         selected = comicColumns,
                         onSelect = { value -> value?.let(onComicColumnsChange) },
                         optionLabel = { value ->
                             stringResource(
-                                if (value == 2) R.string.settings_comic_columns_double else R.string.settings_comic_columns_triple,
+                                when (value) {
+                                    1 -> R.string.settings_reader_layout_editorial
+                                    2 -> R.string.settings_comic_columns_double
+                                    else -> R.string.settings_comic_columns_triple
+                                },
                             )
                         },
                     )
@@ -110,45 +114,49 @@ fun ComicLibraryScreen(
                 subtitle = stringResource(R.string.comic_history_empty_subtitle),
             )
             tab == 0 -> LazyVerticalGrid(
-                columns = GridCells.Fixed(comicColumns),
+                columns = GridCells.Fixed(comicColumns.coerceIn(1, 3)),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (comicColumns == 1) 12.dp else 16.dp),
             ) {
                 items(favorites, key = { "${it.source.id}:${it.mangaId}" }) { entry ->
-                    ComicGridCard(
-                        comic = ComicSummary(
-                            id = entry.mangaId,
-                            title = entry.title,
-                            cover = entry.cover,
-                            subtitle = entry.source.displayName,
-                        ),
-                        onClick = { onOpenFavorite(entry) },
+                    val summary = ComicSummary(
+                        id = entry.mangaId,
+                        title = entry.title,
+                        cover = entry.cover,
+                        subtitle = entry.source.displayName,
                     )
+                    if (comicColumns == 1) {
+                        ComicEditorialCard(comic = summary, onClick = { onOpenFavorite(entry) })
+                    } else {
+                        ComicGridCard(comic = summary, onClick = { onOpenFavorite(entry) })
+                    }
                 }
             }
             else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(comicColumns),
+                columns = GridCells.Fixed(comicColumns.coerceIn(1, 3)),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (comicColumns == 1) 12.dp else 16.dp),
             ) {
                 items(entries, key = { "${it.source.id}:${it.mangaId}" }) { entry ->
-                    ComicGridCard(
-                        comic = ComicSummary(
-                            id = entry.mangaId,
-                            title = entry.title,
-                            cover = entry.cover,
-                            subtitle = listOf(
-                                entry.source.displayName,
-                                entry.chapterTitle,
-                                stringResource(R.string.comic_history_page, entry.page + 1),
-                            ).joinToString(" · "),
-                        ),
-                        onClick = { onOpen(entry) },
+                    val summary = ComicSummary(
+                        id = entry.mangaId,
+                        title = entry.title,
+                        cover = entry.cover,
+                        subtitle = listOf(
+                            entry.source.displayName,
+                            entry.chapterTitle,
+                            stringResource(R.string.comic_history_page, entry.page + 1),
+                        ).joinToString(" · "),
                     )
+                    if (comicColumns == 1) {
+                        ComicEditorialCard(comic = summary, onClick = { onOpen(entry) })
+                    } else {
+                        ComicGridCard(comic = summary, onClick = { onOpen(entry) })
+                    }
                 }
             }
         }

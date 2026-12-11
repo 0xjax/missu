@@ -62,13 +62,16 @@ fun NovelHistoryScreen(
                     SectionLabel(stringResource(R.string.settings_novel_list))
                     ToolbarRadioGroup(
                         title = stringResource(R.string.settings_comic_columns),
-                        options = listOf(2, 3),
+                        options = listOf(1, 2, 3),
                         selected = novelColumns,
                         onSelect = { value -> value?.let(onNovelColumnsChange) },
                         optionLabel = { value ->
                             stringResource(
-                                if (value == 2) R.string.settings_comic_columns_double
-                                else R.string.settings_comic_columns_triple,
+                                when (value) {
+                                    1 -> R.string.settings_reader_layout_editorial
+                                    2 -> R.string.settings_comic_columns_double
+                                    else -> R.string.settings_comic_columns_triple
+                                },
                             )
                         },
                     )
@@ -108,35 +111,39 @@ fun NovelHistoryScreen(
             )
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(novelColumns),
+                columns = GridCells.Fixed(novelColumns.coerceIn(1, 3)),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (novelColumns == 1) 12.dp else 16.dp),
             ) {
                 if (tab == 0) {
                     items(favorites, key = { "${it.source.id}:${it.novelId}" }) { entry ->
-                        NovelGridCard(
-                            novel = NovelSummary(
-                                id = entry.novelId,
-                                title = entry.title,
-                                cover = entry.cover,
-                                subtitle = entry.source.displayName,
-                            ),
-                            onClick = { onOpenFavorite(entry) },
+                        val summary = NovelSummary(
+                            id = entry.novelId,
+                            title = entry.title,
+                            cover = entry.cover,
+                            subtitle = entry.source.displayName,
                         )
+                        if (novelColumns == 1) {
+                            NovelEditorialCard(novel = summary, onClick = { onOpenFavorite(entry) })
+                        } else {
+                            NovelGridCard(novel = summary, onClick = { onOpenFavorite(entry) })
+                        }
                     }
                 } else {
                     items(entries, key = { "${it.source.id}:${it.novelId}" }) { entry ->
-                        NovelGridCard(
-                            novel = NovelSummary(
-                                id = entry.novelId,
-                                title = entry.title,
-                                cover = entry.cover,
-                                subtitle = "${entry.source.displayName} · ${entry.chapterTitle}",
-                            ),
-                            onClick = { onOpen(entry) },
+                        val summary = NovelSummary(
+                            id = entry.novelId,
+                            title = entry.title,
+                            cover = entry.cover,
+                            subtitle = "${entry.source.displayName} · ${entry.chapterTitle}",
                         )
+                        if (novelColumns == 1) {
+                            NovelEditorialCard(novel = summary, onClick = { onOpen(entry) })
+                        } else {
+                            NovelGridCard(novel = summary, onClick = { onOpen(entry) })
+                        }
                     }
                 }
             }

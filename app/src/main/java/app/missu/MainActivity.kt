@@ -74,6 +74,7 @@ import app.missu.data.store.LiteratureStore
 import app.missu.data.store.NovelFavoriteStore
 import app.missu.data.store.NovelHistoryStore
 import app.missu.data.store.ProfileStore
+import app.missu.data.store.ReaderPreferencesStore
 import app.missu.data.store.SearchHistoryStore
 import app.missu.data.store.SettingsStore
 import app.missu.data.store.ThemeMode
@@ -393,6 +394,7 @@ private fun MissuApp(
         SearchHistoryStore(context.applicationContext, "missu:novel-search-history")
     }
     val comicHistoryStore = remember { ComicHistoryStore(context.applicationContext) }
+    val readerPreferencesStore = remember { ReaderPreferencesStore(context.applicationContext) }
     val comicFavoriteStore = remember { ComicFavoriteStore(context.applicationContext) }
     val novelHistoryStore = remember { NovelHistoryStore(context.applicationContext) }
     val novelFavoriteStore = remember { NovelFavoriteStore(context.applicationContext) }
@@ -556,6 +558,7 @@ private fun MissuApp(
                 comicFavoriteStore = comicFavoriteStore,
                 novelFavoriteStore = novelFavoriteStore,
                 novelHistoryStore = novelHistoryStore,
+                readerPreferencesStore = readerPreferencesStore,
                 literatureHistoryStore = literatureHistoryStore,
                 listSortStore = listSortStore,
                 listQueryStore = listQueryStore,

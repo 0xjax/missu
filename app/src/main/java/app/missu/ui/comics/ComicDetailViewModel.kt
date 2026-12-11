@@ -11,6 +11,7 @@ import app.missu.data.store.ComicPreferencesStore
 import app.missu.ui.common.UiMessage
 import app.missu.ui.common.toUiMessage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -88,6 +89,12 @@ class ComicReaderViewModel(
     val state: StateFlow<ComicReaderUiState> = _state.asStateFlow()
     private var detail: ComicDetail? = null
     private var currentChapterId = initialChapterId
+    private var prefetchJob: Job? = null
+    /** 章节图集列表内存缓存（最多 6 话），配合静默预拉取实现下一话秒切。 */
+    private val chapterCache = object : LinkedHashMap<String, List<ComicImage>>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<ComicImage>>?): Boolean =
+            size > 6
+    }
 
     fun loadIfNeeded() {
         if (_state.value !is ComicReaderUiState.Loading) return
@@ -110,18 +117,47 @@ class ComicReaderViewModel(
     fun openChapter(chapter: ComicChapter) {
         val current = _state.value as? ComicReaderUiState.Content ?: return
         if (current.switchTarget != null && current.switchError == null) return
+        val cached = synchronized(chapterCache) { chapterCache[chapter.id] }
+        if (cached != null) {
+            currentChapterId = chapter.id
+            val nextState = contentState(current.detail, chapter, cached, initialPage = 0)
+            _state.value = nextState
+            schedulePrefetchNext(nextState.nextChapter)
+            return
+        }
         _state.value = current.copy(switchTarget = chapter, switchError = null)
         viewModelScope.launch {
             _state.value = try {
                 val pages = repository[source].getChapterPages(mangaId, chapter.id)
+                synchronized(chapterCache) { chapterCache[chapter.id] = pages }
                 currentChapterId = chapter.id
-                contentState(current.detail, chapter, pages, initialPage = 0)
+                contentState(current.detail, chapter, pages, initialPage = 0).also {
+                    schedulePrefetchNext(it.nextChapter)
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 current.copy(switchTarget = chapter, switchError = error.toUiMessage())
             }
         }
+    }
+
+    private fun schedulePrefetchNext(nextChapter: ComicChapter?) {
+        prefetchJob?.cancel()
+        if (nextChapter == null || nextChapter.id.isEmpty()) return
+        val alreadyCached = synchronized(chapterCache) { chapterCache.containsKey(nextChapter.id) }
+        if (alreadyCached) return
+        prefetchJob = viewModelScope.launch {
+            runCatching {
+                val pages = repository[source].getChapterPages(mangaId, nextChapter.id)
+                synchronized(chapterCache) { chapterCache[nextChapter.id] = pages }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        prefetchJob?.cancel()
+        super.onCleared()
     }
 
     private suspend fun loadContent(chapterId: String, initialPage: Int): ComicReaderUiState.Content =
@@ -147,12 +183,17 @@ class ComicReaderViewModel(
                 else -> repository[source].getChapterPages(mangaId, chapter.id)
             }
             currentChapterId = chapter?.id.orEmpty()
+            if (chapter != null && chapter.id.isNotEmpty()) {
+                synchronized(chapterCache) { chapterCache[chapter.id] = pages }
+            }
             contentState(
                 loadedDetail,
                 chapter ?: ComicChapter(id = "", title = loadedDetail.title),
                 pages,
                 initialPage,
-            )
+            ).also {
+                schedulePrefetchNext(it.nextChapter)
+            }
         }
 
     private fun contentState(
