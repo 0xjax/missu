@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.CookieJar
 import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -34,7 +35,10 @@ class ComicHttpClient(
         url: String,
         referer: String? = null,
         accept: String = "text/html,application/xhtml+xml,application/json",
-    ): String = execute(url, referer, accept) { it }
+        headers: Map<String, String> = emptyMap(),
+    ): String = execute(url, referer, accept) { builder ->
+        builder.apply { headers.forEach { (name, value) -> header(name, value) } }
+    }
 
     suspend fun postForm(
         url: String,
@@ -75,12 +79,16 @@ class ComicHttpClient(
             ).build()
             client.newCall(request).execute().use { response ->
                 val body = response.body.string()
-                if (response.isChallenge(body)) {
+                val challengeRequest = challengeFor(url, response, body)
+                if (challengeRequest != null) {
                     if (verified) throw ChallengeException()
                     val handler = challenge ?: throw ChallengeException()
-                    val result = handler.verify(ChallengeRequest(url, challengeKind))
+                    val result = handler.verify(challengeRequest)
                     if (!result.passed) throw ChallengeException()
-                    result.html?.takeIf { it.isNotBlank() }?.let { return@withContext it }
+                    // COMIX_WAF 验证页跳转回站点首页 HTML，不能当作原 API 的 JSON 返回，必须带新 Cookie 重试原请求。
+                    if (challengeRequest.kind != ChallengeKind.COMIX_WAF) {
+                        result.html?.takeIf { it.isNotBlank() }?.let { return@withContext it }
+                    }
                     verified = true
                 } else {
                     if (!response.isSuccessful) throw HttpStatusException(response.code, body)
@@ -91,6 +99,24 @@ class ComicHttpClient(
         throw ChallengeException()
     }
 
+    private fun challengeFor(url: String, response: okhttp3.Response, body: String): ChallengeRequest? {
+        if (response.code == 403 && body.contains("\"captcha_required\"")) {
+            val base = url.toHttpUrlOrNull()
+            val path = COMIX_WAF_PATH.find(body)?.groupValues?.get(1)?.takeIf { it.startsWith("/") }
+                ?: "/@waf/challenge"
+            val challengeUrl = if (base != null) {
+                "${base.scheme}://${base.host}${if (base.port != 443 && base.port != 80) ":${base.port}" else ""}$path"
+            } else {
+                url
+            }
+            return ChallengeRequest(challengeUrl, ChallengeKind.COMIX_WAF)
+        }
+        if (response.isChallenge(body)) {
+            return ChallengeRequest(url, challengeKind)
+        }
+        return null
+    }
+
     private fun okhttp3.Response.isChallenge(body: String): Boolean =
         header("cf-mitigated") == "challenge" ||
             CHALLENGE_TITLE.containsMatchIn(body) ||
@@ -99,7 +125,11 @@ class ComicHttpClient(
 
     private companion object {
         const val REQUEST_ATTEMPTS = 2
-        val CHALLENGE_TITLE = Regex("<title>\\s*Just a moment\\.\\.\\.\\s*</title>", RegexOption.IGNORE_CASE)
+        val CHALLENGE_TITLE = Regex(
+            "<title>\\s*(?:Just a moment\\.{0,3}|请稍候[….]*|請稍候[….]*)\\s*</title>",
+            RegexOption.IGNORE_CASE,
+        )
         val ACCESS_TITLE = Regex("<title>\\s*安全验证\\s*</title>")
+        val COMIX_WAF_PATH = Regex("\"challenge\"\\s*:\\s*\"([^\"]+)\"")
     }
 }

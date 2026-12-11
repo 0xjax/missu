@@ -7,18 +7,52 @@ import java.util.Base64
 
 internal object ComixCrypto {
     @Volatile
-    private var material = ComixMaterial(Base64.getDecoder().decode(MATERIAL), "bqr")
+    var activeBaseUrl: String = DEFAULT_BASE_URL
+        private set
+
+    @Volatile
+    private var material = ComixMaterial(Base64.getDecoder().decode(MATERIAL), "ctp")
     private val refreshMutex = Mutex()
 
+    /**
+     * 尝试在线刷新 Comix 域名与签名材料；当站点改用 VM 混淆（secure-*.js）无法在纯 JVM 静态解析时
+     * 返回 false，由调用方保留原始 HTTP 403 状态语义，不抛出模糊异常。
+     */
+    suspend fun tryRefresh(client: ComicHttpClient): Boolean = runCatching {
+        refresh(client)
+        true
+    }.getOrDefault(false)
+
     suspend fun refresh(client: ComicHttpClient) = refreshMutex.withLock {
-        val home = client.get("https://comix.to/", referer = "https://comix.to")
+        val base = resolveBaseUrl(client)
+        val home = client.get("$base/", referer = base)
         val mainPath = (MAIN_SCRIPT.find(home) ?: error("Missing Comix main script")).groupValues[1]
-        val mainUrl = URI("https://comix.to/").resolve(mainPath).toString()
-        val main = client.get(mainUrl, referer = "https://comix.to/")
+        val mainUrl = URI("$base/").resolve(mainPath).toString()
+        val main = client.get(mainUrl, referer = "$base/")
         val apiPath = (API_SCRIPT.find(main) ?: error("Missing Comix API script")).groupValues[1]
         val apiUrl = URI(mainUrl).resolve(apiPath).toString()
         val updated = ComixMaterialParser.parse(client.get(apiUrl, referer = mainUrl))
+        activeBaseUrl = base
         material = updated
+    }
+
+    private suspend fun resolveBaseUrl(client: ComicHttpClient): String {
+        val current = activeBaseUrl
+        val currentHome = runCatching { client.get("$current/", referer = current) }.getOrNull()
+        if (currentHome != null && MAIN_SCRIPT.containsMatchIn(currentHome)) return current
+        val portal = runCatching { client.get(PORTAL_URL, referer = PORTAL_URL) }.getOrNull().orEmpty()
+        val discovered = PORTAL_DOMAIN.findAll(portal)
+            .map { it.value.trimEnd('/') }
+            .distinct()
+            .firstOrNull { candidate ->
+                val html = runCatching { client.get("$candidate/", referer = candidate) }.getOrNull()
+                html != null && MAIN_SCRIPT.containsMatchIn(html)
+            }
+        if (discovered != null) {
+            activeBaseUrl = discovered
+            return discovered
+        }
+        return current
     }
 
     fun sign(path: String, params: List<Pair<String, String>>): String {
@@ -105,7 +139,10 @@ internal object ComixCrypto {
             (this[offset + 2].toInt() and 0xff shl 8) or
             (this[offset + 3].toInt() and 0xff)
 
+    private const val DEFAULT_BASE_URL = "https://comix.li"
+    private const val PORTAL_URL = "https://mycomix.info/"
     private const val KEY_SIZE = 1024
+    private val PORTAL_DOMAIN = Regex("https://comix\\.[a-z]{2,6}(?=/|\"|')")
     private val MAIN_SCRIPT = Regex("<script[^>]+src=\"([^\"]*main-[^\"]+\\.js)\"")
     private val API_SCRIPT = Regex("from\"\\./(apicore-[^\"]+\\.js)\"")
     private val SHA256_K = intArrayOf(
@@ -126,5 +163,6 @@ internal object ComixCrypto {
         0x748f82ee, 0x78a5636f, 0x84c87814.toInt(), 0x8cc70208.toInt(),
         0x90befffa.toInt(), 0xa4506ceb.toInt(), 0xbef9a3f7.toInt(), 0xc67178f2.toInt(),
     )
-    private const val MATERIAL = "GrHlf7LP+MszDnF2Tkg2RQflDesqKfIHAJfmRUgrH4mZHuVS40H/fe9Ctsu5BDiFslWQvBjZfHyWlT5mdW3IrNUExXNcMeDKbXURODEbbX19qEZteObnrQbxbup1dA3+zxeG8I/BDO0Xze5mENLWpOs7SPi+bA58kCfs0Z2ALVclLYIItNXge0SAhCN7X1IyFEHrXyaY2z0MN7vViECL9OrFtHTzfTu1ROejkRCgnMlBBW5tm+fws20Xlq3ihhzcpylEMy+KcbaYjDyZmDQX9/ntBGX0rPuo+6c1+a/xKQKnBV8ZMKKf1cdZ455AoArRjo7Wes5s2US9fn0iVSj/xrrP+8vvhQUy8Uo8tect3ZULNeUrsni0OLGvHFACyfrMbnMeDBb+SCzKcLRtnoUIsMiynmT+rbVNJMhvyPS6qAtRUR2R6hCyITvLzVEZkM+f/x7vyxkAZeOvWz2bltYTSK5DSxryJoL5mDHKyHa3gapz0CGdcCsYUcfCSgENCx3MlnfLBQLRGG6rcNVHnbkiaPVH7z7U+t736oY2wh1tNwU4da5KhwERKnzUG7ijhBTj//X/k0SRhSjgZQ/LtRcmdHx14d+p776XYpB5hPWcAkbcm8Y3pr41myJUfxTMZR8VNfH5jdg54a8D27CRNw1LnF09ZbCZwWIdetUmrucbMM5+orTNjQ3kvEzD5gG1ULMammjxomFQJ7g4fLFwcNlwg7hlHwK/8FalDnooHEDkPFkJWwhLGDX9hhJV18rFIyI8RDfgq8byAEV7rce9tzI01bqflycTg1tYKZKH3KfSnqn14crpGF5Tbk5+YsjCI7STT1HMPnm0vJB89syae1NsjYZt8Uf2a8hvgICH1M08g4+nS7rgQyiOZkvA9Jo7mEA1kToVsNy4FrKmyqICeswad1gawDjcfnkkIvEJS0IrlqK9ItEwY/alkx4VxjD2Odf9cZbQVSvOgIjt+ip/49Uc7TmXiMKA4/OuzPNbPdMW7UNzjqAq7z2+G4YkL665ztrInsAC8W40y85PoQpIl6z9jyUuL7n51OyeSOibaeo7MsVxPRQPsdyR33Btw/6OQuf40qySw2BzUBpYGjWerr3qUP2CeTQ83MB7LJwxSrTmJ8r1bO7R30Sf90iLjqpkN9eXhwxCkc7PLRXkX1rwftn0+yfqGVWagaLT1DhSEbFFrNVgOIFl26QOsNFCnpiQGpuxMUMEog8VTIBghETFonQENoMNvfwDGinMVdSx3qd0S7ZzYE+YdjM7LPQnSOODKB2QjUGuWQx+7y1Z4mRhsGy+rQbrbMaHuJwTHM3/49+T4nWJAwY/gh9lCjN85zisWAo97yCEDAMbNz68OSBxocjliwvWYAWkJHWGXnqXR38yKdIJnSb7QlMqHEoE473QhWdRsi6p7F2HkW2LjKjSOfvg8sWJ0xj8KnODCY3s0KZBigM="
+    // NOTE: 2026-12 实测 comix.li 的 secure-tpuzcu 导出 1088 字节材料（kid=ctp），与旧版双 SHA-256 + 1024B XOR 算法兼容。
+    private const val MATERIAL = "DG726WF2LPMVbFQlIsASzVPp7JtnS0zCM5SfvMafUIDiCEoSi2a6gIAZyUQ+TJgqTnzPtbn7qMV5a/Og06NIAQ5wJXz9Vz2VUV0f3Pne0EoeV0RDK4m1opo6sFNezmYKkp8BU6sfrr4DPtv6N1qPkl5NF6Z2mM9BV51TN8ZzPeXyBUfZNrFpBeDRgWgYFmb8xE3k6N7/dWp3+zNZUjekuJ5a3u1StBvaUGRywQtLkVTcnqVX4wqy2YxCQALZIOyEnt8vBX+JirsXCXmE6wbBi3vOmsjcFFoF4MGt8NTPjthcBc/PQwHNL+j8v4plO462os7mqO6myvc33g3y3UJjwQ4CKbMG2VPDWmyfUMg95URFz8Vam7rz/RVmy8NRPUh6KMH/n5CpTqN9z/d5XWa4OJUXMytF03jxO6aXX1XjxffSxRAQ6C7v1girZIiiinIjouh73ZaJERPeyzY7WBXuP9LLiEyfX+MePCZUndPM5atNPj3SZbdMaGnaSutX4ZEYLaxhGhdDpq9DfBo/gfPMKFKXWLuxhMA0oSoyUbuLtyQIxAPvCyONxRAoiZw8zXG4S8A/n2/O3NY7XIFuxmR7ToHzkach9+pnrEjPcrKkYDKLkDjIakX3zyipitTq8a1tG8wHkWKvboHfwNESATH7YU/96CjHNcBgI/rhZEgAD54lWAtgGM4dYmVqTBLxUE+0d6rkkh48kYaJbzd0kUj6ekRt9Cef9Ta90GeUgfmvltpoqP2sx3noTzFdA2RfulhaHrJClfWmL+gu9j2So7McgLpCr7kgfPtH0cyf9WWgXPqJfptcs570ZaWzso3+DJGxZj4ZpPDfEoPIQQVtj2yF2b0TqAoXML4hqSucNTds5yRgIQaFiEFeRJ5YgoT6DwHEoAlX3s+HSGyP5rlFyjIf6lRtHcy6Omc22EeHOZDB3DmA8C8NsUc9gVeLLs+pFou7ycFJc0n2LHCKS//q+xU4UyJftD1kitc/q1f/Q6gm4OUQLF7qlZfSLNBA4f1LOj02BYYUE8NY8BUKx+MgXqFbmBBW9mS8VcnIBmHWBqfiABM45Rqtrzn0tYA/ffdNJ4kaJino21UMA5O5jG/KktOAw+LcU0242D/pTzsKxZoetfyY5Y2ixvPXaKWEYT9Zv3513oQmGBoa8qGCRb61di80gRQtKxHVqGMhpFrwZcZHHUBDlTGjrL/+Vr/QZygMIbifzLB4quw7V7EFMACpFODStEIOhNxONzniS//i9TdZeZ3svptKYsQjpvy263ARkG03LU++INqNj+yMqgSgc/YVKchDof9SkWJ/IN2NkVl1AxUgnvptIbqI0seNQoDqdiXOWn337MXg6G5lBuUz5i4A/jvGtvH+avuN3fftUvtgg9ynQXSe7Mk7apLEOVSQ66XHqgmm9Nul7zxUf0/fbKbj7cwZzHnLpkwgQPTJuyBIJsY="
 }

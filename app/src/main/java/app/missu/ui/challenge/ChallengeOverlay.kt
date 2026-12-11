@@ -497,10 +497,12 @@ private fun ChallengeContent(request: ChallengeState.Request, onFinish: (Boolean
             }
             val page = probePage(view)
             val ready = page?.optString("r").orEmpty()
-            val challengePage = page?.isChallengePage() == true ||
-                (request.kind == ChallengeKind.ACCESS_BUTTON && page?.optBoolean("v") == true)
-            if (challengePage) sawInteractiveChallenge = true
             val onTarget = samePath(view.url.orEmpty(), targetUrl)
+            val isComixWaf = request.kind == ChallengeKind.COMIX_WAF
+            val challengePage = page?.isChallengePage() == true ||
+                (request.kind == ChallengeKind.ACCESS_BUTTON && page?.optBoolean("v") == true) ||
+                (isComixWaf && onTarget)
+            if (challengePage) sawInteractiveChallenge = true
             val contentLength = page?.optInt("n") ?: 0
             val blankPage = page != null && ready == "complete" && contentLength == 0
             // 正常导航的首次探针也可能是 null / 空文档；只有持续异常才显形，不能把暂态误报成挑战。
@@ -525,6 +527,12 @@ private fun ChallengeContent(request: ChallengeState.Request, onFinish: (Boolean
                 continue
             }
             when {
+                // Comix 自研 WAF 验证页（/@waf/challenge）：用户通过 Turnstile 后页面会自动跳转离开验证路径并写入 Cookie。
+                isComixWaf && !onTarget && !challengePage && view.url.orEmpty().startsWith("http") -> {
+                    CookieManager.getInstance().flush()
+                    finish(passed = true, html = null)
+                    return@LaunchedEffect
+                }
                 // 首选结局：浏览器已经把有正文的目标页渲染完，就把这份 HTML 直接交回请求。
                 // 空 body 的 document 外壳不是结果（实测只有 39 字符），显示等待并继续等，不能交回重取。
                 // WARNING: 这一条必须排在 clearance 之前。以前是 clearance 优先，于是浏览器手里明明有整页，

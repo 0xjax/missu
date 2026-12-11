@@ -73,7 +73,8 @@ class ComixApi(
     override suspend fun getChapterPages(mangaId: String, chapterId: String): List<ComicImage> {
         val result = request("/chapters/$chapterId", listOf("v" to "0", "w" to "0"))
         return result.at("pages", "items").array()?.mapNotNull { item ->
-            item.obj()?.get("url").text()?.let { ComicImage(it, source.baseUrl) }
+            // NOTE: Comix 图床（如 blogofanna.site）要求无 Referer（网页 img 带 referrerpolicy="no-referrer"），带 Referer 会返回 403。
+            item.obj()?.get("url").text()?.let { ComicImage(it, referer = null) }
         }.orEmpty()
     }
 
@@ -86,6 +87,7 @@ class ComixApi(
                 title = comic["title"].text().orEmpty(),
                 cover = comic.at("poster", "medium").text()?.let { image(it) },
                 subtitle = comic["latestChapter"].text()?.let { "Ch. $it" },
+                badge = comic["status"].text()?.trim()?.ifEmpty { null },
             )
         }.orEmpty()
         val hasNext = result.at("meta", "hasNext").bool() == true
@@ -110,33 +112,38 @@ class ComixApi(
         var refreshed = false
         while (true) {
             try {
+                val base = ComixCrypto.activeBaseUrl
                 val token = ComixCrypto.sign(path, params)
-                val url = "$API_BASE$path".toHttpUrl().newBuilder()
+                val url = "$base/api/v1$path".toHttpUrl().newBuilder()
                     .apply {
                         params.forEach { (name, value) -> addQueryParameter(name, value) }
                         addQueryParameter("_", token)
                     }
                     .build()
                     .toString()
-                val root = client.get(url, referer = source.baseUrl, accept = "application/json")
+                val root = client.get(
+                    url = url,
+                    referer = "$base/",
+                    accept = "application/json",
+                    headers = mapOf("X-Requested-With" to "XMLHttpRequest"),
+                )
                     .toJsonElement().obj() ?: JsonObject(emptyMap())
                 val decoded = root["e"].text()?.let { ComixCrypto.decrypt(it).toJsonElement().obj() } ?: root
                 return decoded["result"].obj() ?: decoded
             } catch (error: HttpStatusException) {
                 if (refreshed || error.status != 403 || error.body?.contains("key_retired") != true) throw error
-                ComixCrypto.refresh(client)
+                if (!ComixCrypto.tryRefresh(client)) throw error
                 refreshed = true
             }
         }
     }
 
     private fun image(path: String): ComicImage = ComicImage(
-        if (path.startsWith("https://")) path else source.baseUrl + path,
-        source.baseUrl,
+        if (path.startsWith("https://")) path else ComixCrypto.activeBaseUrl + path,
+        referer = null,
     )
 
     private companion object {
-        const val API_BASE = "https://comix.to/api/v1"
         const val PAGE_SIZE = 28
         const val CHAPTER_PAGE_SIZE = 20
         val BROWSE_CONTENT_RATINGS = listOf("safe", "suggestive")
