@@ -47,7 +47,7 @@
 
 | 组件 | 版本 | 备注 |
 |---|---|---|
-| Missu | **3.0.0-rc.1**（`versionCode = 10`） | 3.0 进入 RC 验收；功能与主要界面形态冻结，后续只处理发布前阻断问题 |
+| Missu | **3.0.0**（`versionCode = 11`） | 3.0 正式版：3 Tab 探索整合入口、多源阅读/影片沉浸体验与 3 风格自适应桌面图标 |
 | Gradle | **9.6.0**（wrapper） | AGP 9.x 硬性要求 ≥ 9.6.0；发行包走腾讯镜像 |
 | AGP | **9.5.1** | 9.x 起 **Kotlin 支持内置**，不要再加 `org.jetbrains.kotlin.android` 插件 |
 | Kotlin | 2.4.21 | 只通过 `org.jetbrains.kotlin.plugin.compose` 参与 |
