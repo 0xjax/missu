@@ -40,7 +40,7 @@
 - ✅ **新建片单**：站点只有 Blade 表单（`/playlists/create`），先 GET 读 `_token` 与字段名再 urlencoded POST；实测建出 `test` 后列表自动刷新
 - ✅ **编辑 / 删除片单**：详情页页头「编辑」→ 改名/描述/公开 + 删除（二次确认）；实测改名 `test→test2`、删除后列表只剩 `精选`
 - ✅ **M3E 主题与组件**：`MaterialExpressiveTheme` + `MotionScheme.expressive()`；二级页统一 `PageTopBar`（up 图标 + Tooltip）；底栏导航项自绘并使用 `Role.Tab`；转圈换 `LoadingIndicator`；首页指南使用可点击 `Card`，影片页支持下拉刷新（`PullToRefreshBox`）；影片与漫画只保留高频主选项，排序、过滤与分类统一收进 48dp `Tune` + `MissuBottomSheet` 两列分组单选抽屉，打开时跳过部分展开，按内容自然高度完整展开，仅小屏或大字体时滚动，选择后立即生效并关闭
-- ✅ **桌面图标**：五套 adaptive icon（纯色底 + 居中双拱小写 `m`，共用一个矢量前景）+ 五个 `activity-alias`；设置里「图标跟随主题色」默认关，开启后**离开应用才生效**。实测 vivo 桌面/启动动画/概览都跟着换，应用信息页保持品牌粉（机制边界，见「桌面图标」）
+- ✅ **桌面图标**：3 种风格（折光丝带默认 / 暗夜流光 / 开卷弦月）× 5 套主题色共 15 套原生 VectorDrawable adaptive icon（全部附带 `<monochrome>` 单色层）+ 15 个 `activity-alias`；设置页「外观」提供实时配色三选预览卡与「图标跟随主题色」（默认关），风格与换色均在**离开应用后生效**。实测 vivo 桌面/启动动画/概览都跟着换，应用信息页保持默认折光丝带·品牌粉（机制边界，见「桌面图标」）
 
 
 ## 版本矩阵（实测钉死）
@@ -360,13 +360,12 @@ Android 的清 Cookie 操作等待 `CookieManager.removeAllCookies` 的完成回
 
 ## 桌面图标
 
-设置里的「图标跟随主题色」（默认关）会让桌面图标跟当前色板换色。机制是 **五个 `activity-alias` + 五个 adaptive icon**，任意时刻只启用一个 alias。
+设置页「外观」提供 3 种图标风格（折光丝带默认 / 暗夜流光 / 开卷弦月）实时预览与「图标跟随主题色」（默认关）。机制是 **15 个 `activity-alias`（3 风格 × 5 主题色）+ 15 套 adaptive icon**，任意时刻只启用一个 alias；默认风格沿用 `.LauncherBrand` 等旧名称保证覆盖升级无缝衔接。
 
-- **入口在 alias 上，不在 `MainActivity` 上**：桌面枚举的是「带 MAIN/LAUNCHER 的组件」，`<application android:icon>` 只决定读 `ApplicationInfo` 的界面（应用信息、权限弹窗、分享面板）。所以启动画面会跟着 alias 一起变（`ComponentInfo.getIconResource()` 取的就是启动组件的图标），而应用信息永远是品牌粉——这是机制边界，不是 bug。
-- **五套图标共用一个前景**：`drawable/ic_launcher_foreground.xml` 是 108dp 自适应图标画布上的连写双拱小写 `m`。外轮廓关于 `x = 54` 完全镜像，包围盒为 `35…73 × 35…73`，几何中心与画布中心 `(54, 54)` 重合；圆角轮廓和负空间直接形成识别度，只有一层纯白填充，不使用阴影、折面、高光或纹理。
-  **CRITICAL：别把「画布百分比」当「显示百分比」。** 可见视口只有 108dp 画布的中心约 60%（再加桌面蒙版裁一圈），前景不能按普通图片的边距设计。
-  背景色在 `values/colors.xml`，与 `Palettes.kt` 的深色 `primary` 手工同步。
-- **不提供 monochrome 层**：图标的身分就是背景色，主题化图标会把它抹成单色；Android 16 QPR 2 起系统会强制给没有 monochrome 的应用自动上色，那是系统的选择。
+- **入口在 alias 上，不在 `MainActivity` 上**：桌面枚举的是「带 MAIN/LAUNCHER 的组件」，`<application android:icon>` 只决定读 `ApplicationInfo` 的界面（应用信息、权限弹窗、分享面板）。所以启动画面会跟着 alias 一起变（`ComponentInfo.getIconResource()` 取的就是启动组件的图标），而应用信息保持默认折光丝带·品牌粉——这是机制边界，不是 bug。
+- **全矢量分级资源**：前景、背景与 `<monochrome>` 全部位于 `drawable/ic_launcher_{bg,fg,mono}_*.xml`（108dp 自适应图标画布，带原生 VectorDrawable 线性/径向渐变与 `<clip-path>` 折痕阴影）；折光丝带与开卷弦月共用 5 套丝缎渐变底，暗夜流光使用 5 套曜石微光底；设置页直接按 `108/72 = 1.5×` 裁切真实前/背景矢量渲染预览。
+  **CRITICAL：别把「画布百分比」当「显示百分比」。** 可见视口只有 108dp 画布的中心 72dp（再加桌面蒙版裁一圈），前景主体须严格收在安全区 `[21..87]` 内。
+- **提供 `<monochrome>` 单色层**：三种风格各配套 1 份纯净单色矢量轮廓（`ic_launcher_mono_{ribbon,obsidian,folio}.xml`），在开启 Android 13+ Material You 主题图标时保持清晰几何剪影。
 
 ### CRITICAL：`getComponentEnabledSetting` 返回 DEFAULT **不等于**启用
 
