@@ -38,6 +38,9 @@ data class NovelSummary(
     val title: String,
     val cover: NovelImage? = null,
     val subtitle: String? = null,
+    val tags: List<String> = emptyList(),
+    val description: String? = null,
+    val badge: String? = null,
 )
 
 data class NovelFilterOption(

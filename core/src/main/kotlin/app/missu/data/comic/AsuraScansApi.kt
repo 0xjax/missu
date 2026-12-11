@@ -134,6 +134,15 @@ class AsuraScansApi(
                 title = title,
                 cover = series["cover"].text()?.let { ComicImage(it, source.baseUrl) },
                 subtitle = subtitle,
+                tags = series["genres"].array()
+                    ?.mapNotNull { el ->
+                        el.obj()?.get("name").text()?.trim()?.ifEmpty { null }
+                            ?: el.text()?.trim()?.ifEmpty { null }
+                    }
+                    ?.distinct()
+                    ?.take(4)
+                    .orEmpty(),
+                badge = series["status"].text()?.trim()?.ifEmpty { null },
             )
         }.orEmpty()
         val hasNext = root.at("meta", "has_more").bool() == true

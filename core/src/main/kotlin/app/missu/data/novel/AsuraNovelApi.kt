@@ -158,7 +158,12 @@ class AsuraNovelApi(
             title = title,
             cover = item["cover_url"].novelText()?.let { NovelImage(it, "${source.baseUrl}/$id") },
             subtitle = listOfNotNull(item["author"].novelText(), latestTitle)
-                .filter { it.isNotBlank() }.joinToString(" · "),
+                .filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { null },
+            tags = item["genres"].novelArray()?.mapNotNull { it.novelText()?.trim()?.ifEmpty { null } }
+                ?.distinct()?.take(4).orEmpty(),
+            description = item["description"].novelText()?.let { Jsoup.parseBodyFragment(it).text().trim() }
+                ?.ifEmpty { null },
+            badge = item["status"].novelText()?.trim()?.ifEmpty { null },
         )
     }
 

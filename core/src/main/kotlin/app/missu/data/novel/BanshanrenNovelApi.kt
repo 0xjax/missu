@@ -161,14 +161,25 @@ class BanshanrenNovelApi(
         val title = anchor.text().trim()
         if (id.isEmpty() || title.isEmpty()) return null
         val url = source.baseUrl + anchor.attr("href")
+        val infoLines = item.select(".info_box").map { it.text().trim() }.filter { it.isNotEmpty() }
+        val rating = infoLines.firstOrNull { it.startsWith("推荐度") }
+        val subtitle = infoLines.filterNot { it.startsWith("推荐度") }
+            .joinToString(" · ")
+            .ifEmpty { null }
+        val tags = item.select("ul.category_list li a")
+            .map { it.text().trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(5)
+        val description = item.selectFirst(".novel_intro_box p")?.text()?.trim()?.ifEmpty { null }
         return NovelSummary(
             id = id,
             title = title,
             cover = item.selectFirst(".cover_box img")?.let { element: Element -> image(element, url) },
-            subtitle = item.select(".info_box").map { it.text().trim() }
-                .filter { it.isNotEmpty() && !it.startsWith("推荐度") }
-                .joinToString(" · ")
-                .ifEmpty { null },
+            subtitle = subtitle,
+            tags = tags,
+            description = description,
+            badge = rating,
         )
     }
 

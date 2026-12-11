@@ -136,6 +136,12 @@ class CopyComicApi(
                     ?.joinToString(" / ")
                     ?.takeIf { it.isNotBlank() }
                     ?: comic["datetime_updated"].text(),
+                tags = comic["theme"].array()
+                    ?.mapNotNull { it.obj()?.get("name").text()?.trim()?.ifEmpty { null } }
+                    ?.distinct()
+                    ?.take(4)
+                    .orEmpty(),
+                badge = comic["datetime_updated"].text()?.trim()?.ifEmpty { null },
             )
         }.orEmpty()
         val offset = results["offset"].int() ?: 0

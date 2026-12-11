@@ -49,6 +49,9 @@ data class ComicSummary(
     val title: String,
     val cover: ComicImage? = null,
     val subtitle: String? = null,
+    val tags: List<String> = emptyList(),
+    val description: String? = null,
+    val badge: String? = null,
 )
 
 data class ComicFilterOption(
