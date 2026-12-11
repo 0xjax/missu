@@ -20,19 +20,19 @@ class BanshanrenNovelApi(
         page: Int,
         filters: Map<String, String>,
     ): NovelListPage {
-        val path = when (feed) {
-            NovelFeed.POPULAR -> "/rank/week"
-            NovelFeed.LATEST -> browsePath(page, filters)
+        val effectiveFilters = if ("sort" in filters) {
+            filters
+        } else {
+            filters + ("sort" to if (feed == NovelFeed.POPULAR) "3" else "2")
         }
+        val path = browsePath(page, effectiveFilters)
         val url = source.baseUrl + path
         val document = Jsoup.parse(client.get(url, referer = source.baseUrl), url)
         val items = document.select("ul.novel_list").filterNot { it.hasClass("search_hot_box") }
             .flatMap { it.select(":scope > li.novel_li") }
             .mapNotNull(::summary)
             .distinctBy { it.id }
-        val next = if (feed == NovelFeed.LATEST &&
-            document.selectFirst(".pagination_box a[title=下一页]") != null
-        ) {
+        val next = if (document.selectFirst(".pagination_box a[title=下一页]") != null) {
             page + 1
         } else {
             null
@@ -40,7 +40,7 @@ class BanshanrenNovelApi(
         return NovelListPage(
             items = items,
             nextPage = next,
-            filterGroups = if (feed == NovelFeed.LATEST) parseFilters(document, path) else emptyList(),
+            filterGroups = parseFilters(document, path),
         )
     }
 
@@ -60,7 +60,7 @@ class BanshanrenNovelApi(
             NovelSummary(
                 id = id,
                 title = title,
-                cover = item["coverUrl"].novelText()?.let { NovelImage(it, "$url") },
+                cover = item["coverUrl"].novelText()?.let { coverImage(it, url.toString()) },
                 subtitle = listOfNotNull(
                     item["authors"].novelText(),
                     item["latestUpdate"].novelText(),
@@ -176,7 +176,16 @@ class BanshanrenNovelApi(
         val url = element.attr("data-src").takeIf { it.startsWith("https://") }
             ?: element.attr("src").takeIf { it.startsWith("https://") && !it.endsWith("/loading.jpg") }
             ?: return null
-        return NovelImage(url, referer)
+        return coverImage(url, referer)
+    }
+
+    /**
+     * 为加密封面追加 `#bsr-v1` 缓存键版本片段：HTTP 请求会自动忽略 fragment，
+     * 但 Coil 磁盘/内存缓存会据此绕过旧版本遗留的未解密 200 密文缓存。
+     */
+    private fun coverImage(url: String, referer: String): NovelImage {
+        val tagged = if ("swiftpipe.net/image/" in url && '#' !in url) "$url#bsr-v1" else url
+        return NovelImage(tagged, referer)
     }
 
     private companion object {

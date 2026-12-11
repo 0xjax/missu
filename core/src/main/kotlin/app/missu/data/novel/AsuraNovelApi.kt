@@ -1,6 +1,8 @@
 package app.missu.data.novel
 
 import app.missu.data.comic.ComicHttpClient
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.jsoup.Jsoup
@@ -10,11 +12,40 @@ class AsuraNovelApi(
     private val client: ComicHttpClient,
 ) : NovelSourceApi {
     override val source = NovelSource.ASURA
+    private val genreMutex = Mutex()
+    @Volatile
+    private var cachedGenres: List<NovelFilterOption>? = null
 
-    override suspend fun getNovels(feed: NovelFeed, page: Int): NovelListPage = browse(null, feed, page)
+    override suspend fun getNovels(feed: NovelFeed, page: Int): NovelListPage =
+        getNovels(feed, page, emptyMap())
+
+    override suspend fun getNovels(
+        feed: NovelFeed,
+        page: Int,
+        filters: Map<String, String>,
+    ): NovelListPage {
+        val genres = loadGenres()
+        val selectedGenre = filters[FILTER_CATEGORY].orEmpty().takeIf { id ->
+            id.isNotEmpty() && genres.any { it.id == id }
+        }.orEmpty()
+        val listPage = browse(null, feed, page, selectedGenre.ifEmpty { null })
+        val filterGroups = if (genres.isNotEmpty()) {
+            listOf(
+                NovelFilterGroup(
+                    id = FILTER_CATEGORY,
+                    title = "Genre",
+                    selected = selectedGenre,
+                    options = listOf(NovelFilterOption("", "All")) + genres,
+                ),
+            )
+        } else {
+            emptyList()
+        }
+        return listPage.copy(filterGroups = filterGroups)
+    }
 
     override suspend fun search(query: String, page: Int): NovelListPage =
-        browse(query, NovelFeed.LATEST, page)
+        browse(query, NovelFeed.LATEST, page, null)
 
     override suspend fun getDetail(id: String): NovelDetail {
         val listUrl = apiUrl("/api/novel-series", page = 1, search = id, sort = "popular")
@@ -75,9 +106,14 @@ class AsuraNovelApi(
         )
     }
 
-    private suspend fun browse(query: String?, feed: NovelFeed, page: Int): NovelListPage {
+    private suspend fun browse(
+        query: String?,
+        feed: NovelFeed,
+        page: Int,
+        genre: String? = null,
+    ): NovelListPage {
         val sort = if (feed == NovelFeed.POPULAR) "popular" else "latest"
-        val url = apiUrl("/api/novel-series", page, query, sort)
+        val url = apiUrl("/api/novel-series", page, query, sort, genre)
         val root = client.get(url, referer = source.baseUrl, accept = "application/json")
             .toNovelJson().novelObject()
         val items = root?.get("data").novelArray()?.mapNotNull { element ->
@@ -87,6 +123,25 @@ class AsuraNovelApi(
         val total = root?.get("meta").novelObject()?.get("total").novelInt() ?: items.size
         val consumed = page * PAGE_SIZE
         return NovelListPage(items, if (consumed < total && items.isNotEmpty()) page + 1 else null)
+    }
+
+    private suspend fun loadGenres(): List<NovelFilterOption> {
+        cachedGenres?.let { return it }
+        return genreMutex.withLock {
+            cachedGenres?.let { return@withLock it }
+            val parsed = runCatching {
+                val root = client.get("$API_BASE/api/genres", referer = source.baseUrl, accept = "application/json")
+                    .toNovelJson().novelObject()
+                root?.get("data").novelArray().orEmpty().mapNotNull { el ->
+                    val obj = el.novelObject() ?: return@mapNotNull null
+                    val slug = obj["slug"].novelText()?.trim() ?: return@mapNotNull null
+                    val name = obj["name"].novelText()?.trim() ?: return@mapNotNull null
+                    if (slug.isEmpty() || name.isEmpty()) null else NovelFilterOption(slug, name)
+                }.distinctBy { it.id }.take(24)
+            }.getOrDefault(emptyList())
+            if (parsed.isNotEmpty()) cachedGenres = parsed
+            parsed
+        }
     }
 
     private fun summary(item: JsonObject): NovelSummary? {
@@ -107,17 +162,27 @@ class AsuraNovelApi(
         )
     }
 
-    private fun apiUrl(path: String, page: Int, search: String?, sort: String): String =
+    private fun apiUrl(
+        path: String,
+        page: Int,
+        search: String?,
+        sort: String,
+        genre: String? = null,
+    ): String =
         (API_BASE + path).toHttpUrl().newBuilder()
             .addQueryParameter("sort", sort)
             .addQueryParameter("order", "desc")
             .addQueryParameter("limit", PAGE_SIZE.toString())
             .addQueryParameter("offset", ((page - 1) * PAGE_SIZE).toString())
-            .apply { search?.takeIf { it.isNotBlank() }?.let { addQueryParameter("search", it) } }
+            .apply {
+                search?.takeIf { it.isNotBlank() }?.let { addQueryParameter("search", it) }
+                genre?.takeIf { it.isNotBlank() }?.let { addQueryParameter("genres", it) }
+            }
             .build().toString()
 
     private companion object {
         const val API_BASE = "https://api.asurascans.com"
+        const val FILTER_CATEGORY = "category"
         const val PAGE_SIZE = 20
     }
 }

@@ -51,9 +51,23 @@ data class ComicSummary(
     val subtitle: String? = null,
 )
 
+data class ComicFilterOption(
+    val id: String,
+    val title: String,
+)
+
+data class ComicFilterGroup(
+    val id: String,
+    val title: String,
+    val selected: String,
+    val options: List<ComicFilterOption>,
+    val primary: Boolean = false,
+)
+
 data class ComicListPage(
     val items: List<ComicSummary>,
     val nextPage: Int? = null,
+    val filterGroups: List<ComicFilterGroup> = emptyList(),
 )
 
 data class ComicChapter(
@@ -76,6 +90,12 @@ interface ComicSourceApi {
     val source: ComicSource
 
     suspend fun getComics(feed: ComicFeed, page: Int, category: String? = null): ComicListPage
+
+    suspend fun getComics(
+        feed: ComicFeed,
+        page: Int,
+        filters: Map<String, String>,
+    ): ComicListPage = getComics(feed, page, filters["category"])
 
     suspend fun search(query: String, page: Int): ComicListPage
 

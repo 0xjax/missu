@@ -1,5 +1,7 @@
 package app.missu.data.comic
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -8,13 +10,42 @@ class CopyComicApi(
     private val client: ComicHttpClient,
 ) : ComicSourceApi {
     override val source = ComicSource.COPY
+    private val themeMutex = Mutex()
+    @Volatile
+    private var cachedThemes: List<ComicFilterOption>? = null
 
-    override suspend fun getComics(feed: ComicFeed, page: Int, category: String?): ComicListPage {
+    override suspend fun getComics(feed: ComicFeed, page: Int, category: String?): ComicListPage =
+        getComics(feed, page, category?.let { mapOf(FILTER_THEME to it) }.orEmpty())
+
+    override suspend fun getComics(
+        feed: ComicFeed,
+        page: Int,
+        filters: Map<String, String>,
+    ): ComicListPage {
+        val themes = loadThemes()
+        val selectedTheme = filters[FILTER_THEME].orEmpty().takeIf { id ->
+            id.isNotEmpty() && themes.any { it.id == id }
+        }.orEmpty()
         val ordering = if (feed == ComicFeed.POPULAR) "-popular" else "-datetime_updated"
         val url = apiUrl("/api/v3/comics", page) {
             addQueryParameter("ordering", ordering)
+            if (selectedTheme.isNotEmpty()) addQueryParameter("theme", selectedTheme)
         }
-        return parseList(client.get(url, referer = source.baseUrl, accept = "application/json"))
+        val listPage = parseList(client.get(url, referer = source.baseUrl, accept = "application/json"))
+        val filterGroups = if (themes.isNotEmpty()) {
+            listOf(
+                ComicFilterGroup(
+                    id = FILTER_THEME,
+                    title = "题材",
+                    selected = selectedTheme,
+                    options = listOf(ComicFilterOption("", "全部")) + themes,
+                    primary = true,
+                ),
+            )
+        } else {
+            emptyList()
+        }
+        return listPage.copy(filterGroups = filterGroups)
     }
 
     override suspend fun search(query: String, page: Int): ComicListPage {
@@ -125,10 +156,36 @@ class CopyComicApi(
             .build()
             .toString()
 
+    private suspend fun loadThemes(): List<ComicFilterOption> {
+        cachedThemes?.let { return it }
+        return themeMutex.withLock {
+            cachedThemes?.let { return@withLock it }
+            val url = API_BASE.toHttpUrl().newBuilder()
+                .encodedPath("/api/v3/h5/filter/comic/tags")
+                .addQueryParameter("type", "1")
+                .addQueryParameter("platform", "3")
+                .build()
+                .toString()
+            val parsed = runCatching {
+                val root = client.get(url, referer = source.baseUrl, accept = "application/json")
+                    .toJsonElement().obj().orEmpty()
+                root.at("results").obj().orEmpty()["theme"].array().orEmpty().mapNotNull { item ->
+                    val obj = item.obj() ?: return@mapNotNull null
+                    val id = obj["path_word"].text()?.trim() ?: return@mapNotNull null
+                    val name = obj["name"].text()?.trim() ?: return@mapNotNull null
+                    if (id.isEmpty() || name.isEmpty()) null else ComicFilterOption(id, name)
+                }.distinctBy { it.id }.take(24)
+            }.getOrDefault(emptyList())
+            cachedThemes = parsed
+            parsed
+        }
+    }
+
     private fun itemsIsFull(size: Int) = size == CHAPTER_PAGE_SIZE
 
     private companion object {
         const val API_BASE = "https://api.2024manga.com"
+        const val FILTER_THEME = "theme"
         const val PAGE_SIZE = 18
         const val CHAPTER_PAGE_SIZE = 100
     }

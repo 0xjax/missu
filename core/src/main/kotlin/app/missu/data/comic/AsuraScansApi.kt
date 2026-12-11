@@ -1,5 +1,7 @@
 package app.missu.data.comic
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -16,12 +18,41 @@ class AsuraScansApi(
     private val client: ComicHttpClient,
 ) : ComicSourceApi {
     override val source = ComicSource.ASURA
+    private val genreMutex = Mutex()
+    @Volatile
+    private var cachedGenres: List<ComicFilterOption>? = null
 
     override suspend fun getComics(feed: ComicFeed, page: Int, category: String?): ComicListPage =
-        browse(null, feed, page)
+        getComics(feed, page, category?.let { mapOf(FILTER_GENRE to it) }.orEmpty())
+
+    override suspend fun getComics(
+        feed: ComicFeed,
+        page: Int,
+        filters: Map<String, String>,
+    ): ComicListPage {
+        val genres = loadGenres()
+        val selectedGenre = filters[FILTER_GENRE].orEmpty().takeIf { id ->
+            id.isNotEmpty() && genres.any { it.id == id }
+        }.orEmpty()
+        val listPage = browse(null, feed, page, selectedGenre.ifEmpty { null })
+        val filterGroups = if (genres.isNotEmpty()) {
+            listOf(
+                ComicFilterGroup(
+                    id = FILTER_GENRE,
+                    title = "Genre",
+                    selected = selectedGenre,
+                    options = listOf(ComicFilterOption("", "All")) + genres,
+                    primary = true,
+                ),
+            )
+        } else {
+            emptyList()
+        }
+        return listPage.copy(filterGroups = filterGroups)
+    }
 
     override suspend fun search(query: String, page: Int): ComicListPage =
-        browse(query, ComicFeed.LATEST, page)
+        browse(query, ComicFeed.LATEST, page, null)
 
     override suspend fun getDetail(id: String): ComicDetail {
         val detailUrl = "${source.baseUrl}/comics/$id"
@@ -69,13 +100,21 @@ class AsuraScansApi(
         }.orEmpty()
     }
 
-    private suspend fun browse(query: String?, feed: ComicFeed, page: Int): ComicListPage {
+    private suspend fun browse(
+        query: String?,
+        feed: ComicFeed,
+        page: Int,
+        genre: String? = null,
+    ): ComicListPage {
         val url = API_URL.toHttpUrl().newBuilder()
             .addQueryParameter("sort", if (feed == ComicFeed.POPULAR) "popular" else "latest")
             .addQueryParameter("order", "desc")
             .addQueryParameter("limit", PAGE_SIZE.toString())
             .addQueryParameter("offset", ((page - 1) * PAGE_SIZE).toString())
-            .apply { query?.takeIf { it.isNotBlank() }?.let { addQueryParameter("search", it) } }
+            .apply {
+                query?.takeIf { it.isNotBlank() }?.let { addQueryParameter("search", it) }
+                genre?.takeIf { it.isNotBlank() }?.let { addQueryParameter("genres", it) }
+            }
             .build()
         val root = client.get(url.toString(), referer = source.baseUrl, accept = "application/json")
             .toJsonElement().obj() ?: return ComicListPage(emptyList())
@@ -99,6 +138,25 @@ class AsuraScansApi(
         }.orEmpty()
         val hasNext = root.at("meta", "has_more").bool() == true
         return ComicListPage(items, if (hasNext) page + 1 else null)
+    }
+
+    private suspend fun loadGenres(): List<ComicFilterOption> {
+        cachedGenres?.let { return it }
+        return genreMutex.withLock {
+            cachedGenres?.let { return@withLock it }
+            val parsed = runCatching {
+                val root = client.get(GENRES_URL, referer = source.baseUrl, accept = "application/json")
+                    .toJsonElement().obj()
+                root?.get("data").array().orEmpty().mapNotNull { el ->
+                    val obj = el.obj() ?: return@mapNotNull null
+                    val slug = obj["slug"].text()?.trim() ?: return@mapNotNull null
+                    val name = obj["name"].text()?.trim() ?: return@mapNotNull null
+                    if (slug.isEmpty() || name.isEmpty()) null else ComicFilterOption(slug, name)
+                }.distinctBy { it.id }.take(24)
+            }.getOrDefault(emptyList())
+            if (parsed.isNotEmpty()) cachedGenres = parsed
+            parsed
+        }
     }
 
     private fun chapter(item: JsonObject?): ComicChapter? {
@@ -138,6 +196,8 @@ class AsuraScansApi(
 
     private companion object {
         const val API_URL = "https://api.asurascans.com/api/series"
+        const val GENRES_URL = "https://api.asurascans.com/api/genres"
+        const val FILTER_GENRE = "genre"
         const val PAGE_SIZE = 20
     }
 }

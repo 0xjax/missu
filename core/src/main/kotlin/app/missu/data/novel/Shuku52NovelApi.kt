@@ -13,18 +13,62 @@ class Shuku52NovelApi(
 ) : NovelSourceApi {
     override val source = NovelSource.SHUKU52
 
-    override suspend fun getNovels(feed: NovelFeed, page: Int): NovelListPage {
-        if (page != 1) return NovelListPage(emptyList())
-        val url = when (feed) {
-            NovelFeed.POPULAR -> source.baseUrl + "/nan/TuiJian.html"
-            NovelFeed.LATEST -> source.baseUrl + "/nan/"
+    override suspend fun getNovels(feed: NovelFeed, page: Int): NovelListPage =
+        getNovels(feed, page, emptyMap())
+
+    override suspend fun getNovels(
+        feed: NovelFeed,
+        page: Int,
+        filters: Map<String, String>,
+    ): NovelListPage {
+        val category = filters[BROWSE_CATEGORY]?.takeIf { id ->
+            BROWSE_CATEGORIES.any { it.id == id }
+        } ?: "nan"
+        val filterGroup = NovelFilterGroup(
+            id = BROWSE_CATEGORY,
+            title = "栏目",
+            selected = category,
+            options = BROWSE_CATEGORIES,
+        )
+        if (category == "nan" && feed == NovelFeed.POPULAR) {
+            if (page != 1) return NovelListPage(emptyList(), filterGroups = listOf(filterGroup))
+            val url = source.baseUrl + "/nan/TuiJian.html"
+            val document = Jsoup.parse(client.get(url, referer = source.baseUrl), url)
+            val anchors = document.select(".content h3 a[href$=.html]")
+            return NovelListPage(
+                items = anchors.mapNotNull { summary(it) }.distinctBy { it.id },
+                filterGroups = listOf(filterGroup),
+            )
+        }
+        val url = if (page <= 1) {
+            "${source.baseUrl}/$category/"
+        } else {
+            "${source.baseUrl}/$category/index_$page.html"
         }
         val document = Jsoup.parse(client.get(url, referer = source.baseUrl), url)
-        val anchors = when (feed) {
-            NovelFeed.POPULAR -> document.select(".content h3 a[href$=.html]")
-            NovelFeed.LATEST -> document.select(".content .hot-posts a[href$=.html], .content .relates a[href$=.html]")
+        val articleItems = document.select("article.excerpt").mapNotNull { row ->
+            val anchor = row.selectFirst("header h2 a[href$=.html], h2 a[href$=.html]") ?: return@mapNotNull null
+            val item = summary(anchor) ?: return@mapNotNull null
+            item.copy(
+                subtitle = listOfNotNull(
+                    row.selectFirst(".cat")?.text()?.trim(),
+                    row.selectFirst(".time")?.text()?.trim(),
+                ).joinToString(" · ").ifEmpty { null },
+            )
+        }.distinctBy { it.id }
+        val items = articleItems.ifEmpty {
+            document.select(".content .hot-posts a[href$=.html], .content .relates a[href$=.html], .content h3 a[href$=.html]")
+                .mapNotNull { summary(it) }
+                .distinctBy { it.id }
         }
-        return NovelListPage(anchors.mapNotNull { summary(it) }.distinctBy { it.id })
+        val nextMarker = "index_${page + 1}.html"
+        val hasNext = document.select(".pagination a[href], .xs-pagination a[href]")
+            .any { it.attr("href").contains(nextMarker) || "下一页" in it.text() }
+        return NovelListPage(
+            items = items,
+            nextPage = if (items.isNotEmpty() && hasNext) page + 1 else null,
+            filterGroups = listOf(filterGroup),
+        )
     }
 
     override suspend fun search(query: String, page: Int): NovelListPage = search(query, page, emptyMap())
@@ -170,6 +214,19 @@ class Shuku52NovelApi(
     private fun bookUrl(id: String) = "${baseBookUrl(id)}.html"
 
     private companion object {
+        const val BROWSE_CATEGORY = "category"
+        val BROWSE_CATEGORIES = listOf(
+            NovelFilterOption("nan", "男频"),
+            NovelFilterOption("wuxia", "武侠玄幻"),
+            NovelFilterOption("chuanyue", "穿越重生"),
+            NovelFilterOption("jiakonglishi", "军事历史"),
+            NovelFilterOption("yanqing", "言情"),
+            NovelFilterOption("bl", "综漫同人"),
+            NovelFilterOption("xiandaidushi", "现代耽美"),
+            NovelFilterOption("chongsheng", "穿越耽美"),
+            NovelFilterOption("jiakong", "古架耽美"),
+            NovelFilterOption("gl", "GL百合"),
+        )
         val ID_PATH = Regex("[A-Za-z0-9]+(?:/[A-Za-z0-9_]+)+")
         val PAGE_PATH = Regex("(.+)_([0-9]+)\\.html$")
         val SEARCH_INDEX = Regex("^[0-9]+[.、]\\s*")

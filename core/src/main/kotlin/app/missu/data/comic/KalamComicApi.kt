@@ -20,7 +20,18 @@ class KalamComicApi(
         val nextPath = "/list/$categoryPath/page/${page + 1}.html"
         val hasNext = document.select(".stui-page__item a[href], .stui-page__all a[href]")
             .any { it.attr("href") == nextPath }
-        return ComicListPage(parseList(document), if (hasNext) page + 1 else null)
+        val categoryGroup = ComicFilterGroup(
+            id = "category",
+            title = "分类",
+            selected = categoryPath,
+            options = CATEGORY_OPTIONS,
+            primary = true,
+        )
+        return ComicListPage(
+            items = parseList(document),
+            nextPage = if (hasNext) page + 1 else null,
+            filterGroups = listOf(categoryGroup),
+        )
     }
 
     override suspend fun search(query: String, page: Int): ComicListPage {
@@ -127,6 +138,14 @@ class KalamComicApi(
 
     private companion object {
         const val IMAGE_BASE = "https://image.kalaimg.top"
+        val CATEGORY_OPTIONS = listOf(
+            ComicFilterOption(KalamCategory.ALL.value, "全部"),
+            ComicFilterOption(KalamCategory.KOREAN.value, "韩漫"),
+            ComicFilterOption(KalamCategory.JAPANESE.value, "日漫"),
+            ComicFilterOption(KalamCategory.CHINESE.value, "中漫"),
+            ComicFilterOption(KalamCategory.WESTERN.value, "欧美"),
+            ComicFilterOption(KalamCategory.OTHER.value, "其他"),
+        )
         val COMIC_PATH = Regex("/comic/(\\d+)\\.html")
         val CHAPTER_PATH = Regex("/chapter/(\\d+)-(\\d+)-(\\d+)\\.html")
         val LOADER_TOKEN = Regex("\\b(?:var|let|const)\\s+token\\s*=\\s*(['\"])([A-Za-z0-9._-]{1,512})\\1")

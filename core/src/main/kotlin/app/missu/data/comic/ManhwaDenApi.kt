@@ -14,9 +14,41 @@ class ManhwaDenApi(
 ) : ComicSourceApi {
     override val source = ComicSource.MANHWADEN
 
-    override suspend fun getComics(feed: ComicFeed, page: Int, category: String?): ComicListPage {
+    override suspend fun getComics(feed: ComicFeed, page: Int, category: String?): ComicListPage =
+        getComics(feed, page, category?.let { mapOf(FILTER_GENRE to it) }.orEmpty())
+
+    override suspend fun getComics(
+        feed: ComicFeed,
+        page: Int,
+        filters: Map<String, String>,
+    ): ComicListPage {
+        val genre = filters[FILTER_GENRE].orEmpty().takeIf { id ->
+            id.isNotEmpty() && GENRES.any { it.id == id }
+        }.orEmpty()
         val order = if (feed == ComicFeed.POPULAR) "views" else "latest"
-        return parseList(document(listUrl(page, "m_orderby" to order)), page)
+        val url = if (genre.isEmpty()) {
+            listUrl(page, "m_orderby" to order)
+        } else {
+            val base = if (page <= 1) {
+                "${source.baseUrl}/manga-genre/$genre/"
+            } else {
+                "${source.baseUrl}/manga-genre/$genre/page/$page/"
+            }
+            base.toHttpUrl().newBuilder()
+                .addQueryParameter("m_orderby", order)
+                .build()
+                .toString()
+        }
+        val filterGroups = listOf(
+            ComicFilterGroup(
+                id = FILTER_GENRE,
+                title = "Genre",
+                selected = genre,
+                options = GENRES,
+                primary = true,
+            ),
+        )
+        return parseList(document(url), page).copy(filterGroups = filterGroups)
     }
 
     override suspend fun search(query: String, page: Int): ComicListPage {
@@ -116,6 +148,18 @@ class ManhwaDenApi(
         .firstOrNull { it.startsWith("https://") && !it.endsWith("/dflazy.jpg") }
 
     private companion object {
+        const val FILTER_GENRE = "genre"
+        val GENRES = listOf(
+            ComicFilterOption("", "All"),
+            ComicFilterOption("manhwa", "Manhwa"),
+            ComicFilterOption("action", "Action"),
+            ComicFilterOption("fantasy", "Fantasy"),
+            ComicFilterOption("romance", "Romance"),
+            ComicFilterOption("drama", "Drama"),
+            ComicFilterOption("supernatural", "Supernatural"),
+            ComicFilterOption("mature", "Mature"),
+            ComicFilterOption("adult", "Adult"),
+        )
         const val CHAPTER_ENDPOINT = "ajax/chapters/"
         const val AJAX_URL = "https://www.manhwaden.com/wp-admin/admin-ajax.php"
         val MANGA_PATH = Regex("/manga/([^/]+)/")

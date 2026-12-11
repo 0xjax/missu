@@ -11,9 +11,61 @@ class DingManhuaApi(
 ) : ComicSourceApi {
     override val source = ComicSource.DINGMANHUA
 
-    override suspend fun getComics(feed: ComicFeed, page: Int, category: String?): ComicListPage {
+    override suspend fun getComics(feed: ComicFeed, page: Int, category: String?): ComicListPage =
+        getComics(feed, page, category?.let { mapOf(FILTER_CATEGORY to it) }.orEmpty())
+
+    override suspend fun getComics(
+        feed: ComicFeed,
+        page: Int,
+        filters: Map<String, String>,
+    ): ComicListPage {
+        val selectedCat = filters[FILTER_CATEGORY]?.takeIf { id ->
+            CATEGORIES.any { it.id == id }
+        } ?: "0"
+        val selectedTag = filters[FILTER_TAG]?.takeIf { id ->
+            TAGS.any { it.id == id }
+        } ?: "0"
+        val filterGroups = listOf(
+            ComicFilterGroup(
+                id = FILTER_CATEGORY,
+                title = "地区",
+                selected = selectedCat,
+                options = CATEGORIES,
+                primary = true,
+            ),
+            ComicFilterGroup(
+                id = FILTER_TAG,
+                title = "题材",
+                selected = selectedTag,
+                options = TAGS,
+                primary = false,
+            ),
+        )
+        if (selectedCat != "0" || selectedTag != "0") {
+            val url = source.baseUrl.toHttpUrl().newBuilder()
+                .addPathSegment("sort")
+                .addQueryParameter("category", selectedCat)
+                .addQueryParameter("tag", selectedTag)
+                .apply { if (page > 1) addQueryParameter("page", page.toString()) }
+                .build()
+            val document = document(url.toString())
+            val items = document.select(".manga-grid .manga-card").mapNotNull { card ->
+                val link = card.selectFirst("a[href*=/comic/]") ?: return@mapNotNull null
+                val id = COMIC_PATH.find(link.attr("href"))?.groupValues?.get(1) ?: return@mapNotNull null
+                val title = card.selectFirst(".manga-title")?.text()?.trim()
+                    ?: card.selectFirst("img")?.attr("alt")?.trim().orEmpty()
+                if (title.isEmpty()) return@mapNotNull null
+                ComicSummary(
+                    id = id,
+                    title = title,
+                    cover = card.selectFirst("img")?.imageUrl()?.let { ComicImage(it, source.baseUrl) },
+                    subtitle = card.selectFirst(".chapter-badge")?.text(),
+                )
+            }.distinctBy { it.id }
+            return ComicListPage(items, if (hasNext(document)) page + 1 else null, filterGroups)
+        }
         if (feed == ComicFeed.POPULAR) {
-            if (page > 1) return ComicListPage(emptyList())
+            if (page > 1) return ComicListPage(emptyList(), filterGroups = filterGroups)
             val document = document(source.baseUrl)
             val popular = document.select("section.section").firstOrNull { section ->
                 section.selectFirst(".section-head h2")?.text()?.trim() == "本周热门"
@@ -30,7 +82,7 @@ class DingManhuaApi(
                     subtitle = card.selectFirst(".chapter-badge")?.text(),
                 )
             }.distinctBy { it.id }
-            return ComicListPage(items)
+            return ComicListPage(items, filterGroups = filterGroups)
         }
         val url = source.baseUrl.toHttpUrl().newBuilder()
             .addPathSegment("new")
@@ -48,7 +100,7 @@ class DingManhuaApi(
                 subtitle = card.selectFirst(".update-copy span")?.text(),
             )
         }.distinctBy { it.id }
-        return ComicListPage(items, if (hasNext(document)) page + 1 else null)
+        return ComicListPage(items, if (hasNext(document)) page + 1 else null, filterGroups)
     }
 
     override suspend fun search(query: String, page: Int): ComicListPage {
@@ -132,6 +184,23 @@ class DingManhuaApi(
         .firstOrNull { it.startsWith("https://") && !it.endsWith("/loading.svg") }
 
     private companion object {
+        const val FILTER_CATEGORY = "category"
+        const val FILTER_TAG = "tag"
+        val CATEGORIES = listOf(
+            ComicFilterOption("0", "全部"),
+            ComicFilterOption("1", "日本漫画"),
+            ComicFilterOption("3", "大陆漫画"),
+            ComicFilterOption("4", "韩国漫画"),
+            ComicFilterOption("14", "港台漫画"),
+        )
+        val TAGS = listOf(
+            ComicFilterOption("0", "全部"),
+            ComicFilterOption("1", "悬疑"),
+            ComicFilterOption("2", "欢乐"),
+            ComicFilterOption("3", "搞笑"),
+            ComicFilterOption("4", "玄幻"),
+            ComicFilterOption("5", "冒险"),
+        )
         val COMIC_PATH = Regex("/comic/(\\d+)\\.html")
         val PAGE_COUNT = Regex("var\\s+num\\s*=\\s*eval\\(\\s*\"(\\d+)\"\\s*\\)")
         val PAGE_BASE = Regex("var\\s+pasd\\s*=\\s*\"([^\"]+)\"")
