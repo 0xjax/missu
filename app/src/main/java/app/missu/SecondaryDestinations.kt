@@ -1,6 +1,10 @@
 package app.missu
 
 import android.net.Uri
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -35,6 +39,7 @@ import app.missu.data.store.ComicFavoriteStore
 import app.missu.data.store.ComicHistoryEntry
 import app.missu.data.store.ComicHistoryStore
 import app.missu.data.store.ComicPreferencesStore
+import app.missu.data.store.ComicSourceStore
 import app.missu.data.store.HistoryStore
 import app.missu.data.store.ListHistoryEntry
 import app.missu.data.store.ListHistoryStore
@@ -45,6 +50,7 @@ import app.missu.data.store.LiteratureStore
 import app.missu.data.store.NovelHistoryEntry
 import app.missu.data.store.NovelFavoriteStore
 import app.missu.data.store.NovelHistoryStore
+import app.missu.data.store.NovelSourceStore
 import app.missu.data.store.SearchHistoryStore
 import app.missu.data.store.SettingsStore
 import app.missu.data.store.ThemeMode
@@ -54,14 +60,18 @@ import app.missu.ui.account.AuthUiState
 import app.missu.ui.account.AuthViewModel
 import app.missu.ui.account.LoginScreen
 import app.missu.ui.common.text
+import app.missu.ui.components.ContentLibraryButton
 import app.missu.ui.components.ErrorHint
 import app.missu.ui.components.LoadingHint
+import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.PageSurface
 import app.missu.ui.components.ProvideHeroVisibility
 import app.missu.ui.comics.ComicDetailScreen
 import app.missu.ui.comics.ComicDetailUiState
 import app.missu.ui.comics.ComicLibraryScreen
 import app.missu.ui.comics.ComicDetailViewModel
+import app.missu.ui.comics.ComicNavigationScreen
+import app.missu.ui.comics.ComicNavigationViewModel
 import app.missu.ui.comics.ComicReaderScreen
 import app.missu.ui.comics.ComicReaderUiState
 import app.missu.ui.comics.ComicReaderViewModel
@@ -91,12 +101,18 @@ import app.missu.ui.saved.SavedUiState
 import app.missu.ui.saved.SavedViewModel
 import app.missu.ui.search.SearchBody
 import app.missu.ui.search.SearchHost
+import app.missu.ui.search.SearchUiState
 import app.missu.ui.search.SearchViewModel
 import app.missu.ui.settings.LiteraturePackViewModel
 import app.missu.ui.settings.SettingsScreen
 import app.missu.ui.usage.UsageStatsScreen
+import app.missu.ui.videos.HOT_PATH
+import app.missu.ui.videos.VideoNavigationScreen
+import app.missu.ui.videos.VideoNavigationViewModel
+import app.missu.ui.videos.VideoSection
 import app.missu.ui.literature.LiteratureDetailUiState
 import app.missu.ui.literature.LiteratureDetailViewModel
+import app.missu.ui.literature.LiteratureNavigationScreen
 import app.missu.ui.literature.LiteratureScreen
 import app.missu.ui.literature.LiteratureUiState
 import app.missu.ui.literature.LiteratureViewModel
@@ -105,6 +121,8 @@ import app.missu.ui.novels.NovelDetailScreen
 import app.missu.ui.novels.NovelDetailUiState
 import app.missu.ui.novels.NovelDetailViewModel
 import app.missu.ui.novels.NovelHistoryScreen
+import app.missu.ui.novels.NovelNavigationScreen
+import app.missu.ui.novels.NovelNavigationViewModel
 import app.missu.ui.novels.NovelReaderScreen
 import app.missu.ui.novels.NovelReaderUiState
 import app.missu.ui.novels.NovelReaderViewModel
@@ -150,6 +168,8 @@ internal fun NavGraphBuilder.secondaryDestinations(
     historyStore: HistoryStore,
     listHistoryStore: ListHistoryStore,
     searchHistory: SearchHistoryStore,
+    comicSearchHistory: SearchHistoryStore,
+    novelSearchHistory: SearchHistoryStore,
     comicHistoryStore: ComicHistoryStore,
     comicFavoriteStore: ComicFavoriteStore,
     novelFavoriteStore: NovelFavoriteStore,
@@ -164,7 +184,271 @@ internal fun NavGraphBuilder.secondaryDestinations(
     onOpenDetail: (String, String?, String) -> Unit,
     onOpenList: (String, String) -> Unit,
     onOpenListQuery: (VideoListQuery, String) -> Unit,
+    onOpenComic: (ComicSource, String) -> Unit,
+    onOpenNovel: (NovelSource, String) -> Unit,
 ) {
+    composable("novel-browse") {
+        val context = LocalContext.current
+        val novelSourceStore = remember { NovelSourceStore(context.applicationContext) }
+        val viewModel: NovelNavigationViewModel = viewModel(
+            factory = missuViewModelFactory {
+                NovelNavigationViewModel(novelRepository, novelSourceStore, novelSearchHistory)
+            },
+        )
+        val source by viewModel.source.collectAsStateWithLifecycle()
+        val feed by viewModel.feed.collectAsStateWithLifecycle()
+        val novelState by viewModel.listState.collectAsStateWithLifecycle()
+        val novelSearchState by viewModel.searchState.collectAsStateWithLifecycle()
+        val novelAggregateState by viewModel.aggregateSearchState.collectAsStateWithLifecycle()
+        val novelSearchScope by viewModel.searchScope.collectAsStateWithLifecycle()
+        val novelKeyword by viewModel.keyword.collectAsStateWithLifecycle()
+        val novelRecent by viewModel.recent.collectAsStateWithLifecycle()
+        val novelBrowseFilters by viewModel.browseFilters.collectAsStateWithLifecycle()
+        val novelSearchFilters by viewModel.searchFilters.collectAsStateWithLifecycle()
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        PageSurface(contentInset = false) {
+            CompositionLocalProvider(LocalFloatingNavigationBarInset provides navBottom) {
+                NovelNavigationScreen(
+                    sources = viewModel.sources,
+                    source = source,
+                    feed = feed,
+                    state = novelState,
+                    searchState = novelSearchState,
+                    aggregateSearchState = novelAggregateState,
+                    searchScope = novelSearchScope,
+                    keyword = novelKeyword,
+                    recent = novelRecent,
+                    browseFilters = novelBrowseFilters,
+                    searchFilters = novelSearchFilters,
+                    onBrowseFilterChange = viewModel::setBrowseFilter,
+                    onSearchFilterChange = viewModel::setSearchFilter,
+                    onSourceChange = viewModel::setSource,
+                    onFeedChange = viewModel::setFeed,
+                    onLoad = viewModel::load,
+                    onLoadMore = { viewModel.loadMore() },
+                    onRetry = viewModel::refresh,
+                    onSearch = viewModel::search,
+                    onClearSearch = viewModel::clearSearch,
+                    onClearSearchHistory = viewModel::clearSearchHistory,
+                    onSearchScopeChange = viewModel::setSearchScope,
+                    onOpenSourceSearch = viewModel::openSourceSearch,
+                    onRetrySourceSearch = viewModel::retrySourceSearch,
+                    onSearchLoadMore = { viewModel.loadMore(search = true) },
+                    onOpen = onOpenNovel,
+                    libraryAction = {
+                        ContentLibraryButton(
+                            contentDescription = stringResource(R.string.novel_history_title),
+                            onClick = { navController.navigate("novel-library") },
+                        )
+                    },
+                    onBack = onGoBack,
+                )
+            }
+        }
+    }
+
+    composable("comic-browse") {
+        val context = LocalContext.current
+        val comicSourceStore = remember { ComicSourceStore(context.applicationContext) }
+        val viewModel: ComicNavigationViewModel = viewModel(
+            factory = missuViewModelFactory {
+                ComicNavigationViewModel(comicRepository, comicSourceStore, comicSearchHistory)
+            },
+        )
+        val source by viewModel.source.collectAsStateWithLifecycle()
+        val feed by viewModel.feed.collectAsStateWithLifecycle()
+        val category by viewModel.category.collectAsStateWithLifecycle()
+        val comicState by viewModel.listState.collectAsStateWithLifecycle()
+        val comicSearchState by viewModel.searchState.collectAsStateWithLifecycle()
+        val comicAggregateState by viewModel.aggregateSearchState.collectAsStateWithLifecycle()
+        val comicSearchScope by viewModel.searchScope.collectAsStateWithLifecycle()
+        val comicKeyword by viewModel.keyword.collectAsStateWithLifecycle()
+        val comicRecent by viewModel.recent.collectAsStateWithLifecycle()
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        PageSurface(contentInset = false) {
+            CompositionLocalProvider(LocalFloatingNavigationBarInset provides navBottom) {
+                ComicNavigationScreen(
+                    source = source,
+                    feed = feed,
+                    category = category,
+                    state = comicState,
+                    searchState = comicSearchState,
+                    aggregateSearchState = comicAggregateState,
+                    searchScope = comicSearchScope,
+                    keyword = comicKeyword,
+                    recent = comicRecent,
+                    onSourceChange = viewModel::setSource,
+                    onFeedChange = viewModel::setFeed,
+                    onCategoryChange = viewModel::setCategory,
+                    onLoad = viewModel::load,
+                    onLoadMore = { viewModel.loadMore() },
+                    onRetry = viewModel::refresh,
+                    onSearch = viewModel::search,
+                    onClearSearch = viewModel::clearSearch,
+                    onClearSearchHistory = viewModel::clearSearchHistory,
+                    onSearchScopeChange = viewModel::setSearchScope,
+                    onOpenSourceSearch = viewModel::openSourceSearch,
+                    onRetrySourceSearch = viewModel::retrySourceSearch,
+                    onSearchLoadMore = { viewModel.loadMore(search = true) },
+                    onOpen = onOpenComic,
+                    libraryAction = {
+                        ContentLibraryButton(
+                            contentDescription = stringResource(R.string.comic_history_title),
+                            onClick = { navController.navigate("comic-library") },
+                        )
+                    },
+                    onBack = onGoBack,
+                )
+            }
+        }
+    }
+
+    composable("literature-browse") {
+        val viewModel: LiteratureViewModel = viewModel(
+            factory = missuViewModelFactory {
+                LiteratureViewModel(literatureRepository, literatureStore)
+            },
+        )
+        val literatureState by viewModel.state.collectAsStateWithLifecycle()
+        val query by viewModel.query.collectAsStateWithLifecycle()
+        val filter by viewModel.filter.collectAsStateWithLifecycle()
+        val sort by viewModel.sort.collectAsStateWithLifecycle()
+        val favorites by literatureStore.favorites.collectAsStateWithLifecycle()
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        PageSurface(contentInset = false) {
+            CompositionLocalProvider(LocalFloatingNavigationBarInset provides navBottom) {
+                LiteratureNavigationScreen(
+                    literatureState = literatureState,
+                    query = query,
+                    filter = filter,
+                    sort = sort,
+                    favorites = favorites,
+                    onQueryChange = viewModel::setQuery,
+                    onFilterChange = viewModel::setFilter,
+                    onSortChange = viewModel::setSort,
+                    onToggleFavorite = literatureStore::toggleFavorite,
+                    onLoadMore = viewModel::loadMore,
+                    onRetry = viewModel::refresh,
+                    onOpenLiterature = { navController.navigate("literature/$it") },
+                    libraryAction = {
+                        ContentLibraryButton(
+                            contentDescription = stringResource(R.string.literature_library_title),
+                            onClick = { navController.navigate("literature-library") },
+                        )
+                    },
+                    onBack = onGoBack,
+                )
+            }
+        }
+    }
+
+    composable("video-section/{kind}") { entry ->
+        val kind = entry.arguments?.getString("kind").orEmpty()
+        val initialSection = VideoSection.entries.firstOrNull { it.kind == kind && it != VideoSection.CHOOSE }
+            ?: VideoSection.ACTRESSES
+        val videoNavigationViewModel: VideoNavigationViewModel = viewModel(
+            factory = missuViewModelFactory { VideoNavigationViewModel(api) },
+        )
+        val searchViewModel: SearchViewModel = viewModel(
+            factory = missuViewModelFactory { SearchViewModel(api, searchHistory, listQueryStore) },
+        )
+        val states by videoNavigationViewModel.states.collectAsStateWithLifecycle()
+        val sort by videoNavigationViewModel.sort.collectAsStateWithLifecycle()
+        val filters by videoNavigationViewModel.filters.collectAsStateWithLifecycle()
+        val refreshingKinds by videoNavigationViewModel.refreshing.collectAsStateWithLifecycle()
+        val channels by videoNavigationViewModel.channels.collectAsStateWithLifecycle()
+        var hotSort by rememberSaveable { mutableStateOf(listQueryStore.get(HOT_PATH).sort) }
+        var hotFilter by rememberSaveable { mutableStateOf(listQueryStore.get(HOT_PATH).filter) }
+        val hotQuery = remember(hotSort, hotFilter) {
+            VideoListQuery(HOT_PATH, sort = hotSort, filter = hotFilter)
+        }
+        val hotViewModel: VideoListViewModel = viewModel(
+            key = "hot-${hotQuery.cacheKey}",
+            factory = missuViewModelFactory { VideoListViewModel(api, hotQuery, listSortStore) },
+        )
+        val hotState by hotViewModel.state.collectAsStateWithLifecycle()
+        val hotDetectedSort by hotViewModel.detectedSort.collectAsStateWithLifecycle()
+        val searchState by searchViewModel.state.collectAsStateWithLifecycle()
+        val searchSort by searchViewModel.sort.collectAsStateWithLifecycle()
+        val searchFilter by searchViewModel.filter.collectAsStateWithLifecycle()
+        val searchDetectedSort by searchViewModel.detectedSort.collectAsStateWithLifecycle()
+        val recent by searchViewModel.recent.collectAsStateWithLifecycle()
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        ProvideHeroVisibility(this, namespace = "video-section") {
+            PageSurface(contentInset = false) {
+                CompositionLocalProvider(LocalFloatingNavigationBarInset provides navBottom) {
+                    SearchHost(
+                        state = searchState,
+                        recent = recent,
+                        onSearch = searchViewModel::search,
+                        onLoadMore = searchViewModel::loadMore,
+                        onOpen = { id, thumbnail -> onOpenDetail(id, thumbnail, "") },
+                        onClearHistory = searchViewModel::clearHistory,
+                        onClear = searchViewModel::clear,
+                        inlineTrigger = true,
+                    ) { searchAction ->
+                        if (searchState is SearchUiState.Idle) {
+                            VideoNavigationScreen(
+                                initialSection = initialSection,
+                                states = states,
+                                searchAction = searchAction,
+                                libraryAction = {
+                                    ContentLibraryButton(
+                                        contentDescription = stringResource(R.string.video_library_title),
+                                        onClick = { navController.navigate("video-library") },
+                                    )
+                                },
+                                sort = sort,
+                                filters = filters,
+                                refreshingKinds = refreshingKinds,
+                                hotSort = hotSort,
+                                hotFilter = hotFilter,
+                                hotDetectedSort = hotDetectedSort,
+                                hotState = hotState,
+                                channels = channels,
+                                onLoad = videoNavigationViewModel::load,
+                                onLoadMore = videoNavigationViewModel::loadMore,
+                                onRefresh = videoNavigationViewModel::refresh,
+                                onChannelsLoad = { videoNavigationViewModel.loadChannels() },
+                                onChannelsRetry = { videoNavigationViewModel.loadChannels(force = true) },
+                                onHotSortChange = {
+                                    listQueryStore.put(hotQuery.copy(sort = it))
+                                    hotSort = it
+                                },
+                                onHotFilterChange = {
+                                    listQueryStore.put(hotQuery.copy(filter = it))
+                                    hotFilter = it
+                                },
+                                onHotLoadMore = hotViewModel::loadMore,
+                                onHotRetry = hotViewModel::load,
+                                onOpen = onOpenList,
+                                onOpenVideo = { id, thumbnail -> onOpenDetail(id, thumbnail, "") },
+                                onSortChange = videoNavigationViewModel::setSort,
+                                onFilterChange = videoNavigationViewModel::setFilter,
+                                onResetFilters = videoNavigationViewModel::resetFilters,
+                                onBack = onGoBack,
+                            )
+                        } else {
+                            SearchBody(
+                                state = searchState,
+                                keyword = (searchState as? SearchUiState.Content)?.keyword.orEmpty(),
+                                sort = searchSort,
+                                filter = searchFilter,
+                                detectedSort = searchDetectedSort,
+                                onSortChange = searchViewModel::setSort,
+                                onFilterChange = searchViewModel::setFilter,
+                                onRetry = searchViewModel::search,
+                                onLoadMore = searchViewModel::loadMore,
+                                onOpen = { id, thumbnail -> onOpenDetail(id, thumbnail, "") },
+                                searchAction = searchAction,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     composable("video-account") {
         val state by auth.state.collectAsStateWithLifecycle()
         PageSurface {

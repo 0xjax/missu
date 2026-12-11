@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -38,7 +37,6 @@ import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SelfImprovement
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
@@ -47,7 +45,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -71,21 +68,14 @@ import app.missu.data.store.usageAverage
 import app.missu.data.store.usageTotal
 import app.missu.ui.components.EditorialSectionHeader
 import app.missu.ui.components.ExpressiveIconBadge
-import app.missu.ui.components.LiquidGlassIsland
-import app.missu.ui.components.LiquidToolbar
+import app.missu.ui.components.FloatingPageHeader
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.TonalMetaPill
 import app.missu.ui.components.TooltipIconButton
 import app.missu.ui.components.pressScale
-import app.missu.ui.components.rememberLiquidBackdrop
-import app.missu.ui.search.LocalSearchGlassState
-import app.missu.ui.search.SearchBarTopGap
-import app.missu.ui.search.SearchToolbarChromeHeight
-import app.missu.ui.search.SearchTopVeil
-import app.missu.ui.search.SearchTriggerHeight
+import app.missu.ui.search.PageToolbarHeight
 import app.missu.ui.usage.formatUsageDuration
 import app.missu.ui.usage.usageCategoryColor
-import com.kyant.backdrop.backdrops.layerBackdrop
 import java.time.LocalDate
 
 @Composable
@@ -98,117 +88,94 @@ fun HomeScreen(
     onShuffleArticle: () -> Unit,
     onOpenUsage: () -> Unit,
     onOpenSupport: () -> Unit,
-    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     scrollToTopSignal: Int = 0,
 ) {
     val listState = rememberLazyListState()
-    val glassState = rememberLiquidBackdrop()
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     LaunchedEffect(scrollToTopSignal) {
         if (scrollToTopSignal > 0) listState.animateScrollToItem(0)
     }
-    CompositionLocalProvider(LocalSearchGlassState provides glassState) {
-        Box(modifier.fillMaxSize()) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize().layerBackdrop(glassState),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = statusTop + SearchToolbarChromeHeight + SearchBarTopGap + 20.dp,
-                    bottom = LocalFloatingNavigationBarInset.current + 32.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                item(key = "intro") { HomeIntro(intro) }
-                item(key = "support") {
-                    HomeEntryCard(
-                        icon = Icons.Outlined.SelfImprovement,
-                        badgeShape = MaterialShapes.Clover4Leaf.toShape(),
-                        badgeContainer = MaterialTheme.colorScheme.tertiaryContainer,
-                        badgeContent = MaterialTheme.colorScheme.onTertiaryContainer,
-                        title = stringResource(R.string.support_title),
-                        body = stringResource(R.string.support_home_body),
-                        onClick = onOpenSupport,
-                    )
-                }
-                item(key = "usage") {
-                    val today = LocalDate.now()
-                    HomeUsageCard(
-                        usageDays = usageDays,
-                        today = today,
-                        onClick = onOpenUsage,
-                    )
-                }
-                item(key = "guides-title") {
-                    EditorialSectionHeader(
-                        title = stringResource(R.string.home_guides_title),
-                        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp),
-                    )
-                }
-                item(key = "guides") {
-                    val shapes = listOf(
-                        MaterialShapes.Cookie9Sided.toShape(),
-                        MaterialShapes.Clover4Leaf.toShape(),
-                        MaterialShapes.Sunny.toShape(),
-                    )
-                    val containers = listOf(
-                        MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer,
-                        MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer,
-                        MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        guideCatalog.forEachIndexed { index, guide ->
-                            val (container, content) = containers[index % containers.size]
-                            GuideCard(
-                                guide = guide,
-                                badgeShape = shapes[index % shapes.size],
-                                badgeContainer = container,
-                                badgeContent = content,
-                                onClick = { onOpenGuide(guide.id) },
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                            )
-                        }
-                    }
-                }
-                article?.let { current ->
-                    item(key = "article") {
-                        ArticleCard(
-                            article = current,
-                            onClick = { onOpenArticle(current.id) },
-                            onShuffle = onShuffleArticle,
-                        )
-                    }
-                }
-            }
-            SearchTopVeil(
-                statusTop = statusTop,
-                veil = MaterialTheme.colorScheme.background.copy(alpha = 0.7f),
-                triggerHeight = SearchToolbarChromeHeight,
+    Box(modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = statusTop + PageToolbarHeight + 8.dp,
+                bottom = LocalFloatingNavigationBarInset.current + 28.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item(key = "intro") { HomeIntro(intro) }
+        item(key = "support") {
+            HomeEntryCard(
+                icon = Icons.Outlined.SelfImprovement,
+                badgeShape = MaterialShapes.Clover4Leaf.toShape(),
+                badgeContainer = MaterialTheme.colorScheme.tertiaryContainer,
+                badgeContent = MaterialTheme.colorScheme.onTertiaryContainer,
+                title = stringResource(R.string.support_title),
+                body = stringResource(R.string.support_home_body),
+                onClick = onOpenSupport,
             )
-            Box(Modifier.align(Alignment.TopCenter).padding(top = statusTop)) {
-                LiquidToolbar {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Spacer(Modifier.weight(1f))
-                        LiquidGlassIsland {
-                            TooltipIconButton(
-                                icon = Icons.Outlined.Settings,
-                                contentDescription = stringResource(R.string.account_settings),
-                                onClick = onOpenSettings,
-                                modifier = Modifier.size(SearchTriggerHeight),
-                            )
-                        }
-                    }
+        }
+        item(key = "usage") {
+            val today = LocalDate.now()
+            HomeUsageCard(
+                usageDays = usageDays,
+                today = today,
+                onClick = onOpenUsage,
+            )
+        }
+        item(key = "guides-title") {
+            EditorialSectionHeader(
+                title = stringResource(R.string.home_guides_title),
+                modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp),
+            )
+        }
+        item(key = "guides") {
+            val shapes = listOf(
+                MaterialShapes.Cookie9Sided.toShape(),
+                MaterialShapes.Clover4Leaf.toShape(),
+                MaterialShapes.Sunny.toShape(),
+            )
+            val containers = listOf(
+                MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer,
+                MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer,
+                MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                guideCatalog.forEachIndexed { index, guide ->
+                    val (container, content) = containers[index % containers.size]
+                    GuideCard(
+                        guide = guide,
+                        badgeShape = shapes[index % shapes.size],
+                        badgeContainer = container,
+                        badgeContent = content,
+                        onClick = { onOpenGuide(guide.id) },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
                 }
             }
         }
+            article?.let { current ->
+                item(key = "article") {
+                    ArticleCard(
+                        article = current,
+                        onClick = { onOpenArticle(current.id) },
+                        onShuffle = onShuffleArticle,
+                    )
+                }
+            }
+        }
+        FloatingPageHeader(
+            statusTop = statusTop,
+            title = stringResource(R.string.nav_home),
+        )
     }
 }
 

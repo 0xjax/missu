@@ -419,6 +419,13 @@
     <string name="settings_language_system">跟隨系統</string>
     <string name="settings_language_note">同時決定介面語言與從站點取回的內容語言。「跟隨系統」時，介面會退回英文（該語言尚未翻譯），內容仍照系統語言取。</string>
 
+    <!-- 閱讀入口頁 -->
+    <string name="reading_choice_title">這一次，想看什麼？</string>
+    <string name="reading_choice_body">從明確的類型開始，目錄與封面只在你主動進入後載入。</string>
+    <string name="reading_novels_subtitle">多書源檢索與章節閱讀</string>
+    <string name="reading_comics_subtitle">多站點目錄與翻頁閱讀</string>
+    <string name="reading_literature_subtitle">離線詩詞文選與精讀</string>
+
     <!-- 影片頁的目錄分類 -->
     <string name="video_section_choose">選擇</string>
     <string name="video_choice_title">這一次，想怎樣選擇？</string>

@@ -423,6 +423,13 @@
     <string name="settings_language_note">Sets both the app language and the language of the content fetched from the site. For a system language the app has not been translated into yet, the interface falls back to English.</string>
 
 
+    <!-- 阅读入口页 -->
+    <string name="reading_choice_title">What would you like to read?</string>
+    <string name="reading_choice_body">Choose a format to enter. Catalogs and covers load only when you open them.</string>
+    <string name="reading_novels_subtitle">Multi-source search and chapter reader</string>
+    <string name="reading_comics_subtitle">Multi-source catalog and page viewer</string>
+    <string name="reading_literature_subtitle">Offline poetry and prose library</string>
+
     <!-- 影片页的目录分类 -->
     <string name="video_section_choose">Choose</string>
     <string name="video_choice_title">How would you like to choose?</string>

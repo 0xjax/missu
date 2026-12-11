@@ -515,13 +515,7 @@ private fun MissuApp(
                     tabRoute = tabRoute,
                     onTabChange = { tabRoute = it },
                     api = api,
-                    comicRepository = dependencies.comicRepository,
-                    novelRepository = dependencies.novelRepository,
-                    literatureRepository = literatureRepository,
                     searchHistory = searchHistory,
-                    comicSearchHistory = comicSearchHistory,
-                    novelSearchHistory = novelSearchHistory,
-                    listSortStore = listSortStore,
                     listQueryStore = listQueryStore,
                     literatureStore = literatureStore,
                     literatureHistoryStore = literatureHistoryStore,
@@ -532,9 +526,6 @@ private fun MissuApp(
                     videoHistoryStore = historyStore,
                     usageStats = dependencies.usageStats,
                     onOpenDetail = ::openDetail,
-                    onOpenList = ::openList,
-                    onOpenComic = ::openComic,
-                    onOpenNovel = ::openNovel,
                 )
             }
             secondaryDestinations(
@@ -552,6 +543,8 @@ private fun MissuApp(
                 historyStore = historyStore,
                 listHistoryStore = listHistoryStore,
                 searchHistory = searchHistory,
+                comicSearchHistory = comicSearchHistory,
+                novelSearchHistory = novelSearchHistory,
                 comicHistoryStore = comicHistoryStore,
                 comicFavoriteStore = comicFavoriteStore,
                 novelFavoriteStore = novelFavoriteStore,
@@ -566,6 +559,8 @@ private fun MissuApp(
                 onOpenDetail = ::openDetail,
                 onOpenList = ::openList,
                 onOpenListQuery = ::openListQuery,
+                onOpenComic = ::openComic,
+                onOpenNovel = ::openNovel,
             )
         }
         ContinuousUsageReminder(

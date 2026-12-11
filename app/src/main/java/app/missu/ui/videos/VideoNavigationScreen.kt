@@ -5,6 +5,7 @@ package app.missu.ui.videos
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -83,19 +84,49 @@ import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.common.LoadMoreState
 import app.missu.ui.common.text
 import app.missu.ui.list.ToolbarOptionsButton
+import app.missu.ui.list.ToolbarOptionsSheet
 import app.missu.ui.list.ToolbarRadioGroup
 import app.missu.ui.list.VideoOptionMenu
 import app.missu.ui.list.VideoListContent
-import app.missu.ui.list.VideoListControls
 import app.missu.ui.list.VideoListUiState
+import app.missu.ui.list.filterLabel
+import app.missu.ui.list.sortLabel
+import app.missu.ui.components.FloatingPageHeader
 import app.missu.ui.components.LiquidGlassIsland
-import app.missu.ui.components.LiquidToolbar
+import app.missu.ui.components.pressScale
 import app.missu.ui.search.LocalSearchBarInset
-import app.missu.ui.search.SearchBarTopGap
+import app.missu.ui.search.PageToolbarHeight
 import app.missu.ui.search.searchGlassSource
-import app.missu.ui.search.SearchTopVeil
-import app.missu.ui.search.SearchToolbarChromeHeight
 import coil3.compose.AsyncImage
+
+/** 影片一级页默认入口：只呈现安静的分类选择，不预拉封面，点击后推入对应二级浏览页。 */
+@Composable
+fun VideoHomeScreen(
+    searchAction: @Composable () -> Unit,
+    libraryAction: @Composable () -> Unit,
+    onSelect: (VideoSection) -> Unit,
+    modifier: Modifier = Modifier,
+    scrollToTopSignal: Int = 0,
+) {
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    Box(modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().searchGlassSource()) {
+            VideoChoiceContent(
+                onSelect = onSelect,
+                scrollToTopSignal = scrollToTopSignal,
+                topInset = statusTop + PageToolbarHeight + 16.dp,
+            )
+        }
+        FloatingPageHeader(
+            statusTop = statusTop,
+            title = stringResource(R.string.nav_videos),
+            actions = {
+                LiquidGlassIsland { searchAction() }
+                LiquidGlassIsland { libraryAction() }
+            },
+        )
+    }
+}
 
 /**
  * 无头像占位用的 expressive 形状取 M3E 的 `MaterialShapes`（`Cookie9Sided`）。
@@ -106,6 +137,7 @@ import coil3.compose.AsyncImage
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VideoNavigationScreen(
+    initialSection: VideoSection,
     states: Map<String, DirectoryUiState>,
     searchAction: @Composable () -> Unit,
     libraryAction: @Composable () -> Unit,
@@ -131,11 +163,14 @@ fun VideoNavigationScreen(
     onSortChange: (String) -> Unit,
     onFilterChange: (key: String, value: String?) -> Unit,
     onResetFilters: () -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     scrollToTopSignal: Int = 0,
 ) {
-    var tabIndex by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = VideoSection.entries
+    val tabs = VideoChoiceSections
+    var tabIndex by rememberSaveable(initialSection) {
+        mutableIntStateOf(tabs.indexOf(initialSection).coerceAtLeast(0))
+    }
     val tab = tabs[tabIndex]
 
     Box(modifier.fillMaxSize()) {
@@ -153,12 +188,7 @@ fun VideoNavigationScreen(
             if (tab == VideoSection.HOT && hotState is VideoListUiState.Loading) onHotRetry()
         }
 
-        if (tab == VideoSection.CHOOSE) {
-            VideoChoiceContent(
-                onSelect = { tabIndex = it.ordinal },
-                scrollToTopSignal = scrollToTopSignal,
-            )
-        } else if (tab == VideoSection.HOT) {
+        if (tab == VideoSection.HOT) {
             // NOTE: 热门就是 `/today-hot` 这面列表本身——今日 / 本周 / 本月只是它的三个排序取值，
             // 所以这里不另造一套「周期」结构，直接用列表页那一行口径（栏目 + 排序 + 过滤菜单）。
             VideoListContent(
@@ -254,65 +284,72 @@ fun VideoNavigationScreen(
     }
 
         val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        SearchTopVeil(
+        FloatingPageHeader(
             statusTop = statusTop,
-            veil = MaterialTheme.colorScheme.background.copy(alpha = 0.7f),
-            triggerHeight = SearchToolbarChromeHeight,
-        )
-        Box(Modifier.align(Alignment.TopCenter).padding(top = statusTop)) {
-            when (tab) {
-                VideoSection.HOT -> VideoListControls(
-                    sort = hotSort,
-                    filter = hotFilter,
-                    detectedSort = hotDetectedSort,
-                    sorts = VideoListOptions.Sort.entries,
-                    filters = VideoListOptions.Filter.entries,
-                    onSortChange = onHotSortChange,
-                    onFilterChange = onHotFilterChange,
-                    controlsLeading = {
-                        VideoSectionControl(
-                            selected = tab,
-                            onSelect = { tabIndex = it.ordinal },
-                        )
-                    },
-                    searchAction = searchAction,
-                    libraryAction = libraryAction,
+            onBack = onBack,
+            titleSlot = {
+                VideoSectionControl(
+                    selected = tab,
+                    options = tabs,
+                    onSelect = { section -> tabIndex = tabs.indexOf(section).coerceAtLeast(0) },
                 )
-
-                VideoSection.ACTRESSES -> {
-                    val ranking = sort == ActressFilterOptions.SORT_RANKING
-                    VideoNavigationControlsRow(
-                        searchAction = searchAction,
-                        libraryAction = libraryAction,
-                        options = {
-                            ToolbarOptionsButton { dismiss ->
-                                FilterSheet(
-                                    sort = sort,
-                                    ranking = ranking,
-                                    onSortChange = onSortChange,
-                                    filters = filters,
-                                    onFilterChange = onFilterChange,
-                                    onResetFilters = onResetFilters,
-                                    onDismiss = dismiss,
-                                )
+            },
+            actions = {
+                LiquidGlassIsland { searchAction() }
+                LiquidGlassIsland {
+                    Row {
+                        when (tab) {
+                            VideoSection.HOT -> {
+                                val currentSort = hotSort ?: hotDetectedSort
+                                ToolbarOptionsButton { dismiss ->
+                                    ToolbarOptionsSheet {
+                                        ToolbarRadioGroup(
+                                            title = stringResource(R.string.list_sort_title),
+                                            options = listOf(null) + VideoListOptions.Sort.entries,
+                                            selected = currentSort,
+                                            onSelect = { value ->
+                                                if (value != currentSort) onHotSortChange(value)
+                                                dismiss()
+                                            },
+                                            optionLabel = { sortLabel(it) },
+                                            defaultLabel = stringResource(R.string.list_sort_default),
+                                        )
+                                        ToolbarRadioGroup(
+                                            title = stringResource(R.string.video_filter),
+                                            options = listOf(null) + VideoListOptions.Filter.entries,
+                                            selected = hotFilter,
+                                            onSelect = { value ->
+                                                if (value != hotFilter) onHotFilterChange(value)
+                                                dismiss()
+                                            },
+                                            optionLabel = { filterLabel(it) },
+                                        )
+                                    }
+                                }
                             }
-                        },
-                    ) {
-                        VideoSectionControl(
-                            selected = tab,
-                            onSelect = { tabIndex = it.ordinal },
-                        )
+
+                            VideoSection.ACTRESSES -> {
+                                val ranking = sort == ActressFilterOptions.SORT_RANKING
+                                ToolbarOptionsButton { dismiss ->
+                                    FilterSheet(
+                                        sort = sort,
+                                        ranking = ranking,
+                                        onSortChange = onSortChange,
+                                        filters = filters,
+                                        onFilterChange = onFilterChange,
+                                        onResetFilters = onResetFilters,
+                                        onDismiss = dismiss,
+                                    )
+                                }
+                            }
+
+                            else -> Unit
+                        }
+                        libraryAction()
                     }
                 }
-
-                else -> VideoNavigationControlsRow(searchAction = searchAction, libraryAction = libraryAction) {
-                    VideoSectionControl(
-                        selected = tab,
-                        onSelect = { tabIndex = it.ordinal },
-                    )
-                }
-            }
-        }
+            },
+        )
 
 }
 }
@@ -325,11 +362,12 @@ private val VideoChoiceSections = listOf(
     VideoSection.HOT,
 )
 
-/** 默认入口只呈现选择，不取回封面；搜索仍固定在工具行左侧。 */
+/** 默认入口只呈现选择，不取回封面。 */
 @Composable
 private fun VideoChoiceContent(
     onSelect: (VideoSection) -> Unit,
     scrollToTopSignal: Int,
+    topInset: androidx.compose.ui.unit.Dp,
 ) {
     val listState = rememberLazyListState()
     LaunchedEffect(scrollToTopSignal) {
@@ -341,10 +379,10 @@ private fun VideoChoiceContent(
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
-            top = LocalSearchBarInset.current + 20.dp,
+            top = topInset,
             bottom = LocalFloatingNavigationBarInset.current + 32.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item(key = "intro") {
             Column(
@@ -393,10 +431,12 @@ private fun VideoChoiceContent(
                             MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                     }
+                    val interactionSource = remember { MutableInteractionSource() }
                     Surface(
                         onClick = { onSelect(section) },
+                        interactionSource = interactionSource,
                         color = androidx.compose.ui.graphics.Color.Transparent,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().pressScale(interactionSource, pressedScale = 0.985f),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -430,47 +470,18 @@ private fun VideoChoiceContent(
 }
 
 @Composable
-private fun VideoNavigationControlsRow(
-    searchAction: @Composable () -> Unit,
-    libraryAction: @Composable () -> Unit,
-    options: (@Composable RowScope.() -> Unit)? = null,
-    content: @Composable RowScope.() -> Unit,
-) {
-    LiquidToolbar {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            LiquidGlassIsland { searchAction() }
-            Spacer(Modifier.width(12.dp))
-            Row(
-                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                content = content,
-            )
-            Spacer(Modifier.width(12.dp))
-            LiquidGlassIsland {
-                Row {
-                    options?.invoke(this)
-                    libraryAction()
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun VideoSectionControl(
     selected: VideoSection,
+    options: List<VideoSection>,
     onSelect: (VideoSection) -> Unit,
 ) {
     VideoOptionMenu(
         text = stringResource(selected.labelRes),
-        options = VideoSection.entries,
+        options = options,
         selected = selected,
         onSelect = { if (it != selected) onSelect(it) },
         optionLabel = { stringResource(it.labelRes) },
+        titleStyle = true,
     )
 }
 

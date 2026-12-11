@@ -1,19 +1,20 @@
 package app.missu
 
-
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -24,7 +25,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,43 +32,35 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoStories as FilledAutoStories
-import androidx.compose.material.icons.filled.Book as FilledBook
 import androidx.compose.material.icons.filled.Home as FilledHome
-import androidx.compose.material.icons.filled.MenuBook as FilledMenuBook
 import androidx.compose.material.icons.filled.Person as FilledPerson
 import androidx.compose.material.icons.filled.VideoLibrary as FilledVideoLibrary
 import androidx.compose.material.icons.outlined.AutoStories
-import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,68 +70,52 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import app.missu.data.api.MissavApi
-import app.missu.data.api.VideoListOptions
 import app.missu.data.article.Article
-import app.missu.data.comic.ComicRepository
-import app.missu.data.literature.LiteratureRepository
-import app.missu.data.novel.NovelRepository
 import app.missu.data.store.ComicFavoriteStore
 import app.missu.data.store.ComicHistoryStore
-import app.missu.data.store.ComicSourceStore
 import app.missu.data.store.HistoryStore
-import app.missu.data.store.NovelFavoriteStore
-import app.missu.data.store.NovelHistoryStore
-import app.missu.data.store.NovelSourceStore
 import app.missu.data.store.ListQueryStore
-import app.missu.data.store.ListSortStore
 import app.missu.data.store.LiteratureHistoryStore
 import app.missu.data.store.LiteratureStore
+import app.missu.data.store.NovelFavoriteStore
+import app.missu.data.store.NovelHistoryStore
 import app.missu.data.store.SearchHistoryStore
 import app.missu.data.store.UsageStatsStore
 import app.missu.ui.account.MyHomeScreen
 import app.missu.ui.components.ContentLibraryButton
-import app.missu.ui.components.ExpressiveTabBar
-import app.missu.ui.components.LocalAdditionalContentInset
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.LocalTabAnimatedVisibilityScope
-import app.missu.ui.components.liquidGlass
-import app.missu.ui.components.rememberLiquidBackdrop
 import app.missu.ui.components.PageSurface
 import app.missu.ui.components.ProvideHeroVisibility
+import app.missu.ui.components.liquidGlass
+import app.missu.ui.components.rememberLiquidBackdrop
 import app.missu.ui.components.rememberLiquidGlassStyle
 import app.missu.ui.components.underScrim
-import app.missu.ui.comics.ComicNavigationScreen
-import app.missu.ui.comics.ComicNavigationViewModel
-import app.missu.ui.videos.VideoNavigationScreen
-import app.missu.ui.videos.VideoNavigationViewModel
-import app.missu.ui.videos.HOT_PATH
 import app.missu.ui.home.HomeIntroContent
 import app.missu.ui.home.HomeScreen
-import app.missu.data.model.VideoListQuery
-import app.missu.ui.list.VideoListViewModel
-import app.missu.ui.search.SearchBarTopGap
+import app.missu.ui.reading.ReadingHomeScreen
 import app.missu.ui.search.SearchBody
 import app.missu.ui.search.SearchHost
 import app.missu.ui.search.SearchUiState
 import app.missu.ui.search.SearchViewModel
-import app.missu.ui.literature.LiteratureViewModel
-import app.missu.ui.literature.LiteratureNavigationScreen
-import app.missu.ui.novels.NovelNavigationScreen
-import app.missu.ui.novels.NovelNavigationViewModel
+import app.missu.ui.theme.LocalDarkTheme
+import app.missu.ui.videos.VideoHomeScreen
 import com.kyant.backdrop.backdrops.layerBackdrop
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sign
 import kotlinx.coroutines.launch
 
 internal const val TABS_ROUTE = "tabs"
@@ -158,27 +134,6 @@ internal val topLevels = listOf(
     TopLevel("account", R.string.nav_account, Icons.Outlined.Person, Icons.Filled.FilledPerson),
 )
 
-private val readingTabs = listOf(
-    TopLevel("novels", R.string.nav_novels, Icons.Outlined.Book, Icons.Filled.FilledBook),
-    // NOTE: 当前图标库的 MenuBook 两种字形路径相同，保留映射只为统一状态规则。
-    TopLevel("comics", R.string.nav_comics, Icons.Outlined.MenuBook, Icons.Filled.FilledMenuBook),
-    TopLevel("literature", R.string.nav_literature, Icons.Outlined.AutoStories, Icons.Filled.FilledAutoStories),
-)
-
-private val readingRoutes = readingTabs.map { it.route }
-
-private fun topLevelRoute(route: String): String = if (route in readingRoutes) "reading" else route
-
-private fun routePosition(route: String): Float = when (route) {
-    "home" -> 0f
-    "novels" -> 1f
-    "comics" -> 1.1f
-    "literature" -> 1.2f
-    "videos" -> 2f
-    "account" -> 3f
-    else -> 0f
-}
-
 @Composable
 internal fun TabsHost(
     homeIntro: HomeIntroContent,
@@ -191,13 +146,7 @@ internal fun TabsHost(
     tabRoute: String,
     onTabChange: (String) -> Unit,
     api: MissavApi,
-    comicRepository: ComicRepository,
-    novelRepository: NovelRepository,
-    literatureRepository: LiteratureRepository,
     searchHistory: SearchHistoryStore,
-    comicSearchHistory: SearchHistoryStore,
-    novelSearchHistory: SearchHistoryStore,
-    listSortStore: ListSortStore,
     listQueryStore: ListQueryStore,
     literatureStore: LiteratureStore,
     literatureHistoryStore: LiteratureHistoryStore,
@@ -208,43 +157,23 @@ internal fun TabsHost(
     videoHistoryStore: HistoryStore,
     usageStats: UsageStatsStore,
     onOpenDetail: (String, String?, String) -> Unit,
-    onOpenList: (String, String) -> Unit,
-    onOpenComic: (app.missu.data.comic.ComicSource, String) -> Unit,
-    onOpenNovel: (app.missu.data.novel.NovelSource, String) -> Unit,
 ) {
-    val videoNavigationViewModel: VideoNavigationViewModel = viewModel(factory = missuViewModelFactory { VideoNavigationViewModel(api) })
     val searchViewModel: SearchViewModel = viewModel(
         factory = missuViewModelFactory { SearchViewModel(api, searchHistory, listQueryStore) },
     )
-    val context = LocalContext.current
-    val comicSourceStore = remember { ComicSourceStore(context.applicationContext) }
-    val comicNavigationViewModel: ComicNavigationViewModel = viewModel(
-        factory = missuViewModelFactory {
-            ComicNavigationViewModel(comicRepository, comicSourceStore, comicSearchHistory)
-        },
-    )
-    val novelSourceStore = remember { NovelSourceStore(context.applicationContext) }
-    val novelNavigationViewModel: NovelNavigationViewModel = viewModel(
-        factory = missuViewModelFactory {
-            NovelNavigationViewModel(novelRepository, novelSourceStore, novelSearchHistory)
-        },
-    )
     var tabReselectVersion by remember { mutableIntStateOf(0) }
-    var readingRoute by rememberSaveable { mutableStateOf("novels") }
-    LaunchedEffect(tabRoute) {
-        if (tabRoute in readingRoutes) readingRoute = tabRoute
-    }
-    val selectedTopRoute = topLevelRoute(tabRoute)
+    val selectedTopRoute = if (topLevels.any { it.route == tabRoute }) tabRoute else topLevels.first().route
 
     val startTab = topLevels.first().route
-    BackHandler(enabled = tabRoute != startTab) { onTabChange(startTab) }
+    BackHandler(enabled = selectedTopRoute != startTab) { onTabChange(startTab) }
 
     val glassState = rememberLiquidBackdrop()
-    val navigationShape = RoundedCornerShape(32.dp)
-    val navigationHeight = 60.dp
+    val navigationShape = CircleShape
+    val navigationHeight = 62.dp
     val navigationStyle = rememberLiquidGlassStyle(navigationShape)
     val navigationBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val navigationInset = 68.dp + navigationBottomInset
+    val dockBottomMargin = maxOf(16.dp, navigationBottomInset)
+    val navigationInset = navigationHeight + dockBottomMargin + 12.dp
     CompositionLocalProvider(LocalFloatingNavigationBarInset provides navigationInset) {
         Box(
             Modifier.fillMaxSize().underScrim(
@@ -253,378 +182,205 @@ internal fun TabsHost(
                 fadingIn = returningFromDetail,
             ),
         ) {
-            CompositionLocalProvider(
-                LocalAdditionalContentInset provides if (tabRoute in readingRoutes) ReadingTabHeight else 0.dp,
-            ) {
             AnimatedContent(
-                targetState = tabRoute,
-                modifier = Modifier.fillMaxSize().layerBackdrop(glassState).pointerInput(tabRoute) {
-                    if (tabRoute !in readingRoutes) return@pointerInput
-                    var distance = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = { distance = 0f },
-                        onDragEnd = {
-                            val index = readingRoutes.indexOf(tabRoute)
-                            val target = when {
-                                distance <= -80f -> (index + 1).coerceAtMost(readingRoutes.lastIndex)
-                                distance >= 80f -> (index - 1).coerceAtLeast(0)
-                                else -> index
-                            }
-                            if (target != index) onTabChange(readingRoutes[target])
-                        },
-                        onHorizontalDrag = { _, amount -> distance += amount },
-                    )
-                },
+                targetState = selectedTopRoute,
+                modifier = Modifier.fillMaxSize().layerBackdrop(glassState),
                 transitionSpec = {
-                    val forward = routePosition(targetState) > routePosition(initialState)
-                    slideInHorizontally(animationSpec = tween(durationMillis = 300)) {
-                        if (forward) it else -it
-                    } togetherWith slideOutHorizontally(animationSpec = tween(durationMillis = 300)) {
-                        if (forward) -it else it
-                    }
+                    // 参考 FlClash _FadeTabPage：一级平级页签采用 220ms EaseInOut 原地交叉淡切，干净自然。
+                    fadeIn(animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)) togetherWith
+                        fadeOut(animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing))
                 },
                 label = "tab",
             ) { current ->
                 CompositionLocalProvider(LocalTabAnimatedVisibilityScope provides this) {
-                when (current) {
-                "home" -> {
-                    ProvideHeroVisibility(navScope, namespace = "home") {
-                        PageSurface(card = false, contentInset = false) {
+                    when (current) {
+                        "home" -> {
+                            ProvideHeroVisibility(navScope, namespace = "home") {
+                                PageSurface(card = false, contentInset = false) {
+                                    val usageDays by usageStats.days.collectAsStateWithLifecycle()
+                                    HomeScreen(
+                                        intro = homeIntro,
+                                        usageDays = usageDays,
+                                        article = homeArticle,
+                                        scrollToTopSignal = tabReselectVersion,
+                                        onOpenGuide = { navController.navigate("guide/$it") },
+                                        onOpenArticle = { navController.navigate("article/$it") },
+                                        onShuffleArticle = onShuffleArticle,
+                                        onOpenUsage = { navController.navigate("usage") },
+                                        onOpenSupport = { navController.navigate("support") },
+                                    )
+                                }
+                            }
+                        }
+
+                        "reading" -> {
+                            PageSurface(card = false, contentInset = false) {
+                                ReadingHomeScreen(
+                                    scrollToTopSignal = tabReselectVersion,
+                                    onOpenNovels = { navController.navigate("novel-browse") },
+                                    onOpenComics = { navController.navigate("comic-browse") },
+                                    onOpenLiterature = { navController.navigate("literature-browse") },
+                                )
+                            }
+                        }
+
+                        "videos" -> {
+                            ProvideHeroVisibility(navScope, namespace = "videos") {
+                                val searchState by searchViewModel.state.collectAsStateWithLifecycle()
+                                val searchSort by searchViewModel.sort.collectAsStateWithLifecycle()
+                                val searchFilter by searchViewModel.filter.collectAsStateWithLifecycle()
+                                val searchDetectedSort by searchViewModel.detectedSort.collectAsStateWithLifecycle()
+                                val recent by searchViewModel.recent.collectAsStateWithLifecycle()
+                                PageSurface(card = false, contentInset = false) {
+                                    SearchHost(
+                                        state = searchState,
+                                        recent = recent,
+                                        onSearch = searchViewModel::search,
+                                        onLoadMore = searchViewModel::loadMore,
+                                        onOpen = { id, thumbnail -> onOpenDetail(id, thumbnail, "") },
+                                        onClearHistory = searchViewModel::clearHistory,
+                                        onClear = searchViewModel::clear,
+                                        inlineTrigger = true,
+                                    ) { searchAction ->
+                                        if (searchState is SearchUiState.Idle) {
+                                            VideoHomeScreen(
+                                                scrollToTopSignal = tabReselectVersion,
+                                                searchAction = searchAction,
+                                                libraryAction = {
+                                                    ContentLibraryButton(
+                                                        contentDescription = stringResource(R.string.video_library_title),
+                                                        onClick = { navController.navigate("video-library") },
+                                                    )
+                                                },
+                                                onSelect = { section ->
+                                                    navController.navigate("video-section/${section.kind}")
+                                                },
+                                            )
+                                        } else {
+                                            SearchBody(
+                                                scrollToTopSignal = tabReselectVersion,
+                                                state = searchState,
+                                                keyword = (searchState as? SearchUiState.Content)?.keyword.orEmpty(),
+                                                sort = searchSort,
+                                                filter = searchFilter,
+                                                detectedSort = searchDetectedSort,
+                                                onSortChange = searchViewModel::setSort,
+                                                onFilterChange = searchViewModel::setFilter,
+                                                onRetry = searchViewModel::search,
+                                                onLoadMore = searchViewModel::loadMore,
+                                                onOpen = { id, thumbnail -> onOpenDetail(id, thumbnail, "") },
+                                                searchAction = searchAction,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        "account" -> PageSurface(card = false, contentInset = false) {
+                            val novelFavs by novelFavoriteStore.entries.collectAsStateWithLifecycle()
+                            val comicFavs by comicFavoriteStore.entries.collectAsStateWithLifecycle()
+                            val litFavs by literatureStore.favorites.collectAsStateWithLifecycle()
+                            val novelHist by novelHistoryStore.entries.collectAsStateWithLifecycle()
+                            val comicHist by comicHistoryStore.entries.collectAsStateWithLifecycle()
+                            val litHist by literatureHistoryStore.entries.collectAsStateWithLifecycle()
                             val usageDays by usageStats.days.collectAsStateWithLifecycle()
-                            HomeScreen(
-                                intro = homeIntro,
+                            val videoHistCount = remember(current) { videoHistoryStore.recent().size }
+                            MyHomeScreen(
+                                favoritesCount = novelFavs.size + comicFavs.size + litFavs.size,
+                                historyCount = novelHist.size + comicHist.size + litHist.size + videoHistCount,
                                 usageDays = usageDays,
-                                article = homeArticle,
                                 scrollToTopSignal = tabReselectVersion,
-                                onOpenGuide = { navController.navigate("guide/$it") },
-                                onOpenArticle = { navController.navigate("article/$it") },
-                                onShuffleArticle = onShuffleArticle,
+                                onOpenFavorites = { navController.navigate("library?tab=0") },
+                                onOpenHistory = { navController.navigate("library?tab=1") },
                                 onOpenUsage = { navController.navigate("usage") },
-                                onOpenSupport = { navController.navigate("support") },
                                 onOpenSettings = { navController.navigate("settings") },
                             )
                         }
                     }
                 }
-
-                "literature" -> {
-                    val literatureViewModel: LiteratureViewModel = viewModel(
-                        factory = missuViewModelFactory {
-                            LiteratureViewModel(literatureRepository, literatureStore)
-                        },
-                    )
-                    val literatureState by literatureViewModel.state.collectAsStateWithLifecycle()
-                    val query by literatureViewModel.query.collectAsStateWithLifecycle()
-                    val filter by literatureViewModel.filter.collectAsStateWithLifecycle()
-                    val sort by literatureViewModel.sort.collectAsStateWithLifecycle()
-                    val favorites by literatureStore.favorites.collectAsStateWithLifecycle()
-                    PageSurface(card = false, contentInset = false) {
-                        LiteratureNavigationScreen(
-                            scrollToTopSignal = tabReselectVersion,
-                            literatureState = literatureState,
-                            query = query,
-                            filter = filter,
-                            sort = sort,
-                            favorites = favorites,
-                            onQueryChange = literatureViewModel::setQuery,
-                            onFilterChange = literatureViewModel::setFilter,
-                            onSortChange = literatureViewModel::setSort,
-                            onToggleFavorite = literatureStore::toggleFavorite,
-                            onLoadMore = literatureViewModel::loadMore,
-                            onRetry = literatureViewModel::refresh,
-                            onOpenLiterature = { navController.navigate("literature/$it") },
-                            libraryAction = {
-                                ContentLibraryButton(
-                                    contentDescription = stringResource(R.string.literature_library_title),
-                                    onClick = { navController.navigate("literature-library") },
-                                )
-                            },
-                        )
-                    }
-                }
-
-                "novels" -> {
-                    val source by novelNavigationViewModel.source.collectAsStateWithLifecycle()
-                    val feed by novelNavigationViewModel.feed.collectAsStateWithLifecycle()
-                    val novelState by novelNavigationViewModel.listState.collectAsStateWithLifecycle()
-                    val novelSearchState by novelNavigationViewModel.searchState.collectAsStateWithLifecycle()
-                    val novelAggregateState by novelNavigationViewModel.aggregateSearchState.collectAsStateWithLifecycle()
-                    val novelSearchScope by novelNavigationViewModel.searchScope.collectAsStateWithLifecycle()
-                    val novelKeyword by novelNavigationViewModel.keyword.collectAsStateWithLifecycle()
-                    val novelRecent by novelNavigationViewModel.recent.collectAsStateWithLifecycle()
-                    val novelBrowseFilters by novelNavigationViewModel.browseFilters.collectAsStateWithLifecycle()
-                    val novelSearchFilters by novelNavigationViewModel.searchFilters.collectAsStateWithLifecycle()
-                    PageSurface(card = false, contentInset = false) {
-                        NovelNavigationScreen(
-                            scrollToTopSignal = tabReselectVersion,
-                            sources = novelNavigationViewModel.sources,
-                            source = source,
-                            feed = feed,
-                            state = novelState,
-                            searchState = novelSearchState,
-                            aggregateSearchState = novelAggregateState,
-                            searchScope = novelSearchScope,
-                            keyword = novelKeyword,
-                            recent = novelRecent,
-                            browseFilters = novelBrowseFilters,
-                            searchFilters = novelSearchFilters,
-                            onBrowseFilterChange = novelNavigationViewModel::setBrowseFilter,
-                            onSearchFilterChange = novelNavigationViewModel::setSearchFilter,
-                            onSourceChange = novelNavigationViewModel::setSource,
-                            onFeedChange = novelNavigationViewModel::setFeed,
-                            onLoad = novelNavigationViewModel::load,
-                            onLoadMore = { novelNavigationViewModel.loadMore() },
-                            onRetry = novelNavigationViewModel::refresh,
-                            onSearch = novelNavigationViewModel::search,
-                            onClearSearch = novelNavigationViewModel::clearSearch,
-                            onClearSearchHistory = novelNavigationViewModel::clearSearchHistory,
-                            onSearchScopeChange = novelNavigationViewModel::setSearchScope,
-                            onOpenSourceSearch = novelNavigationViewModel::openSourceSearch,
-                            onRetrySourceSearch = novelNavigationViewModel::retrySourceSearch,
-                            onSearchLoadMore = { novelNavigationViewModel.loadMore(search = true) },
-                            onOpen = onOpenNovel,
-                            libraryAction = {
-                                ContentLibraryButton(
-                                    contentDescription = stringResource(R.string.novel_history_title),
-                                    onClick = { navController.navigate("novel-library") },
-                                )
-                            },
-                        )
-                    }
-                }
-
-                "videos" -> {
-                    ProvideHeroVisibility(navScope, namespace = "videos") {
-                        val states by videoNavigationViewModel.states.collectAsStateWithLifecycle()
-                        val sort by videoNavigationViewModel.sort.collectAsStateWithLifecycle()
-                        val filters by videoNavigationViewModel.filters.collectAsStateWithLifecycle()
-                        val refreshingKinds by videoNavigationViewModel.refreshing.collectAsStateWithLifecycle()
-                        val channels by videoNavigationViewModel.channels.collectAsStateWithLifecycle()
-                        var hotSort by rememberSaveable { mutableStateOf(listQueryStore.get(HOT_PATH).sort) }
-                        var hotFilter by rememberSaveable { mutableStateOf(listQueryStore.get(HOT_PATH).filter) }
-                        val hotQuery = remember(hotSort, hotFilter) {
-                            VideoListQuery(HOT_PATH, sort = hotSort, filter = hotFilter)
-                        }
-                        val hotViewModel: VideoListViewModel = viewModel(
-                            key = "hot-${hotQuery.cacheKey}",
-                            factory = missuViewModelFactory { VideoListViewModel(api, hotQuery, listSortStore) },
-                        )
-                        val hotState by hotViewModel.state.collectAsStateWithLifecycle()
-                        val hotDetectedSort by hotViewModel.detectedSort.collectAsStateWithLifecycle()
-
-                        val searchState by searchViewModel.state.collectAsStateWithLifecycle()
-                        val searchSort by searchViewModel.sort.collectAsStateWithLifecycle()
-                        val searchFilter by searchViewModel.filter.collectAsStateWithLifecycle()
-                        val searchDetectedSort by searchViewModel.detectedSort.collectAsStateWithLifecycle()
-                        val recent by searchViewModel.recent.collectAsStateWithLifecycle()
-                        PageSurface(card = false, contentInset = false) {
-                            SearchHost(
-                                state = searchState,
-                                recent = recent,
-                                onSearch = searchViewModel::search,
-                                onLoadMore = searchViewModel::loadMore,
-                                onOpen = { id, thumbnail -> onOpenDetail(id, thumbnail, "") },
-                                onClearHistory = searchViewModel::clearHistory,
-                                onClear = searchViewModel::clear,
-                                inlineTrigger = true,
-                            ) { searchAction ->
-                                if (searchState is SearchUiState.Idle) {
-                                    VideoNavigationScreen(
-                                        scrollToTopSignal = tabReselectVersion,
-                                        states = states,
-                                        searchAction = searchAction,
-                                        libraryAction = {
-                                            ContentLibraryButton(
-                                                contentDescription = stringResource(R.string.video_library_title),
-                                                onClick = { navController.navigate("video-library") },
-                                            )
-                                        },
-                                        sort = sort,
-                                        filters = filters,
-                                        refreshingKinds = refreshingKinds,
-                                        hotSort = hotSort,
-                                        hotFilter = hotFilter,
-                                        hotDetectedSort = hotDetectedSort,
-                                        hotState = hotState,
-                                        channels = channels,
-                                        onLoad = videoNavigationViewModel::load,
-                                        onLoadMore = videoNavigationViewModel::loadMore,
-                                        onRefresh = videoNavigationViewModel::refresh,
-                                        onChannelsLoad = { videoNavigationViewModel.loadChannels() },
-                                        onChannelsRetry = { videoNavigationViewModel.loadChannels(force = true) },
-                                        onHotSortChange = {
-                                            listQueryStore.put(hotQuery.copy(sort = it))
-                                            hotSort = it
-                                        },
-                                        onHotFilterChange = {
-                                            listQueryStore.put(hotQuery.copy(filter = it))
-                                            hotFilter = it
-                                        },
-                                        onHotLoadMore = hotViewModel::loadMore,
-                                        onHotRetry = hotViewModel::load,
-                                        onOpen = onOpenList,
-                                        onOpenVideo = { id, thumbnail -> onOpenDetail(id, thumbnail, "") },
-                                        onSortChange = videoNavigationViewModel::setSort,
-                                        onFilterChange = videoNavigationViewModel::setFilter,
-                                        onResetFilters = videoNavigationViewModel::resetFilters,
-                                    )
-                                } else {
-                                    SearchBody(
-                                        scrollToTopSignal = tabReselectVersion,
-                                        state = searchState,
-                                        keyword = (searchState as? SearchUiState.Content)?.keyword.orEmpty(),
-                                        sort = searchSort,
-                                        filter = searchFilter,
-                                        detectedSort = searchDetectedSort,
-                                        onSortChange = searchViewModel::setSort,
-                                        onFilterChange = searchViewModel::setFilter,
-                                        onRetry = searchViewModel::search,
-                                        onLoadMore = searchViewModel::loadMore,
-                                        onOpen = { id, thumbnail -> onOpenDetail(id, thumbnail, "") },
-                                        searchAction = searchAction,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                "comics" -> {
-                    val source by comicNavigationViewModel.source.collectAsStateWithLifecycle()
-                    val feed by comicNavigationViewModel.feed.collectAsStateWithLifecycle()
-                    val category by comicNavigationViewModel.category.collectAsStateWithLifecycle()
-                    val comicState by comicNavigationViewModel.listState.collectAsStateWithLifecycle()
-                    val comicSearchState by comicNavigationViewModel.searchState.collectAsStateWithLifecycle()
-                    val comicAggregateState by comicNavigationViewModel.aggregateSearchState.collectAsStateWithLifecycle()
-                    val comicSearchScope by comicNavigationViewModel.searchScope.collectAsStateWithLifecycle()
-                    val comicKeyword by comicNavigationViewModel.keyword.collectAsStateWithLifecycle()
-                    val comicRecent by comicNavigationViewModel.recent.collectAsStateWithLifecycle()
-                    PageSurface(card = false, contentInset = false) {
-                        ComicNavigationScreen(
-                            scrollToTopSignal = tabReselectVersion,
-                            source = source,
-                            feed = feed,
-                            category = category,
-                            state = comicState,
-                            searchState = comicSearchState,
-                            aggregateSearchState = comicAggregateState,
-                            searchScope = comicSearchScope,
-                            keyword = comicKeyword,
-                            recent = comicRecent,
-                            onSourceChange = comicNavigationViewModel::setSource,
-                            onFeedChange = comicNavigationViewModel::setFeed,
-                            onCategoryChange = comicNavigationViewModel::setCategory,
-                            onLoad = comicNavigationViewModel::load,
-                            onLoadMore = { comicNavigationViewModel.loadMore() },
-                            onRetry = comicNavigationViewModel::refresh,
-                            onSearch = comicNavigationViewModel::search,
-                            onClearSearch = comicNavigationViewModel::clearSearch,
-                            onClearSearchHistory = comicNavigationViewModel::clearSearchHistory,
-                            onSearchScopeChange = comicNavigationViewModel::setSearchScope,
-                            onOpenSourceSearch = comicNavigationViewModel::openSourceSearch,
-                            onRetrySourceSearch = comicNavigationViewModel::retrySourceSearch,
-                            onSearchLoadMore = { comicNavigationViewModel.loadMore(search = true) },
-                            onOpen = onOpenComic,
-                            libraryAction = {
-                                ContentLibraryButton(
-                                    contentDescription = stringResource(R.string.comic_history_title),
-                                    onClick = { navController.navigate("comic-library") },
-                                )
-                            },
-                        )
-                    }
-                }
-
-                "account" -> PageSurface(card = false, contentInset = false) {
-                    val novelFavs by novelFavoriteStore.entries.collectAsStateWithLifecycle()
-                    val comicFavs by comicFavoriteStore.entries.collectAsStateWithLifecycle()
-                    val litFavs by literatureStore.favorites.collectAsStateWithLifecycle()
-                    val novelHist by novelHistoryStore.entries.collectAsStateWithLifecycle()
-                    val comicHist by comicHistoryStore.entries.collectAsStateWithLifecycle()
-                    val litHist by literatureHistoryStore.entries.collectAsStateWithLifecycle()
-                    val usageDays by usageStats.days.collectAsStateWithLifecycle()
-                    val videoHistCount = remember(current) { videoHistoryStore.recent().size }
-                    MyHomeScreen(
-                        favoritesCount = novelFavs.size + comicFavs.size + litFavs.size,
-                        historyCount = novelHist.size + comicHist.size + litHist.size + videoHistCount,
-                        usageDays = usageDays,
-                        scrollToTopSignal = tabReselectVersion,
-                        onOpenFavorites = { navController.navigate("library?tab=0") },
-                        onOpenHistory = { navController.navigate("library?tab=1") },
-                        onOpenUsage = { navController.navigate("usage") },
-                        onOpenSettings = { navController.navigate("settings") },
-                    )
-                }
-            }
-            }
-            }
-            }
-            if (tabRoute in readingRoutes) {
-                ReadingSubTabs(
-                    selectedRoute = tabRoute,
-                    onSelect = onTabChange,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
             }
 
-            val veil = MaterialTheme.colorScheme.background.copy(alpha = 0.7f)
+            val bg = MaterialTheme.colorScheme.background
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(navigationBottomInset)
-                    .background(veil),
-            )
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = navigationBottomInset)
-                    .fillMaxWidth()
-                    .height(SearchBarTopGap + navigationHeight + 8.dp)
+                    .height(dockBottomMargin + 28.dp)
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
                                 0f to Color.Transparent,
-                                0.25f to veil.copy(alpha = 0.24f),
-                                0.55f to veil.copy(alpha = 0.52f),
-                                1f to veil,
+                                0.55f to bg.copy(alpha = 0.24f),
+                                1f to bg.copy(alpha = 0.52f),
                             ),
                         ),
                     ),
             )
+
+            val dark = LocalDarkTheme.current
+            val selectedIndex = topLevels.indexOfFirst { it.route == selectedTopRoute }.coerceAtLeast(0)
+            val indicatorIndex = remember { Animatable(selectedIndex.toFloat()) }
+            val coroutineScope = rememberCoroutineScope()
+            var dragging by remember { mutableStateOf(false) }
+            var dragRawIndex by remember { mutableStateOf(selectedIndex.toFloat()) }
+            var pressedRoute by remember { mutableStateOf<String?>(null) }
+            val anyPressed = pressedRoute != null || dragging
+            val selectedPressed = pressedRoute == selectedTopRoute || dragging
+            LaunchedEffect(selectedIndex) {
+                if (!dragging) {
+                    indicatorIndex.animateTo(
+                        targetValue = selectedIndex.toFloat(),
+                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
+                    )
+                }
+            }
+            val dockSwell by animateFloatAsState(
+                targetValue = if (anyPressed) 1.018f else 1f,
+                animationSpec = spring(dampingRatio = 0.60f, stiffness = 340f),
+                label = "dock-swell",
+            )
+            val lensLift by animateFloatAsState(
+                targetValue = if (selectedPressed) 1f else 0f,
+                animationSpec = spring(dampingRatio = 0.60f, stiffness = 340f),
+                label = "dock-lens-lift",
+            )
+            val travel = abs(selectedIndex.toFloat() - indicatorIndex.value)
+            val stretch = if (dragging) 0.14f else min(0.18f, travel * 0.18f)
+            val lensPlatterColor = if (dark) {
+                Color.White.copy(alpha = 0.10f + 0.04f * lensLift)
+            } else {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.11f + 0.04f * lensLift)
+            }
+            val lensRimColor = if (dark) {
+                Color.White.copy(alpha = 0.16f + 0.08f * lensLift)
+            } else {
+                Color.White.copy(alpha = 0.55f + 0.20f * lensLift)
+            }
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .padding(start = 20.dp, end = 20.dp, bottom = dockBottomMargin)
                     .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                    .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                    .widthIn(max = 360.dp)
+                    .graphicsLayer {
+                        scaleX = dockSwell
+                        scaleY = dockSwell
+                    }
                     .liquidGlass(glassState, navigationStyle)
                     .clip(navigationShape),
                 contentAlignment = Alignment.Center,
             ) {
-                BoxWithConstraints(Modifier.fillMaxWidth().height(navigationHeight).selectableGroup()) {
-                    val selectedIndex = topLevels.indexOfFirst { it.route == selectedTopRoute }.coerceAtLeast(0)
+                BoxWithConstraints(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(navigationHeight)
+                        .padding(4.dp)
+                        .selectableGroup(),
+                ) {
                     val itemWidth = maxWidth / topLevels.size
                     val itemWidthPx = with(LocalDensity.current) { itemWidth.toPx() }
-                    val indicatorIndex = remember { Animatable(selectedIndex.toFloat()) }
-                    val coroutineScope = rememberCoroutineScope()
-                    var dragging by remember { mutableStateOf(false) }
-                    var pressedRoute by remember { mutableStateOf<String?>(null) }
-                    val pressed = pressedRoute == selectedTopRoute
-                    LaunchedEffect(selectedIndex) {
-                        indicatorIndex.animateTo(
-                            targetValue = selectedIndex.toFloat(),
-                            animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f),
-                        )
-                    }
-                    val travel = abs(selectedIndex.toFloat() - indicatorIndex.value)
-                    val stretch = if (dragging) 0.12f else min(0.16f, travel * 0.16f)
-                    val pressScale by animateFloatAsState(
-                        targetValue = if (pressed && !dragging) 1.06f else 1f,
-                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 600f),
-                        label = "navigation-press",
-                    )
-                    val indicatorColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
+                    val maxIdx = (topLevels.size - 1).toFloat()
                     Box(
                         Modifier
                             .offset {
@@ -632,12 +388,13 @@ internal fun TabsHost(
                             }
                             .width(itemWidth)
                             .fillMaxHeight()
-                            .padding(horizontal = 6.dp, vertical = 6.dp)
                             .graphicsLayer {
-                                scaleX = pressScale * (1f + stretch)
-                                scaleY = pressScale * (1f - stretch * 0.35f)
+                                val liftScale = 1f + 0.06f * lensLift
+                                scaleX = liftScale * (1f + stretch)
+                                scaleY = liftScale * (1f - stretch * 0.42f)
                             }
-                            .background(indicatorColor, CircleShape),
+                            .background(lensPlatterColor, CircleShape)
+                            .border(0.5.dp, lensRimColor, CircleShape),
                     )
                     Row(
                         Modifier.fillMaxSize(),
@@ -651,7 +408,7 @@ internal fun TabsHost(
                                     if (selectedTopRoute == item.route) {
                                         tabReselectVersion++
                                     } else {
-                                        onTabChange(if (item.route == "reading") readingRoute else item.route)
+                                        onTabChange(item.route)
                                     }
                                 },
                                 onPressChange = { isPressed ->
@@ -663,32 +420,30 @@ internal fun TabsHost(
                                 },
                                 onDragStart = {
                                     dragging = true
+                                    dragRawIndex = indicatorIndex.value
                                     coroutineScope.launch { indicatorIndex.stop() }
                                 },
                                 onDrag = { amount ->
-                                    coroutineScope.launch {
-                                        indicatorIndex.snapTo(
-                                            (indicatorIndex.value + amount / itemWidthPx)
-                                                .coerceIn(0f, (topLevels.size - 1).toFloat()),
-                                        )
+                                    dragRawIndex += amount / itemWidthPx
+                                    val damped = when {
+                                        dragRawIndex < 0f -> dockRubberBand(dragRawIndex, 0.24f)
+                                        dragRawIndex > maxIdx -> maxIdx + dockRubberBand(dragRawIndex - maxIdx, 0.24f)
+                                        else -> dragRawIndex
                                     }
+                                    coroutineScope.launch { indicatorIndex.snapTo(damped) }
                                 },
                                 onDragEnd = {
                                     dragging = false
-                                    val target = indicatorIndex.value.roundToInt().coerceIn(topLevels.indices)
+                                    val target = dragRawIndex.roundToInt().coerceIn(topLevels.indices)
                                     if (target == selectedIndex) {
                                         coroutineScope.launch {
                                             indicatorIndex.animateTo(
                                                 targetValue = target.toFloat(),
-                                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f),
+                                                animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
                                             )
                                         }
                                     } else {
-                                        onTabChange(
-                                            topLevels[target].route.let { route ->
-                                                if (route == "reading") readingRoute else route
-                                            },
-                                        )
+                                        onTabChange(topLevels[target].route)
                                     }
                                 },
                                 onDragCancel = {
@@ -696,7 +451,7 @@ internal fun TabsHost(
                                     coroutineScope.launch {
                                         indicatorIndex.animateTo(
                                             targetValue = selectedIndex.toFloat(),
-                                            animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f),
+                                            animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
                                         )
                                     }
                                 },
@@ -709,39 +464,11 @@ internal fun TabsHost(
         }
     }
 }
-private val ReadingTabHeight = 52.dp
 
-@Composable
-private fun ReadingSubTabs(
-    selectedRoute: String,
-    onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val background = MaterialTheme.colorScheme.background
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0f to background.copy(alpha = 0.96f),
-                        0.72f to background.copy(alpha = 0.84f),
-                        1f to Color.Transparent,
-                    ),
-                ),
-            )
-            .padding(start = 16.dp, end = 16.dp, top = statusTop + 6.dp, bottom = 2.dp),
-    ) {
-        ExpressiveTabBar(
-            tabs = readingTabs.map { stringResource(it.labelRes) },
-            selectedIndex = readingRoutes.indexOf(selectedRoute).coerceAtLeast(0),
-            onSelect = { index -> onSelect(readingRoutes[index]) },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
-        )
-    }
+private fun dockRubberBand(overshoot: Float, limit: Float): Float {
+    val pull = 1f - 1f / (abs(overshoot) * 0.55f / limit + 1f)
+    return limit * pull * sign(overshoot)
 }
-
 
 @Composable
 private fun LiquidNavigationItem(
@@ -757,20 +484,20 @@ private fun LiquidNavigationItem(
 ) {
     val contentColor by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.onSecondaryContainer
+            MaterialTheme.colorScheme.primary
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = tween(durationMillis = 160),
         label = "navigation-content",
     )
     val interactionSource = remember { MutableInteractionSource() }
     val interactionPressed by interactionSource.collectIsPressedAsState()
-    LaunchedEffect(selected, interactionPressed) {
-        onPressChange(selected && interactionPressed)
+    LaunchedEffect(interactionPressed) {
+        onPressChange(interactionPressed)
     }
     val iconScale by animateFloatAsState(
-        targetValue = if (selected) 1.06f else 1f,
+        targetValue = if (selected) 1.05f else 1f,
         animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
         label = "navigation-icon-scale",
     )
@@ -819,13 +546,16 @@ private fun LiquidNavigationItem(
                 }
             },
         )
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(1.dp))
         Text(
             text = stringResource(item.labelRes),
             color = contentColor,
-            style = MaterialTheme.typography.labelMedium.copy(
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             ),
+            maxLines = 1,
         )
     }
 }
