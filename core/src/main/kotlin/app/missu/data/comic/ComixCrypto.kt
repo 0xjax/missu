@@ -66,11 +66,13 @@ internal object ComixCrypto {
         return "${current.keyId}.${hash.take(16)}"
     }
 
-    fun decrypt(value: String): String {
+    fun decrypt(value: String): String = decrypt(value, material)
+
+    internal fun decrypt(value: String, keyMaterial: ComixMaterial): String {
         val encrypted = Base64.getDecoder().decode(value.replace('-', '+').replace('_', '/'))
         require(encrypted.size >= 2) { "Invalid Comix payload" }
         val rotation = ((encrypted[0].toInt() and 0xff shl 8) or (encrypted[1].toInt() and 0xff)) % KEY_SIZE
-        val key = material.bytes.copyOfRange(64, material.bytes.size)
+        val key = keyMaterial.bytes.copyOfRange(64, keyMaterial.bytes.size)
         require(key.size == KEY_SIZE) { "Invalid Comix key material" }
         return String(
             encrypted.copyOfRange(2, encrypted.size).mapIndexed { index, byte ->
@@ -78,6 +80,18 @@ internal object ComixCrypto {
             }.toByteArray(),
             Charsets.UTF_8,
         )
+    }
+
+    internal fun encryptForTest(plain: String, rotation: Int = 7): String {
+        val key = material.bytes.copyOfRange(64, material.bytes.size)
+        val raw = plain.toByteArray(Charsets.UTF_8)
+        val out = ByteArray(raw.size + 2)
+        out[0] = ((rotation ushr 8) and 0xff).toByte()
+        out[1] = (rotation and 0xff).toByte()
+        raw.forEachIndexed { index, byte ->
+            out[index + 2] = (byte.toInt() xor key[(index + rotation) % KEY_SIZE].toInt()).toByte()
+        }
+        return Base64.getEncoder().encodeToString(out)
     }
 
     private fun sha256(initial: ByteArray, message: ByteArray): ByteArray {

@@ -103,13 +103,13 @@ class ComicSourceContractTest {
             ),
         )
 
-        assertEquals("bqr.Vrlt-pOiLJBoyXNp", token)
+        assertEquals("ctp.T8f5S0-zwOI6-76w", token)
     }
 
     @Test
     fun comixParsesMaterialsAcrossObfuscationRotations() {
         listOf(
-            Triple("comix-apicore-x58.js", "x58", "PY6noHo3255nSLZMNLZQjiiKzcgA8mzzpo8brkCcsw="),
+            Triple("comix-apicore-x58.js", "x58", "PY6noHo3255nSLZMNLZQjiiKzcgA8mzzpo8brkCcswc="),
             Triple("comix-apicore-current.js", "bqr", "GrHlf7LP+MszDnF2Tkg2RQflDesqKfIHAJfmRUgrH4k="),
         ).forEach { (fixture, keyId, prefix) ->
             val source = checkNotNull(javaClass.getResource("/$fixture")).readText()
@@ -128,7 +128,7 @@ class ComicSourceContractTest {
 
         assertEquals("9nej6", page.items.single().id)
         assertEquals("Return of the Blossoming Blade", page.items.single().title)
-        assertEquals("https://comix.to/images/covers/52/5b/cover.jpg", page.items.single().cover?.url)
+        assertEquals("https://comix.li/images/covers/52/5b/cover.jpg", page.items.single().cover?.url)
         assertEquals(2, page.nextPage)
     }
 
@@ -168,12 +168,22 @@ class ComicSourceContractTest {
 
     @Test
     fun comixDecryptsRealChapterPages() = runBlocking {
-        val body = checkNotNull(javaClass.getResource("/comix-chapter.json")).readText()
-        val api = ComixApi(client(body))
-        val pages = api.getChapterPages("9nej6", "11836211")
+        // 历史抓包 fixture 由 bqr 材料加密；同时验证历史真实包解密与当前 ctp 材料的 ComixApi 端到端链路。
+        val legacyMaterial = ComixMaterialParser.parse(
+            checkNotNull(javaClass.getResource("/comix-apicore-current.js")).readText(),
+        )
+        val encrypted = checkNotNull(javaClass.getResource("/comix-chapter.json")).readText()
+            .toJsonElement().obj()?.get("e").text().orEmpty()
+        val legacyPages = ComixCrypto.decrypt(encrypted, legacyMaterial)
+            .toJsonElement().obj()?.get("result").obj()?.at("pages", "items").array().orEmpty()
+        assertEquals(153, legacyPages.size)
+        assertTrue(legacyPages.first().obj()?.get("url").text().orEmpty().startsWith("https://pq4.mindfuldailylife.site/hi/"))
 
-        assertEquals(153, pages.size)
-        assertTrue(pages.first().url.startsWith("https://pq4.mindfuldailylife.site/hi/"))
+        val currentPayload = """{"result":{"pages":{"items":[{"url":"https://pq4.mindfuldailylife.site/hi/001.webp"}]}}}"""
+        val currentBody = """{"e":"${ComixCrypto.encryptForTest(currentPayload)}"}"""
+        val api = ComixApi(client(currentBody))
+        val pages = api.getChapterPages("9nej6", "11836211")
+        assertEquals(listOf("https://pq4.mindfuldailylife.site/hi/001.webp"), pages.map { it.url })
     }
 
     @Test

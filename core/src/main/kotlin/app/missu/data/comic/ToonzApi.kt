@@ -97,8 +97,10 @@ class ToonzApi(
         document.select("a[href^=/manhwa/], a[href^=https://toonz.to/manhwa/]").forEach { link ->
             val path = link.absUrl("href").toHttpUrl().encodedPath
             val id = COMIC_PATH.matchEntire(path)?.groupValues?.get(1) ?: return@forEach
-            if (id in items) return@forEach
-            val image = link.selectFirst("img[data-cover]") ?: link.parent()?.selectFirst("img[data-cover]")
+            if (id in CATALOG_SLUGS || id in items) return@forEach
+            val parent: Element? = link.parent()
+            val cardParent: Element? = if (parent != null && parent.tagName() !in CONTAINER_TAGS) parent else null
+            val image = link.selectFirst("img[data-cover]") ?: cardParent?.selectFirst("img[data-cover]")
             val heading = link.selectFirst("h3")
             if (image == null && heading == null) return@forEach
             val title = heading?.text()?.trim()
@@ -154,5 +156,7 @@ class ToonzApi(
         val COMIC_PATH = Regex("/manhwa/([^/]+)")
         val CHAPTER_PATH = Regex("/manhwa/([^/]+)/chapter/([^/]+)")
         val READER_IMAGES = Regex("\\\\\"filename\\\\\":\\\\\"([^\\\\\"]+)\\\\\"")
+        val CATALOG_SLUGS = setOf("browse", "top-rated", "most-popular", "trending", "most-favorited")
+        val CONTAINER_TAGS = setOf("body", "main", "section", "nav")
     }
 }
