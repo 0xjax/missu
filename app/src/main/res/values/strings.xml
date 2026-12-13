@@ -385,11 +385,11 @@
     <string name="settings_color_source">Theme colour</string>
     <string name="settings_color_source_note">Wallpaper colours come from the system. The other palettes only change the accent hue — the light and dark levels stay the same.</string>
     <string name="color_source_wallpaper">Wallpaper</string>
-    <string name="color_source_brand">Brand pink</string>
-    <string name="color_source_violet">Violet</string>
-    <string name="color_source_blue">Blue</string>
-    <string name="color_source_teal">Teal</string>
-    <string name="color_source_amber">Amber</string>
+    <string name="color_source_brand">Velvet Rose</string>
+    <string name="color_source_violet">Dusk Mauve</string>
+    <string name="color_source_blue">Twilight Slate</string>
+    <string name="color_source_teal">Mist Celadon</string>
+    <string name="color_source_amber">Warm Terracotta</string>
     <string name="settings_pure_black">Pure black background</string>
     <string name="settings_pure_black_note">Dark theme only. Saves power, but flattens the container hierarchy.</string>
     <string name="settings_language">Language</string>

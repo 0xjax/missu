@@ -378,11 +378,11 @@
     <string name="settings_color_source">テーマカラー</string>
     <string name="settings_color_source_note">壁紙の色は端末が作ります。ほかの配色はアクセントの色相だけを変え、明暗の階層はそのままです。</string>
     <string name="color_source_wallpaper">壁紙に合わせる</string>
-    <string name="color_source_brand">ブランドピンク</string>
-    <string name="color_source_violet">パープル</string>
-    <string name="color_source_blue">ブルー</string>
-    <string name="color_source_teal">ティール</string>
-    <string name="color_source_amber">アンバー</string>
+    <string name="color_source_brand">ローズ</string>
+    <string name="color_source_violet">モーブ</string>
+    <string name="color_source_blue">スレート</string>
+    <string name="color_source_teal">セラドン</string>
+    <string name="color_source_amber">テラコッタ</string>
     <string name="settings_pure_black">純黒の背景</string>
     <string name="settings_pure_black_note">ダークテーマでのみ有効になります。消費電力を抑えられますが、階層の表現は弱くなります</string>
     <string name="settings_language">言語</string>

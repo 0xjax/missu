@@ -368,14 +368,15 @@ Android 的清 Cookie 操作等待 `CookieManager.removeAllCookies` 的完成回
 
 ## 主题色板
 
-五套静态色板（品牌粉 / 紫 / 蓝 / 青绿 / 琥珀）加系统壁纸取色，是同一条轴上的六个选项（`ColorSource`）。
+五套静态色板（暮绯 / 烟紫 / 暮靛 / 松岚 / 暖陶）加系统壁纸取色，是同一条轴上的六个选项（`ColorSource`，保留原枚举名无缝迁移）。
 
-- **`Palettes.kt` 是生成的，不要手改**：`scripts/gen-theme.py` 从种子色推导，一次写全五套。它固定色相、按角色取 M3 的 tone（`L*`）、超 sRGB 时二分降饱和。品牌色板的历史产物写死在脚本的 `BRAND_SNAPSHOT` 里，公式漂了脚本会直接报错退出（允许单通道 ±1 的取整差）。
-- **换色相不动 tone 阶梯**：各家族（primary / secondary / tertiary / error / neutral / neutral-variant）的色度与每一档 tone 完全相同，所以五套色板的对比度逐位一致——深色 `primary` 压白字 3.72:1（够图形与大字的 3:1），浅色 6.4~6.5:1。要加一套色板，改脚本 `SEEDS` + `ColorSource` 两项，重跑即可。
-- **纯黑背景不是第六套色板**：`withPureBlack()` 只覆盖表面那八档。它们是色度 2 的近黑，任何色相在 tone < 10 处都看不出差别，所以五套共用一份色值。
+- **`Palettes.kt` 是生成的，不要手改**：由 `scripts/gen-theme.ts`（`bun run theme:build`）基于 OKLCH 稳色相 + 精确 CIE `L*`（= Material HCT Tone）一次写全五套与全部 47 个 M3E 色角色（含 12 个 `*Fixed` 槽位，避免 1.5 组件回落到内置紫色）。
+- **回归 M3E 标准 Tone 阶梯与对比度门禁**：深色 `primary` 取 Tone 80 配深色 `onPrimary`（Tone 20，对比度 ~7.7:1），深色容器与液态玻璃上 ≥ 8.4:1；浅色 `primary` 取 Tone 40 压白字 ~6.5:1；`secondaryContainer` 刻意收敛色度，避免首页导语卡与双列徽章撞色；脚本内置全配对对比度校验，不达标直接退出。
+- **设置页色块标色（`swatchColor()`）**：因深色 `primary` 为 Tone 80 柔亮档，色块改取各色相固定的 Tone 46 标识色（暮绯 `#A95164`、烟紫 `#805EA2`、暮靛 `#496CAE`、松岚 `#2B7A64`、暖陶 `#A5583C`），明暗模式下观感一致且压白勾 ≥ 5.1:1。
+- **纯黑背景不是第六套色板**：`withPureBlack()` 只覆盖表面八档近黑灰，跨色相不可分辨，五套共用一份覆写。
 - 壁纸取色不是开关而是一个选项：Android 12+ 走 `dynamicColorScheme`，低版本设置页直接不出现这块。旧的 `dynamicColor` 布尔只在 `SettingsStore.colorSource()` 里做一次性迁移。
 
-色板验证不需要屏摄目测：`adb shell screencap` 后取色块中心的像素，应当与该色板 `Dark.primary` 完全相等（品牌粉 `#D85A76`、紫 `#AF6ABE`、蓝 `#5083DE`、青绿 `#029584`、琥珀 `#B9752D`）；页面底色则是该色相 neutral tone 6 的值（粉 `#171213`、青 `#101413`）。
+色板验证可直接通过 `adb shell screencap` 核对：设置页色块中心像素应等于 `swatchColor()`，页面深色底色等于对应 neutral Tone 6.2（暮绯 `#161313`、松岚 `#121413`）。
 
 ## 记住账号
 

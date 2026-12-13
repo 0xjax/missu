@@ -61,7 +61,7 @@ import app.missu.ui.components.GroupDivider
 import app.missu.ui.components.GroupSurface
 import app.missu.ui.components.PageTopBar
 import app.missu.ui.theme.resolveColorScheme
-import app.missu.ui.theme.staticColorScheme
+import app.missu.ui.theme.swatchColor
 
 /**
  * 全局设置页：外观与内容语言。内容专属设置位于对应内容库。
@@ -267,8 +267,9 @@ private fun ColorSourcePicker(selected: ColorSource, onSelect: (ColorSource) -> 
 /**
  * 单个色块：选中的那块缩进 8dp，并在外圈描一道 `onSurface`，形成「环 + 间隙 + 色面」。
  *
- * NOTE: 色块一律取该色板**深色**下的 primary，不随当前明暗切换：它是最鲜的那一档，放在浅色页面上
- * 也还是同一个颜色的标识；跟着当前模式取色的话，同一块在两种模式下看起来会像两个色板。
+ * NOTE: 静态色块取各色板固定 Tone 46 的标识色（[swatchColor]），不随明暗模式切换：深色 `primary`
+ * 已按 M3E 规范提升至 Tone 80，直接铺底会压不住白色选中勾；固定中明度标识色既保证白勾对比度 ≥ 5.1:1，
+ * 也能在浅/深两种模式下保持同一套色板身份。
  * NOTE: 壁纸那块用系统色板的 primary/secondary/tertiary 做扫掠渐变——单色填不出「跟随系统」。
  */
 @Composable
@@ -333,7 +334,7 @@ private fun ColorSource.swatchBrush(): Brush = when (this) {
         val scheme = resolveColorScheme(LocalContext.current, darkTheme = true, this)
         Brush.sweepGradient(listOf(scheme.primary, scheme.secondary, scheme.tertiary, scheme.primary))
     }
-    else -> SolidColor(staticColorScheme(darkTheme = true).primary)
+    else -> SolidColor(swatchColor())
 }
 
 /** 语言名用**自身语言**书写（简体中文 / 繁體中文 / English / 日本語）——比翻译成当前界面语言更好认。 */@Composable

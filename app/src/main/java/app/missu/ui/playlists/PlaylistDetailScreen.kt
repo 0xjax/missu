@@ -308,11 +308,14 @@ private fun SelectionBadge(
         contentAlignment = Alignment.Center,
     ) {
         when {
-            removing -> LoadingIndicator(modifier = Modifier.size(16.dp), color = Color.White)
+            removing -> LoadingIndicator(
+                modifier = Modifier.size(16.dp),
+                color = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White,
+            )
             selected -> Icon(
                 Icons.Outlined.Check,
                 contentDescription = null,
-                tint = Color.White,
+                tint = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.size(16.dp),
             )
             else -> Box(

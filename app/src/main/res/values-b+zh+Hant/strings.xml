@@ -382,11 +382,11 @@
     <string name="settings_color_source">主題色</string>
     <string name="settings_color_source_note">桌布取色由系統依桌布產生；其餘色盤只換強調色的色相，明暗層級不變。</string>
     <string name="color_source_wallpaper">跟隨桌布</string>
-    <string name="color_source_brand">品牌粉</string>
-    <string name="color_source_violet">紫色</string>
-    <string name="color_source_blue">藍色</string>
-    <string name="color_source_teal">青綠</string>
-    <string name="color_source_amber">琥珀</string>
+    <string name="color_source_brand">暮緋</string>
+    <string name="color_source_violet">煙紫</string>
+    <string name="color_source_blue">暮靛</string>
+    <string name="color_source_teal">松嵐</string>
+    <string name="color_source_amber">暖陶</string>
     <string name="settings_pure_black">純黑背景</string>
     <string name="settings_pure_black_note">僅深色模式生效。純黑更省電，但分組容器的層級會被壓平</string>
     <string name="settings_language">語言</string>

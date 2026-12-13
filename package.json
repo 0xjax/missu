@@ -4,7 +4,8 @@
     "literature:import": "bun scripts/import-longyusheng.ts && bun scripts/import-literature.ts && bun scripts/import-expanded.ts",
     "literature:sample": "bun scripts/sample-literature.ts",
     "literature:build": "bun scripts/build-literature.ts",
-    "articles:build": "bun scripts/build-articles.ts"
+    "articles:build": "bun scripts/build-articles.ts",
+    "theme:build": "bun scripts/gen-theme.ts"
   },
   "devDependencies": {
     "opencc-js": "1.4.2"
