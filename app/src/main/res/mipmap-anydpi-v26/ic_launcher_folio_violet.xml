@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- 开卷弦月 · 紫罗兰，见 LauncherIcons.kt。 -->
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@drawable/ic_launcher_bg_silk_violet" />
-    <foreground android:drawable="@drawable/ic_launcher_fg_folio_violet" />
-    <monochrome android:drawable="@drawable/ic_launcher_mono_folio" />
-</adaptive-icon>

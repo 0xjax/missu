@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 折境（Luminous Ascent）前景层：左下深绯透镜与右上暖白透镜斜向交叠，中央呈柔暖折光。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 左下深绯镜片：x=33..59, y=49..75, r=9.5 -->
+    <path android:pathData="M42.5,49 L49.5,49 A9.5,9.5 0 0,1 59,58.5 L59,65.5 A9.5,9.5 0 0,1 49.5,75 L42.5,75 A9.5,9.5 0 0,1 33,65.5 L33,58.5 A9.5,9.5 0 0,1 42.5,49 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="33"
+                android:startY="75"
+                android:endX="59"
+                android:endY="49">
+                <item android:offset="0.0" android:color="#FF7C1A38" />
+                <item android:offset="0.52" android:color="#FFC23D5F" />
+                <item android:offset="1.0" android:color="#FFE66A88" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- 右上暖白镜片：x=47..75, y=31..59, r=10.5 -->
+    <path android:pathData="M57.5,31 L64.5,31 A10.5,10.5 0 0,1 75,41.5 L75,48.5 A10.5,10.5 0 0,1 64.5,59 L57.5,59 A10.5,10.5 0 0,1 47,48.5 L47,41.5 A10.5,10.5 0 0,1 57.5,31 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="47"
+                android:startY="59"
+                android:endX="75"
+                android:endY="31">
+                <item android:offset="0.0" android:color="#FFDAC2CB" />
+                <item android:offset="0.52" android:color="#FFF3E5EA" />
+                <item android:offset="1.0" android:color="#FFFFFDFD" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- 中央交叠柔光区：裁切到两片交集 -->
+    <group>
+        <clip-path android:pathData="M42.5,49 L49.5,49 A9.5,9.5 0 0,1 59,58.5 L59,65.5 A9.5,9.5 0 0,1 49.5,75 L42.5,75 A9.5,9.5 0 0,1 33,65.5 L33,58.5 A9.5,9.5 0 0,1 42.5,49 Z" />
+        <path android:pathData="M57.5,31 L64.5,31 A10.5,10.5 0 0,1 75,41.5 L75,48.5 A10.5,10.5 0 0,1 64.5,59 L57.5,59 A10.5,10.5 0 0,1 47,48.5 L47,41.5 A10.5,10.5 0 0,1 57.5,31 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="47"
+                    android:startY="59"
+                    android:endX="59"
+                    android:endY="49">
+                    <item android:offset="0.0" android:color="#FFF39CB2" />
+                    <item android:offset="1.0" android:color="#FFFFDCE5" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

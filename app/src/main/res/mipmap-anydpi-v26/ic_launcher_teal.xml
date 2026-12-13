@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- 折光丝带（默认风格）· 青绿，见 LauncherIcons.kt。 -->
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@drawable/ic_launcher_bg_silk_teal" />
-    <foreground android:drawable="@drawable/ic_launcher_fg_ribbon_teal" />
-    <monochrome android:drawable="@drawable/ic_launcher_mono_ribbon" />
-</adaptive-icon>

@@ -40,14 +40,14 @@
 - ✅ **新建片单**：站点只有 Blade 表单（`/playlists/create`），先 GET 读 `_token` 与字段名再 urlencoded POST；实测建出 `test` 后列表自动刷新
 - ✅ **编辑 / 删除片单**：详情页页头「编辑」→ 改名/描述/公开 + 删除（二次确认）；实测改名 `test→test2`、删除后列表只剩 `精选`
 - ✅ **M3E 主题与组件**：`MaterialExpressiveTheme` + `MotionScheme.expressive()`；二级页统一 `PageTopBar`（up 图标 + Tooltip）；底栏导航项自绘并使用 `Role.Tab`；转圈换 `LoadingIndicator`；首页指南使用可点击 `Card`，影片页支持下拉刷新（`PullToRefreshBox`）；影片与漫画只保留高频主选项，排序、过滤与分类统一收进 48dp `Tune` + `MissuBottomSheet` 两列分组单选抽屉，打开时跳过部分展开，按内容自然高度完整展开，仅小屏或大字体时滚动，选择后立即生效并关闭
-- ✅ **桌面图标**：3 种风格（折光丝带默认 / 暗夜流光 / 开卷弦月）× 5 套主题色共 15 套原生 VectorDrawable adaptive icon（全部附带 `<monochrome>` 单色层）+ 15 个 `activity-alias`；设置页「外观」提供实时配色三选预览卡与「图标跟随主题色」（默认关），风格与换色均在**离开应用后生效**。实测 vivo 桌面/启动动画/概览都跟着换，应用信息页保持默认折光丝带·品牌粉（机制边界，见「桌面图标」）
+- ✅ **桌面图标**：收口为唯一原生 VectorDrawable 自适应图标「折境 · Luminous Ascent」（曜石暖黑微光底 + 左下深绯与右上暖白两枚斜升光学镜片 + 真实透明呼吸缝 `<monochrome>` 单色层），`MainActivity` 直接承载 `MAIN/LAUNCHER`，移除 15 个 `activity-alias` 与设置页图标换色/风格选项；Android 13+ 主题化图标由系统原生着色
 
 
 ## 版本矩阵（实测钉死）
 
 | 组件 | 版本 | 备注 |
 |---|---|---|
-| Missu | **3.0.0**（`versionCode = 11`） | 3.0 正式版：3 Tab 探索整合入口、多源阅读/影片沉浸体验与 3 风格自适应桌面图标 |
+| Missu | **3.0.0**（`versionCode = 11`） | 3.0 正式版：3 Tab 探索整合入口、多源阅读/影片沉浸体验与「折境」自适应桌面图标 |
 | Gradle | **9.6.0**（wrapper） | AGP 9.x 硬性要求 ≥ 9.6.0；发行包走腾讯镜像 |
 | AGP | **9.5.1** | 9.x 起 **Kotlin 支持内置**，不要再加 `org.jetbrains.kotlin.android` 插件 |
 | Kotlin | 2.4.21 | 只通过 `org.jetbrains.kotlin.plugin.compose` 参与 |
@@ -360,45 +360,11 @@ Android 的清 Cookie 操作等待 `CookieManager.removeAllCookies` 的完成回
 
 ## 桌面图标
 
-设置页「外观」提供 3 种图标风格（折光丝带默认 / 暗夜流光 / 开卷弦月）实时预览与「图标跟随主题色」（默认关）。机制是 **15 个 `activity-alias`（3 风格 × 5 主题色）+ 15 套 adaptive icon**，任意时刻只启用一个 alias；默认风格沿用 `.LauncherBrand` 等旧名称保证覆盖升级无缝衔接。
+桌面图标采用单一原生 VectorDrawable 自适应图标 **「折境 · Luminous Ascent」**（`mipmap-anydpi-v26/ic_launcher.xml`），`MainActivity` 直接声明 `MAIN/LAUNCHER`，不再维护多 `activity-alias` 切换与设置页换色开关。
 
-- **入口在 alias 上，不在 `MainActivity` 上**：桌面枚举的是「带 MAIN/LAUNCHER 的组件」，`<application android:icon>` 只决定读 `ApplicationInfo` 的界面（应用信息、权限弹窗、分享面板）。所以启动画面会跟着 alias 一起变（`ComponentInfo.getIconResource()` 取的就是启动组件的图标），而应用信息保持默认折光丝带·品牌粉——这是机制边界，不是 bug。
-- **全矢量分级资源**：前景、背景与 `<monochrome>` 全部位于 `drawable/ic_launcher_{bg,fg,mono}_*.xml`（108dp 自适应图标画布，带原生 VectorDrawable 线性/径向渐变与 `<clip-path>` 折痕阴影）；折光丝带与开卷弦月共用 5 套丝缎渐变底，暗夜流光使用 5 套曜石微光底；设置页直接按 `108/72 = 1.5×` 裁切真实前/背景矢量渲染预览。
-  **CRITICAL：别把「画布百分比」当「显示百分比」。** 可见视口只有 108dp 画布的中心 72dp（再加桌面蒙版裁一圈），前景主体须严格收在安全区 `[21..87]` 内。
-- **提供 `<monochrome>` 单色层**：三种风格各配套 1 份纯净单色矢量轮廓（`ic_launcher_mono_{ribbon,obsidian,folio}.xml`），在开启 Android 13+ Material You 主题图标时保持清晰几何剪影。
-
-### CRITICAL：`getComponentEnabledSetting` 返回 DEFAULT **不等于**启用
-
-真机上踩过最坏情况——切色后**应用从桌面彻底消失**，`pm enable` 也救不回来（Shell 无权改本包组件状态），只能从应用内启动触发修复。原因：
-
-```
-getComponentEnabledSetting() 只返回「显式设置过」的状态；没设过 → COMPONENT_ENABLED_STATE_DEFAULT
-DEFAULT ≠ 已启用：这些 alias 在清单里是 android:enabled="false"，必须读 ActivityInfo.enabled
-```
-
-误把 DEFAULT 当启用，`apply()` 就会「以为目标已启用 → 跳过启用 → 把其余全部禁用」。两条硬约束因此写进代码：
-
-1. `isEnabled()` 的 DEFAULT 分支读 `pm.getActivityInfo(name, MATCH_DISABLED_COMPONENTS).enabled`（不带这个 flag 会抛 NameNotFound）；
-2. `apply()` 里「**目标没启用成功就绝不去关别的**」，直接 return false。
-
-### 切换时机与兜底
-
-- **只能在应用完全不可见之后切**：禁用「启动时经过的那个 alias」会结束它所在的 task。前台切的表现是被弹回桌面，或者正在跑的人机验证页被一起干掉。所以用 `ProcessLifecycleOwner` 的 `ON_STOP`（最后一个 Activity 停掉之后才发）触发，见 `MissuRoot`。
-- 启动时只做 `ensureOne()`：**保证至少还有一个入口**，不在前台做取舍；「多余的那个」留到下次进后台由 `apply()` 一并收拾。
-- 「跟随壁纸」没有静态图标可用（系统色是运行时算的），落到品牌粉。
-
-### 怎么验证（不靠肉眼）
-
-```powershell
-# 当前启用的是哪个入口
-adb shell dumpsys package app.missu | Select-String -Pattern 'disabledComponents|enabledComponents' -Context 0,5
-# 桌面图标颜色：截桌面图，找 180×180 的色块
-adb shell screencap -p /sdcard/home.png; adb pull /sdcard/home.png
-# 从某个 alias 冷启动（验证启动画面/启动动画用的是哪个图标）
-adb shell am start -n app.missu/.LauncherTeal
-```
-
-实测结论（vivo V2507A / Android 16）：桌面图标、启动动画、概览里的图标都跟着 alias 变；应用信息页保持品牌粉；切换后桌面立刻刷新，不需要重启桌面。**没能在这台机器上抓到 AOSP 启动画面那一帧**——OriginOS 用自己的「图标放大」动画盖住了它，而那段动画读的也是 alias 图标（已测）。另外「把图标固定到桌面」的快捷方式可能因为指向旧 alias 而失效（未实测）。
+- **全矢量三层资源**：`drawable/ic_launcher_background.xml`（曜石暖黑渐变基底 + 柔暖绯晕）、`drawable/ic_launcher_foreground.xml`（左下深绯与右上暖白两枚光学镜片斜向交叠，`<clip-path>` 裁出中央柔暖折光区）、`drawable/ic_launcher_monochrome.xml`（纯单色轮廓，左下镜片沿真实透明 2.4dp 呼吸缝布尔减切，供 Android 13+ Material You 主题图标原生着色）。
+  **CRITICAL：别把「画布百分比」当「显示百分比」。** 可见视口只有 108dp 画布的中心 72dp（再加桌面蒙版裁一圈），前景主体须严格收在安全区 `[21..87]` 内；`<monochrome>` 中不得用底色盖遮制造缝隙（系统只按透明通道着色），必须用真实透明通道留出间隔。
+- **为什么移除多 `activity-alias` 换色**：历史方案用 15 个 alias 切换图标存在退后台才能生效、系统应用信息/权限弹窗永远不同步、以及 `COMPONENT_ENABLED_STATE_DEFAULT` 误判导致入口消失等平台硬伤；改用高完成度唯一默认图标 + 原生 `<monochrome>` 层后，桌面、启动画面与系统信息页完全一致且零副作用。
 
 ## 主题色板
 

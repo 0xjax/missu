@@ -101,8 +101,7 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)
-    // NOTE: ProcessLifecycleOwner 用来判断「应用已经完全不可见」——桌面图标换色只在那之后做，
-    // 在前台禁用当前启动入口会结束它所在的 task（见 LauncherIcons）。
+    // NOTE: ProcessLifecycleOwner 用于追踪应用前后台切换，驱动本地使用时长统计与连续使用提醒。
     implementation(libs.lifecycle.process)
     implementation(libs.navigation.compose)
     implementation(libs.profileinstaller)

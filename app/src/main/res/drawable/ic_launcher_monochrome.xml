@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 折境（Luminous Ascent）单色层（Android 13+ 主题图标）：左下镜片沿真实透明 2.4dp 呼吸缝布尔减切，保证单色着色下两片清晰分离。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 左下镜片减去外扩 2.4dp 的右上镜片轮廓 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M44.61,49 A12.9,12.9 0 0,0 57.5,61.4 L59,61.4 L59,65.5 A9.5,9.5 0 0,1 49.5,75 L42.5,75 A9.5,9.5 0 0,1 33,65.5 L33,58.5 A9.5,9.5 0 0,1 42.5,49 Z" />
+    <!-- 右上完整镜片 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M57.5,31 L64.5,31 A10.5,10.5 0 0,1 75,41.5 L75,48.5 A10.5,10.5 0 0,1 64.5,59 L57.5,59 A10.5,10.5 0 0,1 47,48.5 L47,41.5 A10.5,10.5 0 0,1 57.5,31 Z" />
+</vector>

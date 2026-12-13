@@ -36,18 +36,6 @@ enum class ColorSource {
     }
 }
 
-/** 桌面图标风格：折光丝带（默认）/ 暗夜流光 / 开卷弦月；每种风格均适配全部 5 套静态主题色。 */
-enum class LauncherIconStyle {
-    RIBBON,
-    OBSIDIAN,
-    FOLIO,
-    ;
-
-    companion object {
-        fun fromKey(key: String?): LauncherIconStyle = entries.firstOrNull { it.name == key } ?: RIBBON
-    }
-}
-
 /**
  * 应用设置：语言、外观、内容列数与播放偏好。
  *
@@ -90,34 +78,6 @@ class SettingsStore(context: Context) {
 
     fun setColorSource(value: ColorSource) {
         prefs.edit { putString(KEY_COLOR_SOURCE, value.name).remove(KEY_DYNAMIC_COLOR) }
-    }
-
-    /**
-     * 桌面图标**应该**用哪个色板（实际启停由 `LauncherIcons` 做，且只在应用进后台时应用）。
-     *
-     * NOTE: 开关关着就永远是品牌粉——图标换色是「贴着边界的美化」，默认不打扰。
-     */
-    fun desiredIconSource(): ColorSource =
-        if (followThemeIcon()) colorSource() else ColorSource.BRAND
-
-    /**
-     * 桌面图标是否跟随主题色。
-     *
-     * NOTE: 默认关。切换图标只能在应用**离开前台之后**生效——禁用当前启动入口会结束它所在的 task。
-     * 另外「跟随壁纸」没有静态图标可用（系统色是运行时算的），那一档保持品牌粉。
-     */
-    fun followThemeIcon(): Boolean = prefs.getBoolean(KEY_FOLLOW_THEME_ICON, false)
-
-    fun setFollowThemeIcon(enabled: Boolean) {
-        prefs.edit { putBoolean(KEY_FOLLOW_THEME_ICON, enabled) }
-    }
-
-    /** 桌面图标风格，默认折光丝带（RIBBON）。 */
-    fun launcherIconStyle(): LauncherIconStyle =
-        LauncherIconStyle.fromKey(prefs.getString(KEY_LAUNCHER_ICON_STYLE, null))
-
-    fun setLauncherIconStyle(value: LauncherIconStyle) {
-        prefs.edit { putString(KEY_LAUNCHER_ICON_STYLE, value.name) }
     }
 
     /**
@@ -210,8 +170,6 @@ class SettingsStore(context: Context) {
         // TODO: `dynamicColor` 是旧字段，只用于一次性迁移，下个版本可以删。
         const val KEY_DYNAMIC_COLOR = "dynamicColor"
         const val KEY_COLOR_SOURCE = "colorSource"
-        const val KEY_FOLLOW_THEME_ICON = "followThemeIcon"
-        const val KEY_LAUNCHER_ICON_STYLE = "launcherIconStyle"
         const val KEY_PURE_BLACK = "pureBlack"
         const val KEY_SINGLE_COLUMN_VIDEOS = "singleColumnVideos"
         const val KEY_COMIC_COLUMNS = "comicColumns"

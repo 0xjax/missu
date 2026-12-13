@@ -62,7 +62,6 @@ import app.missu.data.video.VideoCategory
 import app.missu.data.video.VideoSource
 import app.missu.data.store.AppLanguage
 import app.missu.data.store.ColorSource
-import app.missu.data.store.LauncherIconStyle
 import app.missu.data.store.ComicFavoriteStore
 import app.missu.data.store.ComicHistoryStore
 import app.missu.data.store.CredentialStore
@@ -97,7 +96,6 @@ import app.missu.ui.home.selectHomeIntro
 import app.missu.ui.preview.LocalVideoPreview
 import app.missu.ui.preview.VideoPreviewHost
 import app.missu.ui.preview.VideoPreviewState
-import app.missu.ui.theme.LauncherIcons
 import app.missu.ui.theme.MissuTheme
 import app.missu.ui.theme.themeBackgroundColor
 import coil3.ImageLoader
@@ -114,13 +112,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // 窗口底色必须在第一帧之前就跟上主题，之后由 MissuTheme 持续同步。
         applyWindowBackground()
-        // 启动时只保证至少还有一个桌面入口；换色发生在应用进后台之后。
-        val iconSettings = SettingsStore(applicationContext)
-        LauncherIcons.ensureOne(
-            applicationContext,
-            iconSettings.launcherIconStyle(),
-            iconSettings.desiredIconSource(),
-        )
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent { MissuRoot() }
@@ -174,8 +165,6 @@ private fun MissuRoot() {
     var appLanguage by remember { mutableStateOf(settings.appLanguage()) }
     var themeMode by remember { mutableStateOf(settings.themeMode()) }
     var colorSource by remember { mutableStateOf(settings.colorSource()) }
-    var launcherIconStyle by remember { mutableStateOf(settings.launcherIconStyle()) }
-    var followThemeIcon by remember { mutableStateOf(settings.followThemeIcon()) }
     var pureBlack by remember { mutableStateOf(settings.pureBlack()) }
     var singleColumnVideos by remember { mutableStateOf(settings.singleColumnVideos()) }
     var comicColumns by remember { mutableStateOf(settings.comicColumns()) }
@@ -204,14 +193,7 @@ private fun MissuRoot() {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> dependencies.usageStats.startSession()
-                Lifecycle.Event.ON_STOP -> {
-                    dependencies.usageStats.endSession()
-                    LauncherIcons.apply(
-                        appContext,
-                        settings.launcherIconStyle(),
-                        settings.desiredIconSource(),
-                    )
-                }
+                Lifecycle.Event.ON_STOP -> dependencies.usageStats.endSession()
                 else -> Unit
             }
         }
@@ -251,8 +233,6 @@ private fun MissuRoot() {
                         appLanguage = appLanguage,
                         themeMode = themeMode,
                         colorSource = colorSource,
-                        launcherIconStyle = launcherIconStyle,
-                        followThemeIcon = followThemeIcon,
                         pureBlack = pureBlack,
                         singleColumnVideos = singleColumnVideos,
                         comicColumns = comicColumns,
@@ -270,14 +250,6 @@ private fun MissuRoot() {
                         onColorSourceChange = { source ->
                             settings.setColorSource(source)
                             colorSource = source
-                        },
-                        onLauncherIconStyleChange = { style ->
-                            settings.setLauncherIconStyle(style)
-                            launcherIconStyle = style
-                        },
-                        onFollowThemeIconChange = { enabled ->
-                            settings.setFollowThemeIcon(enabled)
-                            followThemeIcon = enabled
                         },
                         onPureBlackChange = { enabled ->
                             settings.setPureBlack(enabled)
@@ -318,8 +290,6 @@ private fun MissuApp(
     challengeState: ChallengeState,
     themeMode: ThemeMode,
     colorSource: ColorSource,
-    launcherIconStyle: LauncherIconStyle,
-    followThemeIcon: Boolean,
     pureBlack: Boolean,
     singleColumnVideos: Boolean,
     comicColumns: Int,
@@ -328,8 +298,6 @@ private fun MissuApp(
     continuousReminderMinutes: Int,
     onThemeModeChange: (ThemeMode) -> Unit,
     onColorSourceChange: (ColorSource) -> Unit,
-    onLauncherIconStyleChange: (LauncherIconStyle) -> Unit,
-    onFollowThemeIconChange: (Boolean) -> Unit,
     onPureBlackChange: (Boolean) -> Unit,
     onSingleColumnVideosChange: (Boolean) -> Unit,
     onComicColumnsChange: (Int) -> Unit,
@@ -473,8 +441,6 @@ private fun MissuApp(
         appLanguage = appLanguage,
         themeMode = themeMode,
         colorSource = colorSource,
-        launcherIconStyle = launcherIconStyle,
-        followThemeIcon = followThemeIcon,
         pureBlack = pureBlack,
         singleColumnVideos = singleColumnVideos,
         comicColumns = comicColumns,
@@ -486,8 +452,6 @@ private fun MissuApp(
         onAppLanguageChange = onAppLanguageChange,
         onThemeModeChange = onThemeModeChange,
         onColorSourceChange = onColorSourceChange,
-        onLauncherIconStyleChange = onLauncherIconStyleChange,
-        onFollowThemeIconChange = onFollowThemeIconChange,
         onPureBlackChange = onPureBlackChange,
         onSingleColumnVideosChange = onSingleColumnVideosChange,
         onComicColumnsChange = onComicColumnsChange,

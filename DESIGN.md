@@ -111,7 +111,7 @@ Control Map 中的圆角、tint、色深、间距、时长和形变量是**当�
 | 女优筛选 | `Tune` + `MissuBottomSheet`：排序 tonal 选项块 + 分组 `FilterChip` 属性网格 | 排序使用共享的两列 tonal 选项块；四组属性（身高 / 罩杯 / 年龄 / 出道年份）在同一个 `LazyColumn` 里分组列出：每组一个 `labelLarge` 标题 + `FlowRow` 铺开的胶囊；再点一次同一项 = 取消该组。面板高度锁在 520dp 内滚动——出道年份有 26 个选项，四组全铺开会撑爆。不用手风琴：展开/收起多一次点击，且一次只会用到一个维度 |
 | 内容语言 | 设置页内单选分组 | **与上文「语言设置」是同一个设置项**，不单列语言清单；整行 `selectable(role = RadioButton)`，行尾 `RadioButton(onClick = null)`（整行已可点，控件再接点击会让读屏看到两个节点）；选中态由控件表达，不再给整行刷硬编码底色 |
 | 外观设置 | 设置页「外观」分组 | `跟随系统 / 浅色 / 深色` 三选一（`ThemeMode` 存进 SharedPreferences）+「主题色」一排六块（跟随壁纸 / 品牌粉 / 紫 / 蓝 / 青绿 / 琥珀，`ColorSource`）；色块边长按可用宽度均分（上限 48dp），窄屏不会把最后一块挤出去；改完立刻重组整棵树，不需要重启 |
-| 应用图标 | 15 个 `activity-alias`（3 风格 × 5 主题色）+ adaptive icon（含 `<monochrome>`） | 提供 3 套原生 VectorDrawable 图标风格：**折光丝带（默认）**（丝缎渐变彩底 + 无缝折页 M 字标）、**暗夜流光**（深邃曜石微光底 + 渐亮雕塑感双翼 M，公共场合克制高级）、**开卷弦月**（丝缎渐变底 + 立体开卷书页与弦月）；每套均完整适配 5 套静态主题色，并配套 `<monochrome>` 矢量层以支持系统主题单色图标。设置页「外观」提供实时跟随当前主题色的三选预览卡（直接按 `108/72 = 1.5×` 裁切真实前景与背景矢量），并保留「图标跟随主题色」开关（默认关）；风格与换色均在**离开应用后生效**，「跟随壁纸」保持品牌粉。机制与边界见 `docs/android-native.md`「桌面图标」 |
+| 应用图标 | 唯一 `adaptive-icon`（折境 · Luminous Ascent）+ `<monochrome>` 单色层 | 放弃首字母 `M`、多风格与图标换色（不再维护多 `activity-alias` 与设置项），收口为唯一一套克制耐看的原生 VectorDrawable 图标：曜石暖黑微光底 + 左下深绯与右上暖白两枚光学镜片斜向交叠、中央呈柔暖折光；配套真实布尔减切透明呼吸缝的 `<monochrome>` 单色矢量层，开启 Android 13+ 系统「主题化图标」时由系统按壁纸原生着色；应用内主题色仍独立控制界面配色。详见 `docs/android-native.md`「桌面图标」 |
 | 播放器设置 | 齿轮 → `MissuBottomSheet`（360dp 宽、固定高度 240dp），**两级** | 一级是`倍速 1.25x ›`、`画面 适应 ›`与`自动播放`开关；前两项点进去才在同一个抽屉里换成对应选项（`FilterChip`；选中只靠容器色、**不加勾**——勾会让选中项变宽，一选整排重排）。二级选完即结束面板，不回一级；系统返回键在二级时也回一级。级间切换用**共享轴 X**：水平滑 1/10 屏宽 + 交叉淡入淡出，spec 取自 `MaterialTheme.motionScheme.defaultSpatialSpec/defaultEffectsSpec`（不写死时长）。倍速是全局偏好（`SharedPreferences`），6 档 0.5–2.0x |
 | 画面比例 | 播放器设置里的「画面」 | 适应 = `ContentScale.Fit`，整幅显示、余处垫黑；填充 = `ContentScale.Crop`，撑满容器并裁掉溢出，内嵌与全屏一致。Media3 `ContentFrame` 监听真实画面比例并管理 TextureView 生命周期，不再手写 `requiredSize` 或轮询视频尺寸。偏好存 `SettingsStore.fillScreen()`，默认适应 |
 | 自动播放 | 播放器设置一级页与影片库设置抽屉共用同一开关 | **默认开**；关闭后仍 `prepare()`，首帧与初始控件照常显示，只是停在暂停态；开启时首帧不主动显示控件，避免进入页面后调节进度时持续遮挡画面。两处都写入同一个 `SettingsStore` 偏好；播放器内切换立即更新当前播放器的 `playWhenReady`，影片库展示打开时的最新持久化值，不需要重启 |
@@ -242,7 +242,7 @@ Control Map 中的圆角、tint、色深、间距、时长和形变量是**当�
 - 不做 iOS / Web 适配：只交付 Android（`*.ios.*` / `*.web.*` 已删除，`*.android.*` 也已并入普通文件）；恢复需要重新引入对应实现并重测
 - 站点的内容语言比 App 界面翻译多：菜单里有 `cn / tw / ja / en / ko / ms / th`，界面只翻了 4 种。「跟随系统」时界面回退英文、内容按系统语言走，两者可以不一致（ja 内容 + 英文界面是允许的组合）
 - `ko / ms / th` 只在站点菜单中确认存在，Cloudflare 拦截导致尚未拿到 200 实测
-- 图标换色只覆盖「读启动组件 `ActivityInfo`」的地方（桌面、启动画面、概览）；「设置 → 应用信息」「权限弹窗」「分享面板」读 `<application android:icon>`，永远是品牌粉。另外用户开了「主题化图标」（Android 13+）时系统会按壁纸色给图标上色，Android 16 QPR 2 起对没提供 monochrome 层的应用也会自动上色——**色板颜色可能被系统覆盖**，这是机制的边界不是 bug
+- 应用图标已收口为单一默认自适应图标（`ic_launcher`），不再通过 `activity-alias` 动态换色；开启 Android 13+「主题化图标」时系统会使用配套 `<monochrome>` 单色层按壁纸自动着色，桌面与系统应用信息页图标保持一致
 - 人机验证走 WebView + 共享 Cookie；判定只认 CF 自己的信号（`cf-mitigated: challenge` 头 / 挑战页标题），浮层里再按 `window._cf_chl_opt` 标记确认是不是挑战页（标题会被本地化，不能只靠它）；若 Cloudflare 按 TLS 指纹拒绝，验证后仍可能 403——那时由 WebView 代取 HTML 交回请求（已实现）
 - 登录前必须清空 Cookie 罐：带旧会话/Cloudflare Cookie 时 `/api/login` 返回 401；清空后登录响应写入新会话
 - 登录态失效只认「受保护页面被 302 回首页」：看 `response.url` / WebView 回传的最终地址。不能用「页面里有没有 `/logout`」判断——挑战页、502 页、精简布局的表单页都没有它，会把有效会话误判成失效并主动登出
