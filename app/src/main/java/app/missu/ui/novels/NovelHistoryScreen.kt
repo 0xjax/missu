@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,7 +33,9 @@ import app.missu.data.store.NovelFavoriteEntry
 import app.missu.data.store.NovelHistoryEntry
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ExpressiveTabBar
+import app.missu.ui.components.LocalAdaptiveLayout
 import app.missu.ui.components.PageTopBar
+import app.missu.ui.components.adaptivePosterColumns
 import app.missu.ui.list.ToolbarRadioGroup
 import app.missu.ui.settings.ContentSettingsButton
 import app.missu.ui.settings.SectionLabel
@@ -110,39 +113,50 @@ fun NovelHistoryScreen(
                 ),
             )
         } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(novelColumns.coerceIn(1, 3)),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(if (novelColumns == 1) 12.dp else 16.dp),
-            ) {
-                if (tab == 0) {
-                    items(favorites, key = { "${it.source.id}:${it.novelId}" }) { entry ->
-                        val summary = NovelSummary(
-                            id = entry.novelId,
-                            title = entry.title,
-                            cover = entry.cover,
-                            subtitle = entry.source.displayName,
-                        )
-                        if (novelColumns == 1) {
-                            NovelEditorialCard(novel = summary, onClick = { onOpenFavorite(entry) })
-                        } else {
-                            NovelGridCard(novel = summary, onClick = { onOpenFavorite(entry) })
+            val preferred = novelColumns.coerceIn(1, 3)
+            val isEditorial = preferred == 1
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val adaptive = LocalAdaptiveLayout.current
+                val columns = adaptivePosterColumns(maxWidth, preferred)
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(columns),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = adaptive.horizontalPadding,
+                        end = adaptive.horizontalPadding,
+                        top = 12.dp,
+                        bottom = 32.dp,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isEditorial) 12.dp else 16.dp),
+                ) {
+                    if (tab == 0) {
+                        items(favorites, key = { "${it.source.id}:${it.novelId}" }) { entry ->
+                            val summary = NovelSummary(
+                                id = entry.novelId,
+                                title = entry.title,
+                                cover = entry.cover,
+                                subtitle = entry.source.displayName,
+                            )
+                            if (isEditorial) {
+                                NovelEditorialCard(novel = summary, onClick = { onOpenFavorite(entry) })
+                            } else {
+                                NovelGridCard(novel = summary, onClick = { onOpenFavorite(entry) })
+                            }
                         }
-                    }
-                } else {
-                    items(entries, key = { "${it.source.id}:${it.novelId}" }) { entry ->
-                        val summary = NovelSummary(
-                            id = entry.novelId,
-                            title = entry.title,
-                            cover = entry.cover,
-                            subtitle = "${entry.source.displayName} · ${entry.chapterTitle}",
-                        )
-                        if (novelColumns == 1) {
-                            NovelEditorialCard(novel = summary, onClick = { onOpen(entry) })
-                        } else {
-                            NovelGridCard(novel = summary, onClick = { onOpen(entry) })
+                    } else {
+                        items(entries, key = { "${it.source.id}:${it.novelId}" }) { entry ->
+                            val summary = NovelSummary(
+                                id = entry.novelId,
+                                title = entry.title,
+                                cover = entry.cover,
+                                subtitle = "${entry.source.displayName} · ${entry.chapterTitle}",
+                            )
+                            if (isEditorial) {
+                                NovelEditorialCard(novel = summary, onClick = { onOpen(entry) })
+                            } else {
+                                NovelGridCard(novel = summary, onClick = { onOpen(entry) })
+                            }
                         }
                     }
                 }

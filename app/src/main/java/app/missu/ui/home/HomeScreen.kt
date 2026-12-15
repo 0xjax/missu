@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -69,9 +70,11 @@ import app.missu.data.store.usageTotal
 import app.missu.ui.components.EditorialSectionHeader
 import app.missu.ui.components.ExpressiveIconBadge
 import app.missu.ui.components.FloatingPageHeader
+import app.missu.ui.components.LocalAdaptiveLayout
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.TonalMetaPill
 import app.missu.ui.components.TooltipIconButton
+import app.missu.ui.components.adaptiveHorizontalPadding
 import app.missu.ui.components.pressScale
 import app.missu.ui.search.PageToolbarHeight
 import app.missu.ui.usage.formatUsageDuration
@@ -90,85 +93,128 @@ fun HomeScreen(
     onOpenSupport: () -> Unit,
     modifier: Modifier = Modifier,
     scrollToTopSignal: Int = 0,
+    selectedItemKey: String? = null,
 ) {
     val listState = rememberLazyListState()
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val adaptive = LocalAdaptiveLayout.current
     LaunchedEffect(scrollToTopSignal) {
         if (scrollToTopSignal > 0) listState.animateScrollToItem(0)
     }
     Box(modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = statusTop + PageToolbarHeight + 8.dp,
-                bottom = LocalFloatingNavigationBarInset.current + 28.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            item(key = "intro") { HomeIntro(intro) }
-        item(key = "support") {
-            HomeEntryCard(
-                icon = Icons.Outlined.SelfImprovement,
-                badgeShape = MaterialShapes.Clover4Leaf.toShape(),
-                badgeContainer = MaterialTheme.colorScheme.tertiaryContainer,
-                badgeContent = MaterialTheme.colorScheme.onTertiaryContainer,
-                title = stringResource(R.string.support_title),
-                body = stringResource(R.string.support_home_body),
-                onClick = onOpenSupport,
-            )
-        }
-        item(key = "usage") {
-            val today = LocalDate.now()
-            HomeUsageCard(
-                usageDays = usageDays,
-                today = today,
-                onClick = onOpenUsage,
-            )
-        }
-        item(key = "guides-title") {
-            EditorialSectionHeader(
-                title = stringResource(R.string.home_guides_title),
-                modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp),
-            )
-        }
-        item(key = "guides") {
-            val shapes = listOf(
-                MaterialShapes.Cookie9Sided.toShape(),
-                MaterialShapes.Clover4Leaf.toShape(),
-                MaterialShapes.Sunny.toShape(),
-            )
-            val containers = listOf(
-                MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer,
-                MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer,
-                MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val twoColumnCards = !adaptive.useTwoPane && maxWidth >= 600.dp
+            val horizontalPad = if (maxWidth >= 600.dp) {
+                adaptiveHorizontalPadding(maxWidth, 800.dp, adaptive.horizontalPadding)
+            } else {
+                16.dp
+            }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = horizontalPad,
+                    end = horizontalPad,
+                    top = statusTop + PageToolbarHeight + 8.dp,
+                    bottom = LocalFloatingNavigationBarInset.current + 28.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                guideCatalog.forEachIndexed { index, guide ->
-                    val (container, content) = containers[index % containers.size]
-                    GuideCard(
-                        guide = guide,
-                        badgeShape = shapes[index % shapes.size],
-                        badgeContainer = container,
-                        badgeContent = content,
-                        onClick = { onOpenGuide(guide.id) },
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                item(key = "intro") { HomeIntro(intro) }
+                if (twoColumnCards) {
+                    item(key = "support-usage-row") {
+                        val today = LocalDate.now()
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            HomeEntryCard(
+                                icon = Icons.Outlined.SelfImprovement,
+                                badgeShape = MaterialShapes.Clover4Leaf.toShape(),
+                                badgeContainer = MaterialTheme.colorScheme.tertiaryContainer,
+                                badgeContent = MaterialTheme.colorScheme.onTertiaryContainer,
+                                title = stringResource(R.string.support_title),
+                                body = stringResource(R.string.support_home_body),
+                                onClick = onOpenSupport,
+                                selected = selectedItemKey == "support",
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                            HomeUsageCard(
+                                usageDays = usageDays,
+                                today = today,
+                                onClick = onOpenUsage,
+                                selected = selectedItemKey == "usage",
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                        }
+                    }
+                } else {
+                    item(key = "support") {
+                        HomeEntryCard(
+                            icon = Icons.Outlined.SelfImprovement,
+                            badgeShape = MaterialShapes.Clover4Leaf.toShape(),
+                            badgeContainer = MaterialTheme.colorScheme.tertiaryContainer,
+                            badgeContent = MaterialTheme.colorScheme.onTertiaryContainer,
+                            title = stringResource(R.string.support_title),
+                            body = stringResource(R.string.support_home_body),
+                            onClick = onOpenSupport,
+                            selected = selectedItemKey == "support",
+                        )
+                    }
+                    item(key = "usage") {
+                        val today = LocalDate.now()
+                        HomeUsageCard(
+                            usageDays = usageDays,
+                            today = today,
+                            onClick = onOpenUsage,
+                            selected = selectedItemKey == "usage",
+                        )
+                    }
+                }
+                item(key = "guides-title") {
+                    EditorialSectionHeader(
+                        title = stringResource(R.string.home_guides_title),
+                        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp),
                     )
                 }
-            }
-        }
-            article?.let { current ->
-                item(key = "article") {
-                    ArticleCard(
-                        article = current,
-                        onClick = { onOpenArticle(current.id) },
-                        onShuffle = onShuffleArticle,
+                item(key = "guides") {
+                    val shapes = listOf(
+                        MaterialShapes.Cookie9Sided.toShape(),
+                        MaterialShapes.Clover4Leaf.toShape(),
+                        MaterialShapes.Sunny.toShape(),
                     )
+                    val containers = listOf(
+                        MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer,
+                        MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer,
+                        MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        guideCatalog.forEachIndexed { index, guide ->
+                            val (container, content) = containers[index % containers.size]
+                            GuideCard(
+                                guide = guide,
+                                badgeShape = shapes[index % shapes.size],
+                                badgeContainer = container,
+                                badgeContent = content,
+                                onClick = { onOpenGuide(guide.id) },
+                                selected = selectedItemKey == "guide:${guide.id}",
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                        }
+                    }
+                }
+                article?.let { current ->
+                    item(key = "article") {
+                        ArticleCard(
+                            article = current,
+                            onClick = { onOpenArticle(current.id) },
+                            onShuffle = onShuffleArticle,
+                            selected = selectedItemKey == "article",
+                        )
+                    }
                 }
             }
         }
@@ -242,18 +288,31 @@ private fun HomeUsageCard(
     usageDays: List<UsageDay>,
     today: LocalDate,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
 ) {
     val todayTotal = usageTotal(usageDays, today, 1)
     val breakdown = UsageCategory.entries
         .map { it to usageTotal(usageDays, today, 1, it) }
         .filter { it.second > 0L }
     val interactionSource = remember { MutableInteractionSource() }
+    val titleColor = if (selected) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val subtitleColor = if (selected) {
+        MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
-        modifier = Modifier.fillMaxWidth().pressScale(interactionSource),
+        modifier = modifier.fillMaxWidth().pressScale(interactionSource),
         shape = MaterialTheme.shapes.largeIncreased,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)) else null,
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -279,7 +338,7 @@ private fun HomeUsageCard(
                             formatUsageDuration(todayTotal),
                         ),
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = titleColor,
                     )
                     Text(
                         text = stringResource(
@@ -287,13 +346,13 @@ private fun HomeUsageCard(
                             formatUsageDuration(usageAverage(usageDays, today, 7)),
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = subtitleColor,
                     )
                 }
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = subtitleColor,
                 )
             }
             // 今日内容构成微条：一眼看见结构，不做评价或目标对比。
@@ -330,6 +389,7 @@ private fun GuideCard(
     badgeContent: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    selected: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     Surface(
@@ -337,7 +397,8 @@ private fun GuideCard(
         interactionSource = interactionSource,
         modifier = modifier.pressScale(interactionSource, pressedScale = 0.96f),
         shape = MaterialTheme.shapes.largeIncreased,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)) else null,
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -354,7 +415,7 @@ private fun GuideCard(
             Text(
                 text = stringResource(guide.categoryRes),
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -363,7 +424,12 @@ private fun GuideCard(
 }
 
 @Composable
-private fun ArticleCard(article: Article, onClick: () -> Unit, onShuffle: () -> Unit) {
+private fun ArticleCard(
+    article: Article,
+    onClick: () -> Unit,
+    onShuffle: () -> Unit,
+    selected: Boolean = false,
+) {
     var shuffleSpins by remember { mutableIntStateOf(0) }
     val shuffleRotation by animateFloatAsState(
         targetValue = shuffleSpins * 180f,
@@ -371,13 +437,27 @@ private fun ArticleCard(article: Article, onClick: () -> Unit, onShuffle: () -> 
         label = "article-shuffle-spin",
     )
     val interactionSource = remember { MutableInteractionSource() }
+    val titleColor = if (selected) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val bodyColor = if (selected) {
+        MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.82f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
         modifier = Modifier.fillMaxWidth().pressScale(interactionSource),
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = if (selected) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+        } else {
+            BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        },
     ) {
         Column(
             modifier = Modifier.padding(20.dp),
@@ -390,7 +470,11 @@ private fun ArticleCard(article: Article, onClick: () -> Unit, onShuffle: () -> 
                 ExpressiveIconBadge(
                     icon = Icons.Outlined.MenuBook,
                     shape = MaterialShapes.Arch.toShape(),
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    containerColor = if (selected) {
+                        MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.12f)
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    },
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     size = 44.dp,
                     iconSize = 21.dp,
@@ -402,7 +486,7 @@ private fun ArticleCard(article: Article, onClick: () -> Unit, onShuffle: () -> 
                     Text(
                         text = stringResource(R.string.home_articles_title),
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = titleColor,
                     )
                     TonalMetaPill(
                         text = article.category,
@@ -436,12 +520,12 @@ private fun ArticleCard(article: Article, onClick: () -> Unit, onShuffle: () -> 
                     Text(
                         text = current.title,
                         style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = titleColor,
                     )
                     Text(
                         text = current.summary,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = bodyColor,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -460,14 +544,27 @@ private fun HomeEntryCard(
     title: String,
     body: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val titleColor = if (selected) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val bodyColor = if (selected) {
+        MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
-        modifier = Modifier.fillMaxWidth().pressScale(interactionSource),
+        modifier = modifier.fillMaxWidth().pressScale(interactionSource),
         shape = MaterialTheme.shapes.largeIncreased,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)) else null,
     ) {
         Row(
             modifier = Modifier.padding(18.dp),
@@ -487,18 +584,18 @@ private fun HomeEntryCard(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = titleColor,
                 )
                 Text(
                     text = body,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = bodyColor,
                 )
             }
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = bodyColor,
             )
         }
     }

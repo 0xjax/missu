@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,7 +36,9 @@ import app.missu.data.store.ComicFavoriteEntry
 import app.missu.data.store.ComicHistoryEntry
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ExpressiveTabBar
+import app.missu.ui.components.LocalAdaptiveLayout
 import app.missu.ui.components.PageTopBar
+import app.missu.ui.components.adaptivePosterColumns
 import app.missu.ui.list.ToolbarRadioGroup
 import app.missu.ui.settings.ContentSettingsButton
 import app.missu.ui.settings.SectionLabel
@@ -113,49 +116,57 @@ fun ComicLibraryScreen(
                 title = stringResource(R.string.comic_history_empty_title),
                 subtitle = stringResource(R.string.comic_history_empty_subtitle),
             )
-            tab == 0 -> LazyVerticalGrid(
-                columns = GridCells.Fixed(comicColumns.coerceIn(1, 3)),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(if (comicColumns == 1) 12.dp else 16.dp),
-            ) {
-                items(favorites, key = { "${it.source.id}:${it.mangaId}" }) { entry ->
-                    val summary = ComicSummary(
-                        id = entry.mangaId,
-                        title = entry.title,
-                        cover = entry.cover,
-                        subtitle = entry.source.displayName,
-                    )
-                    if (comicColumns == 1) {
-                        ComicEditorialCard(comic = summary, onClick = { onOpenFavorite(entry) })
-                    } else {
-                        ComicGridCard(comic = summary, onClick = { onOpenFavorite(entry) })
-                    }
-                }
-            }
-            else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(comicColumns.coerceIn(1, 3)),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(if (comicColumns == 1) 12.dp else 16.dp),
-            ) {
-                items(entries, key = { "${it.source.id}:${it.mangaId}" }) { entry ->
-                    val summary = ComicSummary(
-                        id = entry.mangaId,
-                        title = entry.title,
-                        cover = entry.cover,
-                        subtitle = listOf(
-                            entry.source.displayName,
-                            entry.chapterTitle,
-                            stringResource(R.string.comic_history_page, entry.page + 1),
-                        ).joinToString(" · "),
-                    )
-                    if (comicColumns == 1) {
-                        ComicEditorialCard(comic = summary, onClick = { onOpen(entry) })
-                    } else {
-                        ComicGridCard(comic = summary, onClick = { onOpen(entry) })
+            else -> {
+                val preferred = comicColumns.coerceIn(1, 3)
+                val isEditorial = preferred == 1
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val adaptive = LocalAdaptiveLayout.current
+                    val columns = adaptivePosterColumns(maxWidth, preferred)
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(columns),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = adaptive.horizontalPadding,
+                            end = adaptive.horizontalPadding,
+                            top = 12.dp,
+                            bottom = 32.dp,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (isEditorial) 12.dp else 16.dp),
+                    ) {
+                        if (tab == 0) {
+                            items(favorites, key = { "${it.source.id}:${it.mangaId}" }) { entry ->
+                                val summary = ComicSummary(
+                                    id = entry.mangaId,
+                                    title = entry.title,
+                                    cover = entry.cover,
+                                    subtitle = entry.source.displayName,
+                                )
+                                if (isEditorial) {
+                                    ComicEditorialCard(comic = summary, onClick = { onOpenFavorite(entry) })
+                                } else {
+                                    ComicGridCard(comic = summary, onClick = { onOpenFavorite(entry) })
+                                }
+                            }
+                        } else {
+                            items(entries, key = { "${it.source.id}:${it.mangaId}" }) { entry ->
+                                val summary = ComicSummary(
+                                    id = entry.mangaId,
+                                    title = entry.title,
+                                    cover = entry.cover,
+                                    subtitle = listOf(
+                                        entry.source.displayName,
+                                        entry.chapterTitle,
+                                        stringResource(R.string.comic_history_page, entry.page + 1),
+                                    ).joinToString(" · "),
+                                )
+                                if (isEditorial) {
+                                    ComicEditorialCard(comic = summary, onClick = { onOpen(entry) })
+                                } else {
+                                    ComicGridCard(comic = summary, onClick = { onOpen(entry) })
+                                }
+                            }
+                        }
                     }
                 }
             }

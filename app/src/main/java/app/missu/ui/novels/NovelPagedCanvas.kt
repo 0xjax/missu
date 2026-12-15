@@ -133,15 +133,17 @@ internal fun NovelPagedCanvas(
         val horizontalPadDp = prefs.horizontalPaddingDp.dp
         val topPadDp = 22.dp
         val bottomPadDp = if (prefs.showStatusBarInfo) 38.dp else 22.dp
-        val isLandscapeWide = maxWidth > maxHeight && maxWidth >= 560.dp
+        // NOTE: 大折叠屏展开态接近正方形但宽度已超 680dp，同样按双栏书页排版提升可读性。
+        val isLandscapeWide = (maxWidth > maxHeight && maxWidth >= 560.dp) || maxWidth >= 680.dp
         val twoColumn = isLandscapeWide && prefs.twoColumnInLandscape
         val spineGapDp = 36.dp
 
         val availableWidthDp = (maxWidth - horizontalPadDp * 2).coerceAtLeast(120.dp)
+        val effectiveAvailable = if (twoColumn) availableWidthDp.coerceAtMost(1120.dp) else availableWidthDp
         val columnWidthDp = if (twoColumn) {
-            ((availableWidthDp - spineGapDp) / 2f).coerceAtLeast(120.dp)
+            ((effectiveAvailable - spineGapDp) / 2f).coerceAtLeast(120.dp)
         } else {
-            availableWidthDp.coerceAtMost(720.dp)
+            effectiveAvailable.coerceAtMost(720.dp)
         }
         val columnHeightDp = (maxHeight - topPadDp - bottomPadDp).coerceAtLeast(160.dp)
 

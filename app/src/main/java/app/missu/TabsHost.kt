@@ -53,7 +53,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,6 +78,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import app.missu.data.api.MissavApi
 import app.missu.data.article.Article
+import app.missu.data.literature.LiteratureRepository
 import app.missu.data.store.ComicFavoriteStore
 import app.missu.data.store.ComicHistoryStore
 import app.missu.data.store.HistoryStore
@@ -91,18 +91,28 @@ import app.missu.data.store.SearchHistoryStore
 import app.missu.data.store.UsageStatsStore
 import app.missu.ui.account.MyHomeScreen
 import app.missu.ui.components.ContentLibraryButton
+import app.missu.ui.components.LocalAdaptiveLayout
 import app.missu.ui.components.LocalFloatingNavigationBarInset
+import app.missu.ui.components.LocalNavigationRailVisible
 import app.missu.ui.components.LocalTabAnimatedVisibilityScope
 import app.missu.ui.components.PageSurface
+import app.missu.ui.components.PaneDivider
 import app.missu.ui.components.ProvideHeroVisibility
 import app.missu.ui.components.liquidGlass
 import app.missu.ui.components.rememberLiquidBackdrop
 import app.missu.ui.components.rememberLiquidGlassStyle
 import app.missu.ui.components.underScrim
 import app.missu.ui.explore.ExploreScreen
+import app.missu.ui.home.ArticleScreen
+import app.missu.ui.home.GuideScreen
 import app.missu.ui.home.HomeIntroContent
 import app.missu.ui.home.HomeScreen
+import app.missu.ui.home.SupportScreen
+import app.missu.ui.home.guideById
+import app.missu.ui.home.guideCatalog
+import app.missu.ui.settings.SettingsScreen
 import app.missu.ui.theme.LocalDarkTheme
+import app.missu.ui.usage.UsageStatsScreen
 import com.kyant.backdrop.backdrops.layerBackdrop
 import kotlin.math.abs
 import kotlin.math.min
@@ -136,7 +146,10 @@ internal fun TabsHost(
     navController: NavHostController,
     tabRoute: String,
     onTabChange: (String) -> Unit,
+    tabReselectVersion: Int,
+    onTabReselect: () -> Unit,
     api: MissavApi,
+    literatureRepository: LiteratureRepository,
     searchHistory: SearchHistoryStore,
     listQueryStore: ListQueryStore,
     literatureStore: LiteratureStore,
@@ -147,8 +160,9 @@ internal fun TabsHost(
     comicHistoryStore: ComicHistoryStore,
     videoHistoryStore: HistoryStore,
     usageStats: UsageStatsStore,
+    settingsState: AppSettingsState,
+    settingsActions: AppSettingsActions,
 ) {
-    var tabReselectVersion by remember { mutableIntStateOf(0) }
     val selectedTopRoute = if (topLevels.any { it.route == tabRoute }) tabRoute else topLevels.first().route
 
     val startTab = topLevels.first().route
@@ -158,9 +172,15 @@ internal fun TabsHost(
     val navigationShape = CircleShape
     val navigationHeight = 62.dp
     val navigationStyle = rememberLiquidGlassStyle(navigationShape)
+    val railVisible = LocalNavigationRailVisible.current
+    val adaptive = LocalAdaptiveLayout.current
     val navigationBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val dockBottomMargin = maxOf(16.dp, navigationBottomInset)
-    val navigationInset = navigationHeight + dockBottomMargin + 12.dp
+    val navigationInset = if (railVisible) {
+        navigationBottomInset
+    } else {
+        navigationHeight + dockBottomMargin + 12.dp
+    }
     CompositionLocalProvider(LocalFloatingNavigationBarInset provides navigationInset) {
         Box(
             Modifier.fillMaxSize().underScrim(
@@ -183,19 +203,89 @@ internal fun TabsHost(
                     when (current) {
                         "home" -> {
                             ProvideHeroVisibility(navScope, namespace = "home") {
-                                PageSurface(card = false, contentInset = false) {
-                                    val usageDays by usageStats.days.collectAsStateWithLifecycle()
-                                    HomeScreen(
-                                        intro = homeIntro,
-                                        usageDays = usageDays,
-                                        article = homeArticle,
-                                        scrollToTopSignal = tabReselectVersion,
-                                        onOpenGuide = { navController.navigate("guide/$it") },
-                                        onOpenArticle = { navController.navigate("article/$it") },
-                                        onShuffleArticle = onShuffleArticle,
-                                        onOpenUsage = { navController.navigate("usage") },
-                                        onOpenSupport = { navController.navigate("support") },
-                                    )
+                                val usageDays by usageStats.days.collectAsStateWithLifecycle()
+                                if (adaptive.useTwoPane) {
+                                    var activeHomePane by rememberSaveable {
+                                        mutableStateOf(
+                                            if (homeArticle != null) "article" else "guide:${guideCatalog.first().id}",
+                                        )
+                                    }
+                                    Row(Modifier.fillMaxSize()) {
+                                        Box(
+                                            Modifier
+                                                .width((adaptive.widthDp * 0.48f).coerceIn(360.dp, 460.dp))
+                                                .fillMaxHeight(),
+                                        ) {
+                                            PageSurface(card = false, contentInset = false) {
+                                                HomeScreen(
+                                                    intro = homeIntro,
+                                                    usageDays = usageDays,
+                                                    article = homeArticle,
+                                                    scrollToTopSignal = tabReselectVersion,
+                                                    selectedItemKey = activeHomePane,
+                                                    onOpenGuide = { activeHomePane = "guide:$it" },
+                                                    onOpenArticle = { activeHomePane = "article" },
+                                                    onShuffleArticle = onShuffleArticle,
+                                                    onOpenUsage = { activeHomePane = "usage" },
+                                                    onOpenSupport = { activeHomePane = "support" },
+                                                )
+                                            }
+                                        }
+                                        PaneDivider()
+                                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                                            PageSurface(card = false, contentInset = true) {
+                                                AnimatedContent(
+                                                    targetState = activeHomePane,
+                                                    transitionSpec = {
+                                                        fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                                                    },
+                                                    label = "home-detail-pane",
+                                                ) { pane ->
+                                                    when {
+                                                        pane == "article" && homeArticle != null -> ArticleScreen(
+                                                            article = homeArticle,
+                                                            onBack = null,
+                                                            onShuffle = onShuffleArticle,
+                                                        )
+                                                        pane == "support" -> SupportScreen(
+                                                            onOpenArticle = homeArticle?.let {
+                                                                { activeHomePane = "article" }
+                                                            },
+                                                            onBack = null,
+                                                        )
+                                                        pane == "usage" -> UsageStatsScreen(
+                                                            days = usageDays,
+                                                            onClear = usageStats::clear,
+                                                            onBack = null,
+                                                        )
+                                                        pane.startsWith("guide:") -> {
+                                                            val guide = guideById(pane.removePrefix("guide:"))
+                                                                ?: guideCatalog.first()
+                                                            GuideScreen(guide = guide, onBack = null)
+                                                        }
+                                                        else -> GuideScreen(
+                                                            guide = guideCatalog.first(),
+                                                            onBack = null,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    PageSurface(card = false, contentInset = false) {
+                                        HomeScreen(
+                                            intro = homeIntro,
+                                            usageDays = usageDays,
+                                            article = homeArticle,
+                                            scrollToTopSignal = tabReselectVersion,
+                                            onOpenGuide = { navController.navigate("guide/$it") },
+                                            onOpenArticle = { navController.navigate("article/$it") },
+                                            onShuffleArticle = onShuffleArticle,
+                                            onOpenUsage = { navController.navigate("usage") },
+                                            onOpenSupport = { navController.navigate("support") },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -214,7 +304,7 @@ internal fun TabsHost(
                             }
                         }
 
-                        "account" -> PageSurface(card = false, contentInset = false) {
+                        "account" -> {
                             val novelFavs by novelFavoriteStore.entries.collectAsStateWithLifecycle()
                             val comicFavs by comicFavoriteStore.entries.collectAsStateWithLifecycle()
                             val litFavs by literatureStore.favorites.collectAsStateWithLifecycle()
@@ -223,177 +313,255 @@ internal fun TabsHost(
                             val litHist by literatureHistoryStore.entries.collectAsStateWithLifecycle()
                             val usageDays by usageStats.days.collectAsStateWithLifecycle()
                             val videoHistCount = remember(current) { videoHistoryStore.recent().size }
-                            MyHomeScreen(
-                                favoritesCount = novelFavs.size + comicFavs.size + litFavs.size,
-                                historyCount = novelHist.size + comicHist.size + litHist.size + videoHistCount,
-                                usageDays = usageDays,
-                                scrollToTopSignal = tabReselectVersion,
-                                onOpenFavorites = { navController.navigate("library?tab=0") },
-                                onOpenHistory = { navController.navigate("library?tab=1") },
-                                onOpenUsage = { navController.navigate("usage") },
-                                onOpenSettings = { navController.navigate("settings") },
-                            )
+                            val favoritesCount = novelFavs.size + comicFavs.size + litFavs.size
+                            val historyCount = novelHist.size + comicHist.size + litHist.size + videoHistCount
+
+                            if (adaptive.useTwoPane) {
+                                // NOTE: 宽屏「我的」默认停在本地设置，不触发远端影片收藏请求，兼顾隐私与零预拉约定。
+                                var activeAccountPane by rememberSaveable { mutableStateOf("settings") }
+                                Row(Modifier.fillMaxSize()) {
+                                    Box(
+                                        Modifier
+                                            .width((adaptive.widthDp * 0.36f).coerceIn(300.dp, 360.dp))
+                                            .fillMaxHeight(),
+                                    ) {
+                                        PageSurface(card = false, contentInset = false) {
+                                            MyHomeScreen(
+                                                favoritesCount = favoritesCount,
+                                                historyCount = historyCount,
+                                                usageDays = usageDays,
+                                                scrollToTopSignal = tabReselectVersion,
+                                                selectedItemKey = activeAccountPane,
+                                                onOpenFavorites = { activeAccountPane = "favorites" },
+                                                onOpenHistory = { activeAccountPane = "history" },
+                                                onOpenUsage = { activeAccountPane = "usage" },
+                                                onOpenSettings = { activeAccountPane = "settings" },
+                                            )
+                                        }
+                                    }
+                                    PaneDivider()
+                                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                                        PageSurface(card = false, contentInset = true) {
+                                            AnimatedContent(
+                                                targetState = activeAccountPane,
+                                                transitionSpec = {
+                                                    fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                                                },
+                                                label = "account-detail-pane",
+                                            ) { pane ->
+                                                when (pane) {
+                                                    "settings" -> SettingsScreen(
+                                                        appLanguage = settingsState.appLanguage,
+                                                        themeMode = settingsState.themeMode,
+                                                        colorSource = settingsState.colorSource,
+                                                        pureBlack = settingsState.pureBlack,
+                                                        onAppLanguageChange = settingsActions.onAppLanguageChange,
+                                                        onThemeModeChange = settingsActions.onThemeModeChange,
+                                                        onColorSourceChange = settingsActions.onColorSourceChange,
+                                                        onPureBlackChange = settingsActions.onPureBlackChange,
+                                                        onBack = null,
+                                                    )
+                                                    "usage" -> UsageStatsScreen(
+                                                        days = usageDays,
+                                                        onClear = usageStats::clear,
+                                                        onBack = null,
+                                                    )
+                                                    else -> UnifiedLibraryRouteContent(
+                                                        initialTab = if (pane == "favorites") 0 else 1,
+                                                        api = api,
+                                                        literatureRepository = literatureRepository,
+                                                        literatureStore = literatureStore,
+                                                        literatureHistoryStore = literatureHistoryStore,
+                                                        novelFavoriteStore = novelFavoriteStore,
+                                                        novelHistoryStore = novelHistoryStore,
+                                                        comicFavoriteStore = comicFavoriteStore,
+                                                        comicHistoryStore = comicHistoryStore,
+                                                        historyStore = videoHistoryStore,
+                                                        onOpen = { navController.navigate(it) },
+                                                        onBack = null,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                PageSurface(card = false, contentInset = false) {
+                                    MyHomeScreen(
+                                        favoritesCount = favoritesCount,
+                                        historyCount = historyCount,
+                                        usageDays = usageDays,
+                                        scrollToTopSignal = tabReselectVersion,
+                                        onOpenFavorites = { navController.navigate("library?tab=0") },
+                                        onOpenHistory = { navController.navigate("library?tab=1") },
+                                        onOpenUsage = { navController.navigate("usage") },
+                                        onOpenSettings = { navController.navigate("settings") },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            val bg = MaterialTheme.colorScheme.background
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(dockBottomMargin + 28.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0f to Color.Transparent,
-                                0.55f to bg.copy(alpha = 0.24f),
-                                1f to bg.copy(alpha = 0.52f),
+            if (!railVisible) {
+                val bg = MaterialTheme.colorScheme.background
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(dockBottomMargin + 28.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0f to Color.Transparent,
+                                    0.55f to bg.copy(alpha = 0.24f),
+                                    1f to bg.copy(alpha = 0.52f),
+                                ),
                             ),
                         ),
-                    ),
-            )
+                )
 
-            val dark = LocalDarkTheme.current
-            val selectedIndex = topLevels.indexOfFirst { it.route == selectedTopRoute }.coerceAtLeast(0)
-            val indicatorIndex = remember { Animatable(selectedIndex.toFloat()) }
-            val coroutineScope = rememberCoroutineScope()
-            var dragging by remember { mutableStateOf(false) }
-            var dragRawIndex by remember { mutableStateOf(selectedIndex.toFloat()) }
-            var pressedRoute by remember { mutableStateOf<String?>(null) }
-            val anyPressed = pressedRoute != null || dragging
-            val selectedPressed = pressedRoute == selectedTopRoute || dragging
-            LaunchedEffect(selectedIndex) {
-                if (!dragging) {
-                    indicatorIndex.animateTo(
-                        targetValue = selectedIndex.toFloat(),
-                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
-                    )
-                }
-            }
-            val dockSwell by animateFloatAsState(
-                targetValue = if (anyPressed) 1.018f else 1f,
-                animationSpec = spring(dampingRatio = 0.60f, stiffness = 340f),
-                label = "dock-swell",
-            )
-            val lensLift by animateFloatAsState(
-                targetValue = if (selectedPressed) 1f else 0f,
-                animationSpec = spring(dampingRatio = 0.60f, stiffness = 340f),
-                label = "dock-lens-lift",
-            )
-            val travel = abs(selectedIndex.toFloat() - indicatorIndex.value)
-            val stretch = if (dragging) 0.14f else min(0.18f, travel * 0.18f)
-            val lensPlatterColor = if (dark) {
-                Color.White.copy(alpha = 0.10f + 0.04f * lensLift)
-            } else {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.11f + 0.04f * lensLift)
-            }
-            val lensRimColor = if (dark) {
-                Color.White.copy(alpha = 0.16f + 0.08f * lensLift)
-            } else {
-                Color.White.copy(alpha = 0.55f + 0.20f * lensLift)
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(start = 20.dp, end = 20.dp, bottom = dockBottomMargin)
-                    .fillMaxWidth()
-                    .widthIn(max = 312.dp)
-                    .graphicsLayer {
-                        scaleX = dockSwell
-                        scaleY = dockSwell
+                val dark = LocalDarkTheme.current
+                val selectedIndex = topLevels.indexOfFirst { it.route == selectedTopRoute }.coerceAtLeast(0)
+                val indicatorIndex = remember { Animatable(selectedIndex.toFloat()) }
+                val coroutineScope = rememberCoroutineScope()
+                var dragging by remember { mutableStateOf(false) }
+                var dragRawIndex by remember { mutableStateOf(selectedIndex.toFloat()) }
+                var pressedRoute by remember { mutableStateOf<String?>(null) }
+                val anyPressed = pressedRoute != null || dragging
+                val selectedPressed = pressedRoute == selectedTopRoute || dragging
+                LaunchedEffect(selectedIndex) {
+                    if (!dragging) {
+                        indicatorIndex.animateTo(
+                            targetValue = selectedIndex.toFloat(),
+                            animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
+                        )
                     }
-                    .liquidGlass(glassState, navigationStyle)
-                    .clip(navigationShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                BoxWithConstraints(
-                    Modifier
+                }
+                val dockSwell by animateFloatAsState(
+                    targetValue = if (anyPressed) 1.018f else 1f,
+                    animationSpec = spring(dampingRatio = 0.60f, stiffness = 340f),
+                    label = "dock-swell",
+                )
+                val lensLift by animateFloatAsState(
+                    targetValue = if (selectedPressed) 1f else 0f,
+                    animationSpec = spring(dampingRatio = 0.60f, stiffness = 340f),
+                    label = "dock-lens-lift",
+                )
+                val travel = abs(selectedIndex.toFloat() - indicatorIndex.value)
+                val stretch = if (dragging) 0.14f else min(0.18f, travel * 0.18f)
+                val lensPlatterColor = if (dark) {
+                    Color.White.copy(alpha = 0.10f + 0.04f * lensLift)
+                } else {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.11f + 0.04f * lensLift)
+                }
+                val lensRimColor = if (dark) {
+                    Color.White.copy(alpha = 0.16f + 0.08f * lensLift)
+                } else {
+                    Color.White.copy(alpha = 0.55f + 0.20f * lensLift)
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(start = 20.dp, end = 20.dp, bottom = dockBottomMargin)
                         .fillMaxWidth()
-                        .height(navigationHeight)
-                        .padding(4.dp)
-                        .selectableGroup(),
+                        .widthIn(max = 312.dp)
+                        .graphicsLayer {
+                            scaleX = dockSwell
+                            scaleY = dockSwell
+                        }
+                        .liquidGlass(glassState, navigationStyle)
+                        .clip(navigationShape),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    val itemWidth = maxWidth / topLevels.size
-                    val itemWidthPx = with(LocalDensity.current) { itemWidth.toPx() }
-                    val maxIdx = (topLevels.size - 1).toFloat()
-                    Box(
+                    BoxWithConstraints(
                         Modifier
-                            .offset {
-                                IntOffset((itemWidthPx * indicatorIndex.value).roundToInt(), 0)
-                            }
-                            .width(itemWidth)
-                            .fillMaxHeight()
-                            .graphicsLayer {
-                                val liftScale = 1f + 0.06f * lensLift
-                                scaleX = liftScale * (1f + stretch)
-                                scaleY = liftScale * (1f - stretch * 0.42f)
-                            }
-                            .background(lensPlatterColor, CircleShape)
-                            .border(0.5.dp, lensRimColor, CircleShape),
-                    )
-                    Row(
-                        Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .fillMaxWidth()
+                            .height(navigationHeight)
+                            .padding(4.dp)
+                            .selectableGroup(),
                     ) {
-                        topLevels.forEach { item ->
-                            LiquidNavigationItem(
-                                item = item,
-                                selected = selectedTopRoute == item.route,
-                                onClick = {
-                                    if (selectedTopRoute == item.route) {
-                                        tabReselectVersion++
-                                    } else {
-                                        onTabChange(item.route)
-                                    }
-                                },
-                                onPressChange = { isPressed ->
-                                    if (isPressed) {
-                                        pressedRoute = item.route
-                                    } else if (pressedRoute == item.route) {
-                                        pressedRoute = null
-                                    }
-                                },
-                                onDragStart = {
-                                    dragging = true
-                                    dragRawIndex = indicatorIndex.value
-                                    coroutineScope.launch { indicatorIndex.stop() }
-                                },
-                                onDrag = { amount ->
-                                    dragRawIndex += amount / itemWidthPx
-                                    val damped = when {
-                                        dragRawIndex < 0f -> dockRubberBand(dragRawIndex, 0.24f)
-                                        dragRawIndex > maxIdx -> maxIdx + dockRubberBand(dragRawIndex - maxIdx, 0.24f)
-                                        else -> dragRawIndex
-                                    }
-                                    coroutineScope.launch { indicatorIndex.snapTo(damped) }
-                                },
-                                onDragEnd = {
-                                    dragging = false
-                                    val target = dragRawIndex.roundToInt().coerceIn(topLevels.indices)
-                                    if (target == selectedIndex) {
+                        val itemWidth = maxWidth / topLevels.size
+                        val itemWidthPx = with(LocalDensity.current) { itemWidth.toPx() }
+                        val maxIdx = (topLevels.size - 1).toFloat()
+                        Box(
+                            Modifier
+                                .offset {
+                                    IntOffset((itemWidthPx * indicatorIndex.value).roundToInt(), 0)
+                                }
+                                .width(itemWidth)
+                                .fillMaxHeight()
+                                .graphicsLayer {
+                                    val liftScale = 1f + 0.06f * lensLift
+                                    scaleX = liftScale * (1f + stretch)
+                                    scaleY = liftScale * (1f - stretch * 0.42f)
+                                }
+                                .background(lensPlatterColor, CircleShape)
+                                .border(0.5.dp, lensRimColor, CircleShape),
+                        )
+                        Row(
+                            Modifier.fillMaxSize(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            topLevels.forEach { item ->
+                                LiquidNavigationItem(
+                                    item = item,
+                                    selected = selectedTopRoute == item.route,
+                                    onClick = {
+                                        if (selectedTopRoute == item.route) {
+                                            onTabReselect()
+                                        } else {
+                                            onTabChange(item.route)
+                                        }
+                                    },
+                                    onPressChange = { isPressed ->
+                                        if (isPressed) {
+                                            pressedRoute = item.route
+                                        } else if (pressedRoute == item.route) {
+                                            pressedRoute = null
+                                        }
+                                    },
+                                    onDragStart = {
+                                        dragging = true
+                                        dragRawIndex = indicatorIndex.value
+                                        coroutineScope.launch { indicatorIndex.stop() }
+                                    },
+                                    onDrag = { amount ->
+                                        dragRawIndex += amount / itemWidthPx
+                                        val damped = when {
+                                            dragRawIndex < 0f -> dockRubberBand(dragRawIndex, 0.24f)
+                                            dragRawIndex > maxIdx -> maxIdx + dockRubberBand(dragRawIndex - maxIdx, 0.24f)
+                                            else -> dragRawIndex
+                                        }
+                                        coroutineScope.launch { indicatorIndex.snapTo(damped) }
+                                    },
+                                    onDragEnd = {
+                                        dragging = false
+                                        val target = dragRawIndex.roundToInt().coerceIn(topLevels.indices)
+                                        if (target == selectedIndex) {
+                                            coroutineScope.launch {
+                                                indicatorIndex.animateTo(
+                                                    targetValue = target.toFloat(),
+                                                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
+                                                )
+                                            }
+                                        } else {
+                                            onTabChange(topLevels[target].route)
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        dragging = false
                                         coroutineScope.launch {
                                             indicatorIndex.animateTo(
-                                                targetValue = target.toFloat(),
+                                                targetValue = selectedIndex.toFloat(),
                                                 animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
                                             )
                                         }
-                                    } else {
-                                        onTabChange(topLevels[target].route)
-                                    }
-                                },
-                                onDragCancel = {
-                                    dragging = false
-                                    coroutineScope.launch {
-                                        indicatorIndex.animateTo(
-                                            targetValue = selectedIndex.toFloat(),
-                                            animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
-                                        )
-                                    }
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         }
                     }
                 }

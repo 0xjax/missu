@@ -70,6 +70,7 @@ fun VideoGridCard(
     previewOnLongPress: Boolean = true,
     // NOTE: 同一页里可能重复出现同一部影片时（首页多板块）带上来源标签，见 [heroKeyFor]。
     heroTag: String = "",
+    singleColumn: Boolean = LocalVideoListColumns.current == 1,
 ) {
     val preview = LocalVideoPreview.current?.takeIf { previewOnLongPress && video.previewUrl != null }
     val longPressLabel = if (preview != null) stringResource(R.string.preview_open) else null
@@ -222,7 +223,7 @@ fun VideoGridCard(
         Spacer(Modifier.height(6.dp))
         Text(
             text = video.title,
-            style = if (LocalVideoListColumns.current == 1) {
+            style = if (singleColumn) {
                 MaterialTheme.typography.bodyLarge
             } else {
                 MaterialTheme.typography.bodySmall

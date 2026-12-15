@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -28,10 +29,12 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import app.missu.R
@@ -62,6 +65,8 @@ fun DetailHero(
     onToggleFullscreen: () -> Unit,
     modifier: Modifier = Modifier,
     dragProgress: Float = 0f,
+    playerWidth: Dp? = null,
+    heroShape: Shape = RectangleShape,
 ) {
     val detail = (state as? DetailUiState.Content)?.detail
     val playbackUrl = detail?.playbackUrl
@@ -104,12 +109,13 @@ fun DetailHero(
     val sharpAlpha = visiblePosterAlpha * (1f - visibleDefocus)
     val softAlpha = visiblePosterAlpha * visibleDefocus
 
+    val containerSizeModifier = when {
+        fullscreen -> Modifier.fillMaxSize()
+        playerWidth != null -> Modifier.width(playerWidth).aspectRatio(16f / 9f)
+        else -> Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+    }
     Box(
-        modifier = (if (fullscreen) {
-            Modifier.fillMaxSize()
-        } else {
-            Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-        })
+        modifier = containerSizeModifier
             .then(modifier)
             .graphicsLayer {
                 val scale = if (fullscreen) 1f - 0.12f * dragProgress else 1f + 0.35f * dragProgress
@@ -118,6 +124,7 @@ fun DetailHero(
                 translationY = (if (fullscreen) 64.dp else -24.dp).toPx() * dragProgress
                 transformOrigin = TransformOrigin(0.5f, 0f)
             }
+            .clip(if (fullscreen) RectangleShape else heroShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         contentAlignment = Alignment.Center,
     ) {
@@ -140,7 +147,7 @@ fun DetailHero(
         Box(
             Modifier
                 .fillMaxSize()
-                .videoHero(heroKey, RectangleShape)
+                .videoHero(heroKey, if (fullscreen) RectangleShape else heroShape)
                 .then(
                     if (poster == null) {
                         Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)

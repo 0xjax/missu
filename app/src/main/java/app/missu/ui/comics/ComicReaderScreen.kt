@@ -25,6 +25,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -123,6 +124,7 @@ import app.missu.data.store.ComicReaderBackground
 import app.missu.data.store.ComicReaderPrefs
 import app.missu.data.store.ReaderOrientation
 import app.missu.ui.common.text
+import app.missu.ui.components.AdaptiveWidths
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ErrorHint
 import app.missu.ui.components.LoadingHint
@@ -130,6 +132,7 @@ import app.missu.ui.components.MissuBottomSheet
 import app.missu.ui.components.PageStateTransition
 import app.missu.ui.components.ReaderWindowEffects
 import app.missu.ui.components.TooltipIconButton
+import app.missu.ui.components.adaptiveHorizontalPadding
 import app.missu.ui.novels.ReaderPillSelectorRow
 import app.missu.ui.novels.ReaderSwitchRow
 import app.missu.ui.novels.rememberClockText
@@ -645,47 +648,51 @@ private fun ComicWebtoonCanvas(
                 )
             },
     ) {
-        LazyColumn(
-            state = listState,
-            userScrollEnabled = targetScale <= 1.02f,
-            verticalArrangement = Arrangement.spacedBy(pageGapDp.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    translationX = panOffset.x
-                    translationY = panOffset.y
-                },
-        ) {
-            if (current.pages.isEmpty()) {
-                item(key = "empty") {
-                    Box(Modifier.fillMaxWidth().height(320.dp)) {
-                        EmptyHint(
-                            icon = Icons.Outlined.MenuBook,
-                            title = stringResource(
-                                if (current.chapter.id.isEmpty()) R.string.comic_no_chapters
-                                else R.string.comic_reader_empty,
-                            ),
-                        )
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val horizontalPad = adaptiveHorizontalPadding(maxWidth, AdaptiveWidths.WebtoonMaxWidth, 0.dp)
+            LazyColumn(
+                state = listState,
+                userScrollEnabled = targetScale <= 1.02f,
+                contentPadding = PaddingValues(horizontal = horizontalPad),
+                verticalArrangement = Arrangement.spacedBy(pageGapDp.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = panOffset.x
+                        translationY = panOffset.y
+                    },
+            ) {
+                if (current.pages.isEmpty()) {
+                    item(key = "empty") {
+                        Box(Modifier.fillMaxWidth().height(320.dp)) {
+                            EmptyHint(
+                                icon = Icons.Outlined.MenuBook,
+                                title = stringResource(
+                                    if (current.chapter.id.isEmpty()) R.string.comic_no_chapters
+                                    else R.string.comic_reader_empty,
+                                ),
+                            )
+                        }
                     }
                 }
-            }
-            itemsIndexed(
-                items = current.pages,
-                key = { _, page -> "${current.chapter.id}:${page.url}" },
-            ) { index, page ->
-                ComicWebtoonImage(
-                    page = page,
-                    index = index,
-                    cachedRatio = pageRatios[page.url],
-                    canvasBackground = canvasBackground,
-                    onRatioResolved = { ratio -> pageRatios[page.url] = ratio },
-                )
-            }
-            if (current.chapter.id.isNotEmpty()) {
-                item(key = "chapter-end") {
-                    ChapterEnd(current = current, onOpenChapter = onOpenChapter)
+                itemsIndexed(
+                    items = current.pages,
+                    key = { _, page -> "${current.chapter.id}:${page.url}" },
+                ) { index, page ->
+                    ComicWebtoonImage(
+                        page = page,
+                        index = index,
+                        cachedRatio = pageRatios[page.url],
+                        canvasBackground = canvasBackground,
+                        onRatioResolved = { ratio -> pageRatios[page.url] = ratio },
+                    )
+                }
+                if (current.chapter.id.isNotEmpty()) {
+                    item(key = "chapter-end") {
+                        ChapterEnd(current = current, onOpenChapter = onOpenChapter)
+                    }
                 }
             }
         }

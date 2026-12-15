@@ -20,6 +20,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -136,6 +137,7 @@ import app.missu.ui.components.MissuBottomSheet
 import app.missu.ui.components.PageStateTransition
 import app.missu.ui.components.ReaderWindowEffects
 import app.missu.ui.components.TooltipIconButton
+import app.missu.ui.components.adaptiveHorizontalPadding
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
@@ -435,15 +437,18 @@ fun NovelReaderScreen(
                         val currentHandleTap by rememberUpdatedState(handleReaderTap)
                         var listTopInWindow by remember { mutableFloatStateOf(0f) }
 
-                        Box(
+                        BoxWithConstraints(
                             modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.TopCenter,
                         ) {
+                            val horizontalPad = adaptiveHorizontalPadding(
+                                availableWidth = maxWidth,
+                                maxContentWidth = 760.dp,
+                                minPadding = prefs.horizontalPaddingDp.dp,
+                            )
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .widthIn(max = 760.dp)
                                     .onGloballyPositioned { listTopInWindow = it.positionInWindow().y }
                                     .pointerInput(current.chapter.id) {
                                         detectTapGestures { offset ->
@@ -451,8 +456,8 @@ fun NovelReaderScreen(
                                         }
                                     },
                                 contentPadding = PaddingValues(
-                                    start = prefs.horizontalPaddingDp.dp,
-                                    end = prefs.horizontalPaddingDp.dp,
+                                    start = horizontalPad,
+                                    end = horizontalPad,
                                     top = 36.dp,
                                     bottom = 64.dp,
                                 ),

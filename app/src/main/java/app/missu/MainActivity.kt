@@ -16,15 +16,30 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuOpen
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.WideNavigationRail
+import androidx.compose.material3.WideNavigationRailDefaults
+import androidx.compose.material3.WideNavigationRailItem
+import androidx.compose.material3.WideNavigationRailValue
+import androidx.compose.material3.rememberWideNavigationRailState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -32,16 +47,19 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -87,8 +105,13 @@ import app.missu.ui.challenge.ChallengeOverlayHost
 import app.missu.ui.challenge.ChallengeState
 import app.missu.ui.comics.LocalComicGridColumns
 import app.missu.ui.novels.LocalNovelGridColumns
+import app.missu.ui.components.AdaptiveLayout
+import app.missu.ui.components.LocalAdaptiveLayout
+import app.missu.ui.components.LocalNavigationRailVisible
 import app.missu.ui.components.LocalSharedTransitionScope
+import app.missu.ui.components.LocalVideoFullscreenReporter
 import app.missu.ui.components.LocalVideoListColumns
+import app.missu.ui.components.PaneDivider
 import app.missu.ui.home.HomeIntroContent
 import app.missu.ui.reminder.ContinuousUsageReminder
 import app.missu.ui.reminder.ContinuousUsageReminderViewModel
@@ -107,6 +130,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -216,68 +240,72 @@ private fun MissuRoot() {
     MissuTheme(darkTheme = darkTheme, colorSource = colorSource, pureBlack = pureBlack) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             SharedTransitionLayout {
-                CompositionLocalProvider(
-                    LocalSharedTransitionScope provides this,
-                    LocalContext provides localizedContext,
-                    LocalConfiguration provides localizedContext.resources.configuration,
-                    LocalResources provides localizedContext.resources,
-                    LocalVideoPreview provides previewState,
-                    LocalAppDependencies provides dependencies,
-                    LocalVideoListColumns provides if (singleColumnVideos) 1 else 2,
-                    LocalComicGridColumns provides comicColumns,
-                    LocalNovelGridColumns provides novelColumns,
-                ) {
-                    MissuApp(
-                        settings = settings,
-                        challengeState = challengeState,
-                        appLanguage = appLanguage,
-                        themeMode = themeMode,
-                        colorSource = colorSource,
-                        pureBlack = pureBlack,
-                        singleColumnVideos = singleColumnVideos,
-                        comicColumns = comicColumns,
-                        novelColumns = novelColumns,
-                        continuousReminderEnabled = continuousReminderEnabled,
-                        continuousReminderMinutes = continuousReminderMinutes,
-                        onAppLanguageChange = { value ->
-                            settings.setAppLanguage(value)
-                            appLanguage = value
-                        },
-                        onThemeModeChange = { mode ->
-                            settings.setThemeMode(mode)
-                            themeMode = mode
-                        },
-                        onColorSourceChange = { source ->
-                            settings.setColorSource(source)
-                            colorSource = source
-                        },
-                        onPureBlackChange = { enabled ->
-                            settings.setPureBlack(enabled)
-                            pureBlack = enabled
-                        },
-                        onSingleColumnVideosChange = { enabled ->
-                            settings.setSingleColumnVideos(enabled)
-                            singleColumnVideos = enabled
-                        },
-                        onComicColumnsChange = { value ->
-                            settings.setComicColumns(value)
-                            comicColumns = value
-                        },
-                        onNovelColumnsChange = { value ->
-                            settings.setNovelColumns(value)
-                            novelColumns = value
-                        },
-                        onContinuousReminderEnabledChange = { value ->
-                            settings.setContinuousReminderEnabled(value)
-                            continuousReminderEnabled = value
-                        },
-                        onContinuousReminderMinutesChange = { value ->
-                            settings.setContinuousReminderMinutes(value)
-                            continuousReminderMinutes = value
-                        },
-                    )
-                    VideoPreviewHost(state = previewState)
-                    ChallengeOverlayHost(state = challengeState)
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val windowAdaptive = AdaptiveLayout.from(maxWidth, maxHeight)
+                    CompositionLocalProvider(
+                        LocalSharedTransitionScope provides this@SharedTransitionLayout,
+                        LocalContext provides localizedContext,
+                        LocalConfiguration provides localizedContext.resources.configuration,
+                        LocalResources provides localizedContext.resources,
+                        LocalVideoPreview provides previewState,
+                        LocalAppDependencies provides dependencies,
+                        LocalVideoListColumns provides if (singleColumnVideos) 1 else 2,
+                        LocalComicGridColumns provides comicColumns,
+                        LocalNovelGridColumns provides novelColumns,
+                    ) {
+                        MissuApp(
+                            windowAdaptive = windowAdaptive,
+                            settings = settings,
+                            challengeState = challengeState,
+                            appLanguage = appLanguage,
+                            themeMode = themeMode,
+                            colorSource = colorSource,
+                            pureBlack = pureBlack,
+                            singleColumnVideos = singleColumnVideos,
+                            comicColumns = comicColumns,
+                            novelColumns = novelColumns,
+                            continuousReminderEnabled = continuousReminderEnabled,
+                            continuousReminderMinutes = continuousReminderMinutes,
+                            onAppLanguageChange = { value ->
+                                settings.setAppLanguage(value)
+                                appLanguage = value
+                            },
+                            onThemeModeChange = { mode ->
+                                settings.setThemeMode(mode)
+                                themeMode = mode
+                            },
+                            onColorSourceChange = { source ->
+                                settings.setColorSource(source)
+                                colorSource = source
+                            },
+                            onPureBlackChange = { enabled ->
+                                settings.setPureBlack(enabled)
+                                pureBlack = enabled
+                            },
+                            onSingleColumnVideosChange = { enabled ->
+                                settings.setSingleColumnVideos(enabled)
+                                singleColumnVideos = enabled
+                            },
+                            onComicColumnsChange = { value ->
+                                settings.setComicColumns(value)
+                                comicColumns = value
+                            },
+                            onNovelColumnsChange = { value ->
+                                settings.setNovelColumns(value)
+                                novelColumns = value
+                            },
+                            onContinuousReminderEnabledChange = { value ->
+                                settings.setContinuousReminderEnabled(value)
+                                continuousReminderEnabled = value
+                            },
+                            onContinuousReminderMinutesChange = { value ->
+                                settings.setContinuousReminderMinutes(value)
+                                continuousReminderMinutes = value
+                            },
+                        )
+                        VideoPreviewHost(state = previewState)
+                        ChallengeOverlayHost(state = challengeState)
+                    }
                 }
             }
         }
@@ -286,6 +314,7 @@ private fun MissuRoot() {
 
 @Composable
 private fun MissuApp(
+    windowAdaptive: AdaptiveLayout,
     settings: SettingsStore,
     challengeState: ChallengeState,
     themeMode: ThemeMode,
@@ -461,100 +490,144 @@ private fun MissuApp(
     )
 
     val reminderState by reminderViewModel.state.collectAsStateWithLifecycle()
+    var tabReselectVersion by remember { mutableIntStateOf(0) }
+    var videoFullscreen by remember { mutableStateOf(false) }
+    LaunchedEffect(currentRoute) {
+        if (!isVideoDetailRoute(currentRoute)) videoFullscreen = false
+    }
+    val isImmersiveRoute = currentRoute?.startsWith("novel/reader") == true ||
+        currentRoute?.startsWith("comic/reader") == true
+    val showNavigationRail = windowAdaptive.useNavigationRail && !isImmersiveRoute && !videoFullscreen
+    val selectedRailRoute = topLevelRouteFor(currentRoute, tabRoute)
 
     Scaffold(
         contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         val tabOrder = topLevels.map { it.route }
-        NavHost(
-            navController = navController,
-            startDestination = TABS_ROUTE,
-            modifier = Modifier.padding(innerPadding),
-            enterTransition = {
-                if (involvesDetail(initialState, targetState)) {
-                    app.missu.ui.components.heroEnter()
-                } else {
-                    val forward = isForward(initialState, targetState, tabOrder)
-                    slideInHorizontally(animationSpec = tween(durationMillis = 300)) {
-                        if (forward) it else -it
-                    }
-                }
-            },
-            exitTransition = {
-                if (involvesDetail(initialState, targetState)) {
-                    app.missu.ui.components.heroExit()
-                } else {
-                    val forward = isForward(initialState, targetState, tabOrder)
-                    slideOutHorizontally(animationSpec = tween(durationMillis = 300)) {
-                        if (forward) -it else it
-                    }
-                }
-            },
-            popEnterTransition = { missuPopEnter() },
-            popExitTransition = { missuPopExit(button = initialState.id == buttonPopId) },
-            predictivePopEnterTransition = { missuPopEnter() },
-            predictivePopExitTransition = { missuPopExit(button = false) },
-        ) {
-            composable(TABS_ROUTE) {
-                TabsHost(
-                    homeIntro = HomeIntroContent(homeIntro[0], homeIntro[1]),
-                    homeArticle = homeArticle,
-                    onShuffleArticle = ::shuffleHomeArticle,
-                    navScope = this,
-                    buttonReturn = returningByButton,
-                    returningFromDetail = returningFromDetail,
-                    navController = navController,
-                    tabRoute = tabRoute,
-                    onTabChange = { tabRoute = it },
-                    api = api,
-                    searchHistory = searchHistory,
-                    listQueryStore = listQueryStore,
-                    literatureStore = literatureStore,
-                    literatureHistoryStore = literatureHistoryStore,
-                    novelFavoriteStore = novelFavoriteStore,
-                    novelHistoryStore = novelHistoryStore,
-                    comicFavoriteStore = comicFavoriteStore,
-                    comicHistoryStore = comicHistoryStore,
-                    videoHistoryStore = historyStore,
-                    usageStats = dependencies.usageStats,
+        Row(Modifier.fillMaxSize().padding(innerPadding)) {
+            if (showNavigationRail) {
+                MissuNavigationRail(
+                    selectedRoute = selectedRailRoute,
+                    expandByDefault = windowAdaptive.expandRailByDefault,
+                    onSelect = { targetRoute ->
+                        if (currentRoute == TABS_ROUTE) {
+                            if (tabRoute == targetRoute) {
+                                tabReselectVersion++
+                            } else {
+                                tabRoute = targetRoute
+                            }
+                        } else {
+                            tabRoute = targetRoute
+                            navController.popBackStack(TABS_ROUTE, inclusive = false)
+                        }
+                    },
                 )
+                PaneDivider()
             }
-            secondaryDestinations(
-                navController = navController,
-                backStackEntry = backStackEntry,
-                tabRoute = tabRouteState,
-                api = api,
-                videoRepository = dependencies.videoRepository,
-                comicRepository = dependencies.comicRepository,
-                novelRepository = dependencies.novelRepository,
-                literatureRepository = literatureRepository,
-                literaturePackManager = dependencies.literaturePackManager,
-                settings = settings,
-                settingsState = settingsState,
-                settingsActions = settingsActions,
-                historyStore = historyStore,
-                listHistoryStore = listHistoryStore,
-                searchHistory = searchHistory,
-                comicSearchHistory = comicSearchHistory,
-                novelSearchHistory = novelSearchHistory,
-                comicHistoryStore = comicHistoryStore,
-                comicFavoriteStore = comicFavoriteStore,
-                novelFavoriteStore = novelFavoriteStore,
-                novelHistoryStore = novelHistoryStore,
-                readerPreferencesStore = readerPreferencesStore,
-                literatureHistoryStore = literatureHistoryStore,
-                listSortStore = listSortStore,
-                listQueryStore = listQueryStore,
-                literatureStore = literatureStore,
-                usageStats = dependencies.usageStats,
-                auth = auth,
-                onGoBack = ::goBack,
-                onOpenDetail = ::openDetail,
-                onOpenList = ::openList,
-                onOpenListQuery = ::openListQuery,
-                onOpenComic = ::openComic,
-                onOpenNovel = ::openNovel,
-            )
+            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                val contentAdaptive = AdaptiveLayout.from(maxWidth, maxHeight)
+                CompositionLocalProvider(
+                    LocalAdaptiveLayout provides contentAdaptive,
+                    LocalNavigationRailVisible provides showNavigationRail,
+                    LocalVideoFullscreenReporter provides { videoFullscreen = it },
+                ) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = TABS_ROUTE,
+                        modifier = Modifier.fillMaxSize(),
+                        enterTransition = {
+                            if (involvesDetail(initialState, targetState)) {
+                                app.missu.ui.components.heroEnter()
+                            } else {
+                                val forward = isForward(initialState, targetState, tabOrder)
+                                slideInHorizontally(animationSpec = tween(durationMillis = 300)) {
+                                    if (forward) it else -it
+                                }
+                            }
+                        },
+                        exitTransition = {
+                            if (involvesDetail(initialState, targetState)) {
+                                app.missu.ui.components.heroExit()
+                            } else {
+                                val forward = isForward(initialState, targetState, tabOrder)
+                                slideOutHorizontally(animationSpec = tween(durationMillis = 300)) {
+                                    if (forward) -it else it
+                                }
+                            }
+                        },
+                        popEnterTransition = { missuPopEnter() },
+                        popExitTransition = { missuPopExit(button = initialState.id == buttonPopId) },
+                        predictivePopEnterTransition = { missuPopEnter() },
+                        predictivePopExitTransition = { missuPopExit(button = false) },
+                    ) {
+                        composable(TABS_ROUTE) {
+                            TabsHost(
+                                homeIntro = HomeIntroContent(homeIntro[0], homeIntro[1]),
+                                homeArticle = homeArticle,
+                                onShuffleArticle = ::shuffleHomeArticle,
+                                navScope = this,
+                                buttonReturn = returningByButton,
+                                returningFromDetail = returningFromDetail,
+                                navController = navController,
+                                tabRoute = tabRoute,
+                                onTabChange = { tabRoute = it },
+                                tabReselectVersion = tabReselectVersion,
+                                onTabReselect = { tabReselectVersion++ },
+                                api = api,
+                                literatureRepository = literatureRepository,
+                                searchHistory = searchHistory,
+                                listQueryStore = listQueryStore,
+                                literatureStore = literatureStore,
+                                literatureHistoryStore = literatureHistoryStore,
+                                novelFavoriteStore = novelFavoriteStore,
+                                novelHistoryStore = novelHistoryStore,
+                                comicFavoriteStore = comicFavoriteStore,
+                                comicHistoryStore = comicHistoryStore,
+                                videoHistoryStore = historyStore,
+                                usageStats = dependencies.usageStats,
+                                settingsState = settingsState,
+                                settingsActions = settingsActions,
+                            )
+                        }
+                        secondaryDestinations(
+                            navController = navController,
+                            backStackEntry = backStackEntry,
+                            tabRoute = tabRouteState,
+                            api = api,
+                            videoRepository = dependencies.videoRepository,
+                            comicRepository = dependencies.comicRepository,
+                            novelRepository = dependencies.novelRepository,
+                            literatureRepository = literatureRepository,
+                            literaturePackManager = dependencies.literaturePackManager,
+                            settings = settings,
+                            settingsState = settingsState,
+                            settingsActions = settingsActions,
+                            historyStore = historyStore,
+                            listHistoryStore = listHistoryStore,
+                            searchHistory = searchHistory,
+                            comicSearchHistory = comicSearchHistory,
+                            novelSearchHistory = novelSearchHistory,
+                            comicHistoryStore = comicHistoryStore,
+                            comicFavoriteStore = comicFavoriteStore,
+                            novelFavoriteStore = novelFavoriteStore,
+                            novelHistoryStore = novelHistoryStore,
+                            readerPreferencesStore = readerPreferencesStore,
+                            literatureHistoryStore = literatureHistoryStore,
+                            listSortStore = listSortStore,
+                            listQueryStore = listQueryStore,
+                            literatureStore = literatureStore,
+                            usageStats = dependencies.usageStats,
+                            auth = auth,
+                            onGoBack = ::goBack,
+                            onOpenDetail = ::openDetail,
+                            onOpenList = ::openList,
+                            onOpenListQuery = ::openListQuery,
+                            onOpenComic = ::openComic,
+                            onOpenNovel = ::openNovel,
+                        )
+                    }
+                }
+            }
         }
         ContinuousUsageReminder(
             state = reminderState,
@@ -595,4 +668,77 @@ private fun usageCategory(route: String?, tabRoute: String): UsageCategory = whe
         route.startsWith("playlist/") || route.startsWith("search/") ||
         route.startsWith("detail/") -> UsageCategory.VIDEOS
     else -> UsageCategory.OTHER
+}
+
+private fun isVideoDetailRoute(route: String?): Boolean =
+    route?.startsWith("detail/") == true || route?.startsWith("video-source-detail/") == true
+
+private fun topLevelRouteFor(route: String?, tabRoute: String): String = when {
+    route.isNullOrEmpty() || route == TABS_ROUTE -> tabRoute
+    route.startsWith("guide/") || route.startsWith("article/") || route == "support" -> "home"
+    route.startsWith("library") || route == "usage" || route == "settings" -> "account"
+    else -> "explore"
+}
+
+/** 宽屏与折叠屏展开态下的左侧 M3E 宽导航轨。 */
+@Composable
+private fun MissuNavigationRail(
+    selectedRoute: String,
+    expandByDefault: Boolean,
+    onSelect: (String) -> Unit,
+) {
+    val railState = rememberWideNavigationRailState(
+        initialValue = if (expandByDefault) WideNavigationRailValue.Expanded else WideNavigationRailValue.Collapsed,
+    )
+    LaunchedEffect(expandByDefault) {
+        if (expandByDefault && railState.targetValue != WideNavigationRailValue.Expanded) {
+            railState.expand()
+        } else if (!expandByDefault && railState.targetValue != WideNavigationRailValue.Collapsed) {
+            railState.collapse()
+        }
+    }
+    val expanded = railState.targetValue == WideNavigationRailValue.Expanded
+    val toggleLabel = stringResource(if (expanded) R.string.nav_rail_collapse else R.string.nav_rail_expand)
+    val scope = rememberCoroutineScope()
+
+    WideNavigationRail(
+        state = railState,
+        colors = WideNavigationRailDefaults.colors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        // NOTE: 外层 Scaffold 已处理左右系统栏安全区，这里只让出上下安全区避免重复留白。
+        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical),
+        header = {
+            IconButton(
+                modifier = Modifier.padding(start = 24.dp),
+                onClick = {
+                    scope.launch {
+                        if (expanded) railState.collapse() else railState.expand()
+                    }
+                },
+            ) {
+                Icon(
+                    imageVector = if (expanded) Icons.AutoMirrored.Outlined.MenuOpen else Icons.Outlined.Menu,
+                    contentDescription = toggleLabel,
+                )
+            }
+        },
+    ) {
+        topLevels.forEach { item ->
+            val selected = selectedRoute == item.route
+            val label = stringResource(item.labelRes)
+            WideNavigationRailItem(
+                railExpanded = expanded,
+                icon = {
+                    Icon(
+                        imageVector = if (selected) item.selectedIcon else item.icon,
+                        contentDescription = null,
+                    )
+                },
+                label = { Text(label) },
+                selected = selected,
+                onClick = { onSelect(item.route) },
+            )
+        }
+    }
 }

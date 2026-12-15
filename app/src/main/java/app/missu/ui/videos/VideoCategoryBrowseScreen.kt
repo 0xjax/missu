@@ -8,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -72,10 +73,12 @@ import app.missu.ui.components.LiquidGlassIsland
 import app.missu.ui.components.LoadMoreFooter
 import app.missu.ui.components.LoadMoreOnScroll
 import app.missu.ui.components.LoadingHint
+import app.missu.ui.components.LocalAdaptiveLayout
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.LocalVideoListColumns
 import app.missu.ui.components.PageStateTransition
 import app.missu.ui.components.ScrollableCategoryHost
+import app.missu.ui.components.adaptiveVideoColumns
 import app.missu.ui.components.coverRim
 import app.missu.ui.components.pressScale
 import app.missu.ui.list.ToolbarOptionsButton
@@ -307,24 +310,28 @@ private fun VideoSourceListBody(
                         enabled = current.more == LoadMoreState.Idle,
                         onLoadMore = onLoadMore,
                     )
-                    LazyVerticalGrid(
-                        state = gridState,
-                        modifier = Modifier.fillMaxSize(),
-                        columns = GridCells.Fixed(LocalVideoListColumns.current),
-                        contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = baseTop + extraTop,
-                            bottom = LocalFloatingNavigationBarInset.current + 28.dp,
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        items(current.items, key = { it.id }) { item ->
-                            VideoSourceCard(item = item, onClick = { onOpen(item) })
-                        }
-                        item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
-                            LoadMoreFooter(current.nextPage, current.more, onLoadMore)
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val adaptive = LocalAdaptiveLayout.current
+                        val columns = adaptiveVideoColumns(maxWidth, LocalVideoListColumns.current)
+                        LazyVerticalGrid(
+                            state = gridState,
+                            modifier = Modifier.fillMaxSize(),
+                            columns = GridCells.Fixed(columns),
+                            contentPadding = PaddingValues(
+                                start = adaptive.horizontalPadding,
+                                end = adaptive.horizontalPadding,
+                                top = baseTop + extraTop,
+                                bottom = LocalFloatingNavigationBarInset.current + 28.dp,
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            items(current.items, key = { it.id }) { item ->
+                                VideoSourceCard(item = item, onClick = { onOpen(item) })
+                            }
+                            item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
+                                LoadMoreFooter(current.nextPage, current.more, onLoadMore)
+                            }
                         }
                     }
                 }
@@ -349,71 +356,75 @@ private fun VideoSourceSearchResults(
     onOpen: (VideoSource, VideoCardItem) -> Unit,
     searchAction: @Composable () -> Unit,
 ) {
-    val columns = LocalVideoListColumns.current
+    val preferredColumns = LocalVideoListColumns.current
+    val adaptive = LocalAdaptiveLayout.current
     Box(Modifier.fillMaxSize()) {
         if (scope == VideoSearchScope.ALL && sources.size > 1) {
-            LazyVerticalGrid(
-                modifier = Modifier.fillMaxSize().searchGlassSource(),
-                columns = GridCells.Fixed(columns),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = LocalSearchBarInset.current + 12.dp,
-                    bottom = LocalFloatingNavigationBarInset.current + 24.dp,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                sources.forEach { src ->
-                    val srcState = aggregateState[src] ?: VideoSourceListUiState.Loading
-                    item(key = "header-${src.id}", span = { GridItemSpan(maxLineSpan) }) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = src.displayName,
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (srcState is VideoSourceListUiState.Content) {
-                                TextButton(onClick = { onOpenSourceSearch(src) }) {
-                                    Text(stringResource(R.string.comic_search_view_all))
-                                }
-                            }
-                        }
-                    }
-                    when (srcState) {
-                        VideoSourceListUiState.Loading -> item(key = "loading-${src.id}", span = { GridItemSpan(maxLineSpan) }) {
-                            Box(Modifier.fillMaxWidth().height(72.dp), contentAlignment = Alignment.Center) {
-                                LoadingIndicator(Modifier.size(36.dp))
-                            }
-                        }
-                        VideoSourceListUiState.Empty -> item(key = "empty-${src.id}", span = { GridItemSpan(maxLineSpan) }) {
-                            Text(
-                                text = stringResource(R.string.list_empty_title),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        is VideoSourceListUiState.Error -> item(key = "error-${src.id}", span = { GridItemSpan(maxLineSpan) }) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val columns = adaptiveVideoColumns(maxWidth, preferredColumns)
+                LazyVerticalGrid(
+                    modifier = Modifier.fillMaxSize().searchGlassSource(),
+                    columns = GridCells.Fixed(columns),
+                    contentPadding = PaddingValues(
+                        start = adaptive.horizontalPadding,
+                        end = adaptive.horizontalPadding,
+                        top = LocalSearchBarInset.current + 12.dp,
+                        bottom = LocalFloatingNavigationBarInset.current + 24.dp,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    sources.forEach { src ->
+                        val srcState = aggregateState[src] ?: VideoSourceListUiState.Loading
+                        item(key = "header-${src.id}", span = { GridItemSpan(maxLineSpan) }) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(top = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Text(
-                                    text = srcState.message.text(),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.error,
+                                    text = src.displayName,
+                                    style = MaterialTheme.typography.titleMedium,
                                     modifier = Modifier.weight(1f),
                                 )
-                                TextButton(onClick = { onRetrySourceSearch(src) }) {
-                                    Text(stringResource(R.string.common_retry))
+                                if (srcState is VideoSourceListUiState.Content) {
+                                    TextButton(onClick = { onOpenSourceSearch(src) }) {
+                                        Text(stringResource(R.string.comic_search_view_all))
+                                    }
                                 }
                             }
                         }
-                        is VideoSourceListUiState.Content -> items(
-                            items = srcState.items.take(columns * 2),
-                            key = { "${src.id}:${it.id}" },
-                        ) { item ->
-                            VideoSourceCard(item = item, onClick = { onOpen(src, item) })
+                        when (srcState) {
+                            VideoSourceListUiState.Loading -> item(key = "loading-${src.id}", span = { GridItemSpan(maxLineSpan) }) {
+                                Box(Modifier.fillMaxWidth().height(72.dp), contentAlignment = Alignment.Center) {
+                                    LoadingIndicator(Modifier.size(36.dp))
+                                }
+                            }
+                            VideoSourceListUiState.Empty -> item(key = "empty-${src.id}", span = { GridItemSpan(maxLineSpan) }) {
+                                Text(
+                                    text = stringResource(R.string.list_empty_title),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            is VideoSourceListUiState.Error -> item(key = "error-${src.id}", span = { GridItemSpan(maxLineSpan) }) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = srcState.message.text(),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(onClick = { onRetrySourceSearch(src) }) {
+                                        Text(stringResource(R.string.common_retry))
+                                    }
+                                }
+                            }
+                            is VideoSourceListUiState.Content -> items(
+                                items = srcState.items.take(columns * 2),
+                                key = { "${src.id}:${it.id}" },
+                            ) { item ->
+                                VideoSourceCard(item = item, onClick = { onOpen(src, item) })
+                            }
                         }
                     }
                 }

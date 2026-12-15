@@ -5,6 +5,7 @@ package app.missu.ui.playlists
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,8 +14,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.List
@@ -52,6 +54,7 @@ import app.missu.ui.common.text
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ErrorHint
 import app.missu.ui.components.LoadingHint
+import app.missu.ui.components.LocalAdaptiveLayout
 import app.missu.ui.components.PageStateTransition
 
 @Composable
@@ -94,13 +97,22 @@ fun PlaylistsContent(
 
                     is PlaylistsUiState.Error -> ErrorHint(current.message.text(), onRetry)
 
-                    is PlaylistsUiState.Content -> LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(items = current.playlists, key = { it.path }) { playlist ->
-                            PlaylistRow(playlist = playlist, onClick = { onOpen(playlist) })
+                    is PlaylistsUiState.Content -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val adaptive = LocalAdaptiveLayout.current
+                        val columns = if (maxWidth >= 640.dp) (maxWidth / 340.dp).toInt().coerceIn(2, 3) else 1
+                        LazyVerticalGrid(
+                            modifier = Modifier.fillMaxSize(),
+                            columns = GridCells.Fixed(columns),
+                            contentPadding = PaddingValues(
+                                horizontal = adaptive.horizontalPadding,
+                                vertical = 8.dp,
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(items = current.playlists, key = { it.path }) { playlist ->
+                                PlaylistRow(playlist = playlist, onClick = { onOpen(playlist) })
+                            }
                         }
                     }
                 }

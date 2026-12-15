@@ -3,6 +3,7 @@ package app.missu.ui.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,14 +31,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.missu.R
+import app.missu.ui.components.AdaptiveWidths
 import app.missu.ui.components.PageTopBar
 import app.missu.ui.components.ReadingProgressBar
 import app.missu.ui.components.TonalMetaPill
+import app.missu.ui.components.adaptiveHorizontalPadding
 
 @Composable
 fun GuideScreen(
     guide: Guide,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val paragraphs = stringArrayResource(guide.bodyRes)
@@ -53,53 +56,56 @@ fun GuideScreen(
     Column(modifier.fillMaxSize()) {
         PageTopBar(title = stringResource(guide.categoryRes), onBack = onBack)
         ReadingProgressBar(progress = progress)
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 48.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            item(key = "header") {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    TonalMetaPill(
-                        text = stringResource(R.string.guide_read_time),
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                    Text(
-                        text = stringResource(guide.titleRes),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(3.dp)
-                                .fillMaxHeight()
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.6f), CircleShape),
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val horizontalPad = adaptiveHorizontalPadding(maxWidth, AdaptiveWidths.ReadableMaxWidth, 22.dp)
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = horizontalPad, end = horizontalPad, top = 16.dp, bottom = 48.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                item(key = "header") {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        TonalMetaPill(
+                            text = stringResource(R.string.guide_read_time),
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                         Text(
-                            text = stringResource(guide.summaryRes),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 2.dp),
+                            text = stringResource(guide.titleRes),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .fillMaxHeight()
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.6f), CircleShape),
+                            )
+                            Text(
+                                text = stringResource(guide.summaryRes),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 2.dp),
+                            )
+                        }
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                            modifier = Modifier.padding(top = 6.dp),
                         )
                     }
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                        modifier = Modifier.padding(top = 6.dp),
+                }
+                items(paragraphs) { paragraph ->
+                    Text(
+                        text = paragraph,
+                        style = bodyStyle,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
-            }
-            items(paragraphs) { paragraph ->
-                Text(
-                    text = paragraph,
-                    style = bodyStyle,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
             }
         }
     }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -66,7 +67,9 @@ import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ErrorHint
 import app.missu.ui.components.ExpressiveTabBar
 import app.missu.ui.components.LoadingHint
+import app.missu.ui.components.LocalAdaptiveLayout
 import app.missu.ui.components.PageTopBar
+import app.missu.ui.components.adaptivePosterColumns
 import app.missu.ui.components.coverRim
 import app.missu.ui.components.pressScale
 import app.missu.ui.saved.SavedUiState
@@ -104,10 +107,11 @@ fun UnifiedLibraryScreen(
     onRequestVideo: () -> Unit,
     onRetryVideo: () -> Unit,
     onOpen: (String) -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
+    LaunchedEffect(initialTab) { selectedTab = initialTab.coerceIn(0, 1) }
     var media by rememberSaveable { mutableStateOf(LibraryMedia.ALL) }
     LaunchedEffect(selectedTab, media) {
         if (selectedTab == 0 && media in setOf(LibraryMedia.ALL, LibraryMedia.VIDEOS)) onRequestVideo()
@@ -185,19 +189,28 @@ fun UnifiedLibraryScreen(
                     icon = Icons.Outlined.Book,
                     title = stringResource(R.string.library_empty),
                 )
-                else -> LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    items(items, key = { it.key }) { item ->
-                        LibraryCard(
-                            item = item,
-                            showMediaBadge = filter == LibraryMedia.ALL,
-                            onClick = { onOpen(item.route) },
-                        )
+                else -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val adaptive = LocalAdaptiveLayout.current
+                    val columns = adaptivePosterColumns(maxWidth, 3)
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(columns),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = adaptive.horizontalPadding,
+                            end = adaptive.horizontalPadding,
+                            top = 4.dp,
+                            bottom = 32.dp,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        items(items, key = { it.key }) { item ->
+                            LibraryCard(
+                                item = item,
+                                showMediaBadge = filter == LibraryMedia.ALL,
+                                onClick = { onOpen(item.route) },
+                            )
+                        }
                     }
                 }
             }

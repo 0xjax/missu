@@ -557,4 +557,10 @@
     <string name="reader_orientation_landscape">横屏</string>
     <string name="reader_two_col_landscape">横屏双栏书页</string>
     <string name="reader_two_col_landscape_note">横屏分页阅读时自动左右双栏排布，如摊开纸书</string>
+
+    <!-- 宽屏自适应 -->
+    <string name="nav_rail_expand">展开导航栏</string>
+    <string name="nav_rail_collapse">收起导航栏</string>
+    <string name="literature_select_prompt_title">选择一篇诗文开始阅读</string>
+    <string name="literature_select_prompt_subtitle">从左侧列表中点选任意作品，正文与赏析会直接在这里展开。</string>
 </resources>

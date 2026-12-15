@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import app.missu.R
@@ -45,7 +49,11 @@ fun LiteratureNavigationScreen(
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     scrollToTopSignal: Int = 0,
+    selectedWorkId: String? = null,
+    forceSingleColumn: Boolean = false,
+    collapseSearchOnOpen: Boolean = false,
 ) {
+    var searchDismissSignal by remember { mutableIntStateOf(0) }
     SearchHostShell(
         searching = query.isNotBlank(),
         onSearch = onQueryChange,
@@ -55,6 +63,7 @@ fun LiteratureNavigationScreen(
         placeholder = stringResource(R.string.literature_search_hint),
         inlineTrigger = true,
         onQueryChange = onQueryChange,
+        dismissSignal = searchDismissSignal,
         expandedContent = {
             LiteratureList(
                 state = literatureState,
@@ -62,7 +71,12 @@ fun LiteratureNavigationScreen(
                 onToggleFavorite = onToggleFavorite,
                 onLoadMore = onLoadMore,
                 onRetry = onRetry,
-                onOpen = onOpenLiterature,
+                onOpen = { workId ->
+                    onOpenLiterature(workId)
+                    if (collapseSearchOnOpen) searchDismissSignal++
+                },
+                selectedWorkId = selectedWorkId,
+                forceSingleColumn = forceSingleColumn,
             )
         },
         idleContent = {
@@ -87,6 +101,8 @@ fun LiteratureNavigationScreen(
                 modifier = Modifier.searchGlassSource(),
                 scrollToTopSignal = scrollToTopSignal,
                 contentTopInset = LocalSearchBarInset.current,
+                selectedWorkId = selectedWorkId,
+                forceSingleColumn = forceSingleColumn,
                 topHeader = {
                     CategoryFilterBar(
                         items = filterItems,

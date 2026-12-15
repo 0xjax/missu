@@ -566,4 +566,10 @@
     <string name="reader_orientation_landscape">Landscape</string>
     <string name="reader_two_col_landscape">Two-column in landscape</string>
     <string name="reader_two_col_landscape_note">Display book pages side by side on wide landscape screens</string>
+
+    <!-- 宽屏自适应 -->
+    <string name="nav_rail_expand">Expand navigation</string>
+    <string name="nav_rail_collapse">Collapse navigation</string>
+    <string name="literature_select_prompt_title">Select a work to read</string>
+    <string name="literature_select_prompt_subtitle">Choose any entry from the list on the left to read its full text and notes here.</string>
 </resources>

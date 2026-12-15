@@ -5,6 +5,7 @@ package app.missu.ui.explore
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -51,13 +52,16 @@ import app.missu.data.comic.ComicSource
 import app.missu.data.novel.NovelSource
 import app.missu.data.video.VideoCategory
 import app.missu.data.video.VideoSource
+import app.missu.ui.components.AdaptiveWidths
 import app.missu.ui.components.EditorialSectionHeader
 import app.missu.ui.components.ExpressiveIconBadge
 import app.missu.ui.components.FloatingPageHeader
 import app.missu.ui.components.GroupDivider
 import app.missu.ui.components.GroupSurface
+import app.missu.ui.components.LocalAdaptiveLayout
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.TonalMetaPill
+import app.missu.ui.components.adaptiveHorizontalPadding
 import app.missu.ui.components.pressScale
 import app.missu.ui.search.PageToolbarHeight
 
@@ -82,6 +86,7 @@ fun ExploreScreen(
         if (scrollToTopSignal > 0) listState.animateScrollToItem(0)
     }
 
+    val adaptive = LocalAdaptiveLayout.current
     val novelSourceCount = remember { NovelSource.entries.size }
     val comicSourceCount = remember { ComicSource.entries.size }
     val moviesSourceCount = remember { VideoSource.entries.count { it.category == VideoCategory.MOVIES_TV } }
@@ -89,133 +94,250 @@ fun ExploreScreen(
     val docSourceCount = remember { VideoSource.entries.count { it.category == VideoCategory.DOCUMENTARY_OPEN } }
 
     Box(modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = statusTop + PageToolbarHeight + 8.dp,
-                bottom = LocalFloatingNavigationBarInset.current + 28.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item(key = "subtitle") {
-                Text(
-                    text = stringResource(R.string.explore_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val sideBySide = maxWidth >= 720.dp
+            val horizontalPad = when {
+                sideBySide -> adaptiveHorizontalPadding(
+                    maxWidth,
+                    AdaptiveWidths.FeedMaxWidth,
+                    adaptive.horizontalPadding,
                 )
-            }
-
-            item(key = "reading-header") {
-                EditorialSectionHeader(
-                    title = stringResource(R.string.nav_reading),
-                    modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                maxWidth >= 600.dp -> adaptiveHorizontalPadding(
+                    maxWidth,
+                    780.dp,
+                    adaptive.horizontalPadding,
                 )
+                else -> 16.dp
             }
-
-            item(key = "reading-bento") {
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    ExploreBentoCard(
-                        icon = Icons.Outlined.Book,
-                        badgeShape = MaterialShapes.Cookie9Sided.toShape(),
-                        badgeContainer = MaterialTheme.colorScheme.primaryContainer,
-                        badgeContent = MaterialTheme.colorScheme.onPrimaryContainer,
-                        title = stringResource(R.string.nav_novels),
-                        subtitle = stringResource(R.string.reading_novels_subtitle),
-                        meta = stringResource(R.string.explore_sources_count, novelSourceCount),
-                        onClick = onOpenNovels,
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                    )
-                    ExploreBentoCard(
-                        icon = Icons.Outlined.MenuBook,
-                        badgeShape = MaterialShapes.Clover4Leaf.toShape(),
-                        badgeContainer = MaterialTheme.colorScheme.secondaryContainer,
-                        badgeContent = MaterialTheme.colorScheme.onSecondaryContainer,
-                        title = stringResource(R.string.nav_comics),
-                        subtitle = stringResource(R.string.reading_comics_subtitle),
-                        meta = stringResource(R.string.explore_sources_count, comicSourceCount),
-                        onClick = onOpenComics,
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = horizontalPad,
+                    end = horizontalPad,
+                    top = statusTop + PageToolbarHeight + 8.dp,
+                    bottom = LocalFloatingNavigationBarInset.current + 28.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(key = "subtitle") {
+                    Text(
+                        text = stringResource(R.string.explore_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                     )
                 }
-            }
 
-            item(key = "reading-literature") {
-                ExploreWideCard(
-                    icon = Icons.Outlined.AutoStories,
-                    badgeShape = MaterialShapes.Arch.toShape(),
-                    badgeContainer = MaterialTheme.colorScheme.tertiaryContainer,
-                    badgeContent = MaterialTheme.colorScheme.onTertiaryContainer,
-                    title = stringResource(R.string.nav_literature),
-                    subtitle = stringResource(R.string.reading_literature_subtitle),
-                    meta = stringResource(R.string.explore_offline_badge),
-                    onClick = onOpenLiterature,
-                )
-            }
+                if (sideBySide) {
+                    item(key = "reading-video-columns") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(20.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                EditorialSectionHeader(
+                                    title = stringResource(R.string.nav_reading),
+                                    modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    ExploreBentoCard(
+                                        icon = Icons.Outlined.Book,
+                                        badgeShape = MaterialShapes.Cookie9Sided.toShape(),
+                                        badgeContainer = MaterialTheme.colorScheme.primaryContainer,
+                                        badgeContent = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        title = stringResource(R.string.nav_novels),
+                                        subtitle = stringResource(R.string.reading_novels_subtitle),
+                                        meta = stringResource(R.string.explore_sources_count, novelSourceCount),
+                                        onClick = onOpenNovels,
+                                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                                    )
+                                    ExploreBentoCard(
+                                        icon = Icons.Outlined.MenuBook,
+                                        badgeShape = MaterialShapes.Clover4Leaf.toShape(),
+                                        badgeContainer = MaterialTheme.colorScheme.secondaryContainer,
+                                        badgeContent = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        title = stringResource(R.string.nav_comics),
+                                        subtitle = stringResource(R.string.reading_comics_subtitle),
+                                        meta = stringResource(R.string.explore_sources_count, comicSourceCount),
+                                        onClick = onOpenComics,
+                                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                                    )
+                                }
+                                ExploreWideCard(
+                                    icon = Icons.Outlined.AutoStories,
+                                    badgeShape = MaterialShapes.Arch.toShape(),
+                                    badgeContainer = MaterialTheme.colorScheme.tertiaryContainer,
+                                    badgeContent = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    title = stringResource(R.string.nav_literature),
+                                    subtitle = stringResource(R.string.reading_literature_subtitle),
+                                    meta = stringResource(R.string.explore_offline_badge),
+                                    onClick = onOpenLiterature,
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                EditorialSectionHeader(
+                                    title = stringResource(R.string.nav_videos),
+                                    accentColor = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                                )
+                                GroupSurface {
+                                    ExploreListRow(
+                                        icon = Icons.Outlined.Movie,
+                                        badgeShape = MaterialShapes.Cookie9Sided.toShape(),
+                                        badgeContainer = MaterialTheme.colorScheme.primaryContainer,
+                                        badgeContent = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        title = stringResource(R.string.video_category_movies_tv),
+                                        subtitle = stringResource(R.string.video_category_movies_tv_subtitle),
+                                        meta = stringResource(R.string.explore_sources_count, moviesSourceCount),
+                                        onClick = { onSelectVideoCategory(VideoCategory.MOVIES_TV) },
+                                    )
+                                    GroupDivider(start = 74.dp)
+                                    ExploreListRow(
+                                        icon = Icons.Outlined.LiveTv,
+                                        badgeShape = MaterialShapes.Clover4Leaf.toShape(),
+                                        badgeContainer = MaterialTheme.colorScheme.secondaryContainer,
+                                        badgeContent = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        title = stringResource(R.string.video_category_anime),
+                                        subtitle = stringResource(R.string.video_category_anime_subtitle),
+                                        meta = stringResource(R.string.explore_sources_count, animeSourceCount),
+                                        onClick = { onSelectVideoCategory(VideoCategory.ANIME) },
+                                    )
+                                    GroupDivider(start = 74.dp)
+                                    ExploreListRow(
+                                        icon = Icons.Outlined.School,
+                                        badgeShape = MaterialShapes.Arch.toShape(),
+                                        badgeContainer = MaterialTheme.colorScheme.tertiaryContainer,
+                                        badgeContent = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        title = stringResource(R.string.video_category_documentary),
+                                        subtitle = stringResource(R.string.video_category_documentary_subtitle),
+                                        meta = stringResource(R.string.explore_sources_count, docSourceCount),
+                                        onClick = { onSelectVideoCategory(VideoCategory.DOCUMENTARY_OPEN) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    item(key = "reading-header") {
+                        EditorialSectionHeader(
+                            title = stringResource(R.string.nav_reading),
+                            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                        )
+                    }
 
-            item(key = "video-header") {
-                EditorialSectionHeader(
-                    title = stringResource(R.string.nav_videos),
-                    accentColor = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.padding(start = 4.dp, top = 10.dp),
-                )
-            }
+                    item(key = "reading-bento") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            ExploreBentoCard(
+                                icon = Icons.Outlined.Book,
+                                badgeShape = MaterialShapes.Cookie9Sided.toShape(),
+                                badgeContainer = MaterialTheme.colorScheme.primaryContainer,
+                                badgeContent = MaterialTheme.colorScheme.onPrimaryContainer,
+                                title = stringResource(R.string.nav_novels),
+                                subtitle = stringResource(R.string.reading_novels_subtitle),
+                                meta = stringResource(R.string.explore_sources_count, novelSourceCount),
+                                onClick = onOpenNovels,
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                            ExploreBentoCard(
+                                icon = Icons.Outlined.MenuBook,
+                                badgeShape = MaterialShapes.Clover4Leaf.toShape(),
+                                badgeContainer = MaterialTheme.colorScheme.secondaryContainer,
+                                badgeContent = MaterialTheme.colorScheme.onSecondaryContainer,
+                                title = stringResource(R.string.nav_comics),
+                                subtitle = stringResource(R.string.reading_comics_subtitle),
+                                meta = stringResource(R.string.explore_sources_count, comicSourceCount),
+                                onClick = onOpenComics,
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                        }
+                    }
 
-            item(key = "video-public-group") {
-                GroupSurface {
-                    ExploreListRow(
-                        icon = Icons.Outlined.Movie,
-                        badgeShape = MaterialShapes.Cookie9Sided.toShape(),
-                        badgeContainer = MaterialTheme.colorScheme.primaryContainer,
-                        badgeContent = MaterialTheme.colorScheme.onPrimaryContainer,
-                        title = stringResource(R.string.video_category_movies_tv),
-                        subtitle = stringResource(R.string.video_category_movies_tv_subtitle),
-                        meta = stringResource(R.string.explore_sources_count, moviesSourceCount),
-                        onClick = { onSelectVideoCategory(VideoCategory.MOVIES_TV) },
-                    )
-                    GroupDivider(start = 74.dp)
-                    ExploreListRow(
-                        icon = Icons.Outlined.LiveTv,
-                        badgeShape = MaterialShapes.Clover4Leaf.toShape(),
-                        badgeContainer = MaterialTheme.colorScheme.secondaryContainer,
-                        badgeContent = MaterialTheme.colorScheme.onSecondaryContainer,
-                        title = stringResource(R.string.video_category_anime),
-                        subtitle = stringResource(R.string.video_category_anime_subtitle),
-                        meta = stringResource(R.string.explore_sources_count, animeSourceCount),
-                        onClick = { onSelectVideoCategory(VideoCategory.ANIME) },
-                    )
-                    GroupDivider(start = 74.dp)
-                    ExploreListRow(
-                        icon = Icons.Outlined.School,
-                        badgeShape = MaterialShapes.Arch.toShape(),
-                        badgeContainer = MaterialTheme.colorScheme.tertiaryContainer,
-                        badgeContent = MaterialTheme.colorScheme.onTertiaryContainer,
-                        title = stringResource(R.string.video_category_documentary),
-                        subtitle = stringResource(R.string.video_category_documentary_subtitle),
-                        meta = stringResource(R.string.explore_sources_count, docSourceCount),
-                        onClick = { onSelectVideoCategory(VideoCategory.DOCUMENTARY_OPEN) },
-                    )
+                    item(key = "reading-literature") {
+                        ExploreWideCard(
+                            icon = Icons.Outlined.AutoStories,
+                            badgeShape = MaterialShapes.Arch.toShape(),
+                            badgeContainer = MaterialTheme.colorScheme.tertiaryContainer,
+                            badgeContent = MaterialTheme.colorScheme.onTertiaryContainer,
+                            title = stringResource(R.string.nav_literature),
+                            subtitle = stringResource(R.string.reading_literature_subtitle),
+                            meta = stringResource(R.string.explore_offline_badge),
+                            onClick = onOpenLiterature,
+                        )
+                    }
+
+                    item(key = "video-header") {
+                        EditorialSectionHeader(
+                            title = stringResource(R.string.nav_videos),
+                            accentColor = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.padding(start = 4.dp, top = 10.dp),
+                        )
+                    }
+
+                    item(key = "video-public-group") {
+                        GroupSurface {
+                            ExploreListRow(
+                                icon = Icons.Outlined.Movie,
+                                badgeShape = MaterialShapes.Cookie9Sided.toShape(),
+                                badgeContainer = MaterialTheme.colorScheme.primaryContainer,
+                                badgeContent = MaterialTheme.colorScheme.onPrimaryContainer,
+                                title = stringResource(R.string.video_category_movies_tv),
+                                subtitle = stringResource(R.string.video_category_movies_tv_subtitle),
+                                meta = stringResource(R.string.explore_sources_count, moviesSourceCount),
+                                onClick = { onSelectVideoCategory(VideoCategory.MOVIES_TV) },
+                            )
+                            GroupDivider(start = 74.dp)
+                            ExploreListRow(
+                                icon = Icons.Outlined.LiveTv,
+                                badgeShape = MaterialShapes.Clover4Leaf.toShape(),
+                                badgeContainer = MaterialTheme.colorScheme.secondaryContainer,
+                                badgeContent = MaterialTheme.colorScheme.onSecondaryContainer,
+                                title = stringResource(R.string.video_category_anime),
+                                subtitle = stringResource(R.string.video_category_anime_subtitle),
+                                meta = stringResource(R.string.explore_sources_count, animeSourceCount),
+                                onClick = { onSelectVideoCategory(VideoCategory.ANIME) },
+                            )
+                            GroupDivider(start = 74.dp)
+                            ExploreListRow(
+                                icon = Icons.Outlined.School,
+                                badgeShape = MaterialShapes.Arch.toShape(),
+                                badgeContainer = MaterialTheme.colorScheme.tertiaryContainer,
+                                badgeContent = MaterialTheme.colorScheme.onTertiaryContainer,
+                                title = stringResource(R.string.video_category_documentary),
+                                subtitle = stringResource(R.string.video_category_documentary_subtitle),
+                                meta = stringResource(R.string.explore_sources_count, docSourceCount),
+                                onClick = { onSelectVideoCategory(VideoCategory.DOCUMENTARY_OPEN) },
+                            )
+                        }
+                    }
                 }
-            }
 
-            item(key = "video-adult-entry") {
-                Spacer(Modifier.height(4.dp))
-                GroupSurface {
-                    ExploreListRow(
-                        icon = Icons.Outlined.VideoLibrary,
-                        badgeShape = MaterialShapes.SoftBurst.toShape(),
-                        badgeContainer = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        badgeContent = MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = stringResource(R.string.video_category_adult),
-                        subtitle = stringResource(R.string.video_category_adult_subtitle),
-                        onClick = { onSelectVideoCategory(VideoCategory.ADULT) },
-                    )
+                item(key = "video-adult-entry") {
+                    Spacer(Modifier.height(if (sideBySide) 12.dp else 4.dp))
+                    GroupSurface {
+                        ExploreListRow(
+                            icon = Icons.Outlined.VideoLibrary,
+                            badgeShape = MaterialShapes.SoftBurst.toShape(),
+                            badgeContainer = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            badgeContent = MaterialTheme.colorScheme.onSurfaceVariant,
+                            title = stringResource(R.string.video_category_adult),
+                            subtitle = stringResource(R.string.video_category_adult_subtitle),
+                            onClick = { onSelectVideoCategory(VideoCategory.ADULT) },
+                        )
+                    }
                 }
             }
         }

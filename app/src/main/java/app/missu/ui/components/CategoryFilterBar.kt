@@ -52,6 +52,7 @@ fun ScrollableCategoryHost(
     scrollOffsetPx: () -> Float,
     header: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    horizontalPadding: Dp = LocalAdaptiveLayout.current.horizontalPadding,
     content: @Composable (extraTopPadding: Dp) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -67,7 +68,7 @@ fun ScrollableCategoryHost(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = topInset)
+                    .padding(start = horizontalPadding, end = horizontalPadding, top = topInset)
                     .onSizeChanged { measuredHeightPx = it.height }
                     .graphicsLayer {
                         val maxShift = (measuredHeightPx + 12.dp.toPx()).coerceAtLeast(1f)

@@ -2,9 +2,11 @@
 
 package app.missu.ui.account
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -45,11 +47,14 @@ import androidx.compose.ui.unit.dp
 import app.missu.R
 import app.missu.data.store.UsageDay
 import app.missu.data.store.usageTotal
+import app.missu.ui.components.AdaptiveWidths
 import app.missu.ui.components.ExpressiveIconBadge
 import app.missu.ui.components.FloatingPageHeader
 import app.missu.ui.components.GroupDivider
 import app.missu.ui.components.GroupSurface
+import app.missu.ui.components.LocalAdaptiveLayout
 import app.missu.ui.components.LocalFloatingNavigationBarInset
+import app.missu.ui.components.adaptiveHorizontalPadding
 import app.missu.ui.components.pressScale
 import app.missu.ui.search.PageToolbarHeight
 import app.missu.ui.usage.formatUsageDuration
@@ -66,77 +71,99 @@ fun MyHomeScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     scrollToTopSignal: Int = 0,
+    selectedItemKey: String? = null,
 ) {
     val listState = rememberLazyListState()
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val adaptive = LocalAdaptiveLayout.current
     LaunchedEffect(scrollToTopSignal) {
         if (scrollToTopSignal > 0) listState.animateScrollToItem(0)
     }
     val todayTotal = usageTotal(usageDays, LocalDate.now(), 1)
 
     Box(modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = statusTop + PageToolbarHeight + 8.dp,
-                bottom = LocalFloatingNavigationBarInset.current + 28.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            item(key = "library-bento") {
-            Row(
-                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                LibraryBentoCard(
-                    icon = Icons.Outlined.FavoriteBorder,
-                    badgeShape = MaterialShapes.Cookie9Sided.toShape(),
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    badgeContainer = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.10f),
-                    title = stringResource(R.string.comic_favorites_tab),
-                    count = favoritesCount,
-                    onClick = onOpenFavorites,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                )
-                LibraryBentoCard(
-                    icon = Icons.Outlined.History,
-                    badgeShape = MaterialShapes.Clover4Leaf.toShape(),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    badgeContainer = MaterialTheme.colorScheme.primaryContainer,
-                    badgeContent = MaterialTheme.colorScheme.onPrimaryContainer,
-                    title = stringResource(R.string.history_title),
-                    count = historyCount,
-                    onClick = onOpenHistory,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                )
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val horizontalPad = if (maxWidth >= 600.dp) {
+                adaptiveHorizontalPadding(maxWidth, AdaptiveWidths.SettingsMaxWidth, adaptive.horizontalPadding)
+            } else {
+                16.dp
             }
-        }
-        item(key = "actions-group") {
-            GroupSurface {
-                MyHomeRow(
-                    icon = Icons.Outlined.Schedule,
-                    badgeShape = MaterialShapes.Sunny.toShape(),
-                    badgeContainer = MaterialTheme.colorScheme.tertiaryContainer,
-                    badgeContent = MaterialTheme.colorScheme.onTertiaryContainer,
-                    title = stringResource(R.string.usage_title),
-                    subtitle = stringResource(R.string.usage_home_title, formatUsageDuration(todayTotal)),
-                    onClick = onOpenUsage,
-                )
-                GroupDivider(start = 74.dp)
-                    MyHomeRow(
-                        icon = Icons.Outlined.Settings,
-                        badgeShape = MaterialShapes.Arch.toShape(),
-                        badgeContainer = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        badgeContent = MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = stringResource(R.string.settings_title),
-                        subtitle = "${stringResource(R.string.settings_appearance)} · ${stringResource(R.string.settings_language)}",
-                        onClick = onOpenSettings,
-                    )
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = horizontalPad,
+                    end = horizontalPad,
+                    top = statusTop + PageToolbarHeight + 8.dp,
+                    bottom = LocalFloatingNavigationBarInset.current + 28.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                item(key = "library-bento") {
+                    val historySelected = selectedItemKey == "history"
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        LibraryBentoCard(
+                            icon = Icons.Outlined.FavoriteBorder,
+                            badgeShape = MaterialShapes.Cookie9Sided.toShape(),
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            badgeContainer = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.10f),
+                            title = stringResource(R.string.comic_favorites_tab),
+                            count = favoritesCount,
+                            onClick = onOpenFavorites,
+                            selected = selectedItemKey == "favorites",
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                        LibraryBentoCard(
+                            icon = Icons.Outlined.History,
+                            badgeShape = MaterialShapes.Clover4Leaf.toShape(),
+                            containerColor = if (historySelected) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            contentColor = if (historySelected) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            badgeContainer = MaterialTheme.colorScheme.primaryContainer,
+                            badgeContent = MaterialTheme.colorScheme.onPrimaryContainer,
+                            title = stringResource(R.string.history_title),
+                            count = historyCount,
+                            onClick = onOpenHistory,
+                            selected = historySelected,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                    }
+                }
+                item(key = "actions-group") {
+                    GroupSurface {
+                        MyHomeRow(
+                            icon = Icons.Outlined.Schedule,
+                            badgeShape = MaterialShapes.Sunny.toShape(),
+                            badgeContainer = MaterialTheme.colorScheme.tertiaryContainer,
+                            badgeContent = MaterialTheme.colorScheme.onTertiaryContainer,
+                            title = stringResource(R.string.usage_title),
+                            subtitle = stringResource(R.string.usage_home_title, formatUsageDuration(todayTotal)),
+                            onClick = onOpenUsage,
+                            selected = selectedItemKey == "usage",
+                        )
+                        GroupDivider(start = 74.dp)
+                        MyHomeRow(
+                            icon = Icons.Outlined.Settings,
+                            badgeShape = MaterialShapes.Arch.toShape(),
+                            badgeContainer = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            badgeContent = MaterialTheme.colorScheme.onSurfaceVariant,
+                            title = stringResource(R.string.settings_title),
+                            subtitle = "${stringResource(R.string.settings_appearance)} · ${stringResource(R.string.settings_language)}",
+                            onClick = onOpenSettings,
+                            selected = selectedItemKey == "settings",
+                        )
+                    }
                 }
             }
         }
@@ -159,6 +186,7 @@ private fun LibraryBentoCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     badgeContent: Color = contentColor,
+    selected: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     Surface(
@@ -166,6 +194,7 @@ private fun LibraryBentoCard(
         interactionSource = interactionSource,
         shape = MaterialTheme.shapes.extraLarge,
         color = containerColor,
+        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)) else null,
         modifier = modifier.pressScale(interactionSource, pressedScale = 0.97f),
     ) {
         Column(
@@ -216,10 +245,21 @@ private fun MyHomeRow(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
+    selected: Boolean = false,
 ) {
+    val titleColor = if (selected) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val subtitleColor = if (selected) {
+        MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Surface(
         onClick = onClick,
-        color = Color.Transparent,
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f) else Color.Transparent,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -242,18 +282,18 @@ private fun MyHomeRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = titleColor,
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = subtitleColor,
                 )
             }
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = subtitleColor,
             )
         }
     }

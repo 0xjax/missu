@@ -562,4 +562,10 @@
     <string name="reader_orientation_landscape">橫屏</string>
     <string name="reader_two_col_landscape">橫屏雙欄書頁</string>
     <string name="reader_two_col_landscape_note">橫屏分頁閱讀時自動左右雙欄排布，如攤開紙書</string>
+
+    <!-- 寬螢幕自適應 -->
+    <string name="nav_rail_expand">展開導覽列</string>
+    <string name="nav_rail_collapse">收合導覽列</string>
+    <string name="literature_select_prompt_title">選擇一篇詩文開始閱讀</string>
+    <string name="literature_select_prompt_subtitle">從左側列表中點選任意作品，正文與賞析會直接在這裡展開。</string>
 </resources>

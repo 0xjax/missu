@@ -558,4 +558,10 @@
     <string name="reader_orientation_landscape">横固定</string>
     <string name="reader_two_col_landscape">横画面で2段組み表示</string>
     <string name="reader_two_col_landscape_note">横向きページ送り時に見開き2列で表示します</string>
+
+    <!-- ワイド画面適応 -->
+    <string name="nav_rail_expand">ナビゲーションを展開</string>
+    <string name="nav_rail_collapse">ナビゲーションを折りたたむ</string>
+    <string name="literature_select_prompt_title">作品を選んで読む</string>
+    <string name="literature_select_prompt_subtitle">左の一覧から作品を選ぶと、本文と注釈がここに表示されます。</string>
 </resources>

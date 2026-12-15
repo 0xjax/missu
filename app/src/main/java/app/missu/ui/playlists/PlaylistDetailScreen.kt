@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -58,10 +59,12 @@ import app.missu.ui.common.text
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ErrorHint
 import app.missu.ui.components.LoadingHint
+import app.missu.ui.components.LocalAdaptiveLayout
 import app.missu.ui.components.LocalVideoListColumns
 import app.missu.ui.components.PageStateTransition
 import app.missu.ui.components.PageTopBar
 import app.missu.ui.components.VideoGridCard
+import app.missu.ui.components.adaptiveVideoColumns
 
 /**
  * 片单详情：标题 + 影片网格，页头「整理」进入批量选择模式。
@@ -148,46 +151,51 @@ fun PlaylistDetailScreen(
 
                     is PlaylistDetailUiState.Error -> ErrorHint(current.message.text(), onRetry)
 
-                    is PlaylistDetailUiState.Content -> LazyVerticalGrid(
-                    modifier = Modifier.fillMaxSize(),
-                    columns = GridCells.Fixed(LocalVideoListColumns.current),
-                    // NOTE: 整理模式下底部要给浮动工具栏留出空间，否则最后一行被它压住。
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 12.dp,
-                        // NOTE: 底部留白：整理模式给浮动工具条让位，平时给右下角的整理 FAB 让位。
-                        bottom = if (managing) 120.dp else 96.dp,
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    items(items = current.videos, key = { it.id + it.pageUrl }) { video ->
-                        val toggle = {
-                            selected = if (video.id in selected) {
-                                selected - video.id
-                            } else {
-                                selected + video.id
-                            }
-                        }
-                        Box {
-                            VideoGridCard(
-                                video = video,
-                                onClick = { if (managing) toggle() else onOpen(video.id, video.thumbnailUrl) },
-                                // 整理模式下长按预览会和「选中」打架。
-                                previewOnLongPress = !managing,
-                            )
-                            if (managing) {
-                                SelectionBadge(
-                                    selected = video.id in selected,
-                                    removing = video.id in removing,
-                                    onClick = toggle,
-                                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
-                                )
+                    is PlaylistDetailUiState.Content -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val adaptive = LocalAdaptiveLayout.current
+                        val columns = adaptiveVideoColumns(maxWidth, LocalVideoListColumns.current)
+                        LazyVerticalGrid(
+                            modifier = Modifier.fillMaxSize(),
+                            columns = GridCells.Fixed(columns),
+                            // NOTE: 整理模式下底部要给浮动工具栏留出空间，否则最后一行被它压住。
+                            contentPadding = PaddingValues(
+                                start = adaptive.horizontalPadding,
+                                end = adaptive.horizontalPadding,
+                                top = 12.dp,
+                                // NOTE: 底部留白：整理模式给浮动工具条让位，平时给右下角的整理 FAB 让位。
+                                bottom = if (managing) 120.dp else 96.dp,
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            items(items = current.videos, key = { it.id + it.pageUrl }) { video ->
+                                val toggle = {
+                                    selected = if (video.id in selected) {
+                                        selected - video.id
+                                    } else {
+                                        selected + video.id
+                                    }
+                                }
+                                Box {
+                                    VideoGridCard(
+                                        video = video,
+                                        singleColumn = columns == 1,
+                                        onClick = { if (managing) toggle() else onOpen(video.id, video.thumbnailUrl) },
+                                        // 整理模式下长按预览会和「选中」打架。
+                                        previewOnLongPress = !managing,
+                                    )
+                                    if (managing) {
+                                        SelectionBadge(
+                                            selected = video.id in selected,
+                                            removing = video.id in removing,
+                                            onClick = toggle,
+                                            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
-                }
             }
         }
         }

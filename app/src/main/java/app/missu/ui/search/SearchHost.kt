@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -93,6 +95,8 @@ import app.missu.ui.components.ErrorHint
 import app.missu.ui.components.LoadMoreFooter
 import app.missu.ui.components.LoadMoreOnScroll
 import app.missu.ui.components.LoadingHint
+import app.missu.ui.components.LocalAdaptiveLayout
+import app.missu.ui.components.adaptiveVideoColumns
 import app.missu.ui.components.rememberLiquidBackdrop
 import app.missu.ui.components.LocalAdditionalContentInset
 import app.missu.ui.components.LocalFloatingNavigationBarInset
@@ -163,6 +167,7 @@ internal fun SearchHostShell(
     onQueryChange: ((String) -> Unit)? = null,
     expandedContent: (@Composable () -> Unit)? = null,
     idleContent: @Composable (onPick: (String) -> Unit) -> Unit,
+    dismissSignal: Int = 0,
     content: @Composable ColumnScope.(searchAction: @Composable () -> Unit) -> Unit,
 ) {
     val searchBarState = rememberSearchBarState()
@@ -261,6 +266,12 @@ internal fun SearchHostShell(
         back()
     }
 
+    LaunchedEffect(dismissSignal) {
+        if (dismissSignal > 0 && (expansionVisible || searchBarState.targetValue == SearchBarValue.Expanded || searching)) {
+            exit()
+        }
+    }
+
     val inputField = @Composable {
         val currentView = LocalView.current
         val currentFocusManager = LocalFocusManager.current
@@ -329,6 +340,7 @@ internal fun SearchHostShell(
                     inputField = inputField,
                     shape = pillShape,
                     modifier = Modifier
+                        .widthIn(max = 680.dp)
                         .padding(
                             start = 16.dp,
                             end = 16.dp,
@@ -437,12 +449,25 @@ private fun InlineSearchExpansion(
             },
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
-            Column(Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 Spacer(Modifier.height(statusTop + SearchBarTopGap))
-                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Box(
+                    Modifier
+                        .widthIn(max = 720.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                ) {
                     inputField()
                 }
-                Box(Modifier.weight(1f).padding(top = 8.dp)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(top = 8.dp),
+                ) {
                     content()
                 }
             }
@@ -605,26 +630,28 @@ internal fun RecentSearches(
         return
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.search_recent),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onClear) { Text(stringResource(R.string.common_clear)) }
-        }
-
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            keywords.forEach { keyword ->
-                SuggestionChip(
-                    onClick = { onPick(keyword) },
-                    label = { Text(keyword) },
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.search_recent),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onClear) { Text(stringResource(R.string.common_clear)) }
+            }
+
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                keywords.forEach { keyword ->
+                    SuggestionChip(
+                        onClick = { onPick(keyword) },
+                        label = { Text(keyword) },
+                    )
+                }
             }
         }
     }
@@ -650,6 +677,8 @@ private fun Results(
     contentTopInset: Dp,
 ) {
     val gridState = rememberLazyGridState()
+    val adaptive = LocalAdaptiveLayout.current
+    val preferredColumns = LocalVideoListColumns.current
     LaunchedEffect(scrollToTopSignal) {
         if (scrollToTopSignal > 0) gridState.animateScrollToItem(0)
     }
@@ -658,33 +687,41 @@ private fun Results(
         enabled = state.more == LoadMoreState.Idle,
         onLoadMore = onLoadMore,
     )
-    LazyVerticalGrid(
-        state = gridState,
-        modifier = Modifier.fillMaxSize(),
-        columns = GridCells.Fixed(LocalVideoListColumns.current),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = contentTopInset + 12.dp,
-            bottom = LocalFloatingNavigationBarInset.current + 32.dp,
-        ),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item(key = "summary", span = { GridItemSpan(maxLineSpan) }) {
-            Text(
-                text = stringResource(R.string.search_results_count, state.keyword, state.videos.size),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val columns = adaptiveVideoColumns(maxWidth, preferredColumns)
+        val singleColumn = columns == 1
+        LazyVerticalGrid(
+            state = gridState,
+            modifier = Modifier.fillMaxSize(),
+            columns = GridCells.Fixed(columns),
+            contentPadding = PaddingValues(
+                start = adaptive.horizontalPadding,
+                end = adaptive.horizontalPadding,
+                top = contentTopInset + 12.dp,
+                bottom = LocalFloatingNavigationBarInset.current + 32.dp,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item(key = "summary", span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    text = stringResource(R.string.search_results_count, state.keyword, state.videos.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
-        items(items = state.videos, key = { it.id + it.pageUrl }) { video ->
-            VideoGridCard(video = video, onClick = { onOpen(video.id, video.thumbnailUrl) })
-        }
+            items(items = state.videos, key = { it.id + it.pageUrl }) { video ->
+                VideoGridCard(
+                    video = video,
+                    singleColumn = singleColumn,
+                    onClick = { onOpen(video.id, video.thumbnailUrl) },
+                )
+            }
 
-        item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
-            LoadMoreFooter(nextPage = state.nextPage, state = state.more, onRetry = onLoadMore)
+            item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
+                LoadMoreFooter(nextPage = state.nextPage, state = state.more, onRetry = onLoadMore)
+            }
         }
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -51,10 +52,14 @@ import androidx.compose.ui.unit.dp
 import app.missu.R
 import app.missu.data.store.HistoryEntry
 import app.missu.data.store.ListHistoryEntry
+import app.missu.ui.components.AdaptiveWidths
 import app.missu.ui.components.EmptyHint
+import app.missu.ui.components.LocalAdaptiveLayout
 import app.missu.ui.components.LocalVideoListColumns
 import app.missu.ui.components.PageTopBar
 import app.missu.ui.components.TooltipIconButton
+import app.missu.ui.components.adaptiveHorizontalPadding
+import app.missu.ui.components.adaptiveVideoColumns
 import app.missu.ui.components.videoHero
 import app.missu.ui.list.filterLabel
 import app.missu.ui.list.sortLabel
@@ -73,16 +78,29 @@ internal fun VideoHistory(
             subtitle = stringResource(R.string.history_empty_subtitle),
         )
     } else {
-        LazyVerticalGrid(
-            state = state,
-            modifier = Modifier.fillMaxSize(),
-            columns = GridCells.Fixed(LocalVideoListColumns.current),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            items(items = entries, key = { it.id }) { entry ->
-                HistoryCard(entry = entry, onClick = { onOpen(entry.id, entry.thumbnailUrl) })
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val adaptive = LocalAdaptiveLayout.current
+            val columns = adaptiveVideoColumns(maxWidth, LocalVideoListColumns.current)
+            LazyVerticalGrid(
+                state = state,
+                modifier = Modifier.fillMaxSize(),
+                columns = GridCells.Fixed(columns),
+                contentPadding = PaddingValues(
+                    start = adaptive.horizontalPadding,
+                    end = adaptive.horizontalPadding,
+                    top = 8.dp,
+                    bottom = 32.dp,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                items(items = entries, key = { it.id }) { entry ->
+                    HistoryCard(
+                        entry = entry,
+                        singleColumn = columns == 1,
+                        onClick = { onOpen(entry.id, entry.thumbnailUrl) },
+                    )
+                }
             }
         }
     }
@@ -102,17 +120,25 @@ internal fun ListHistory(
             subtitle = stringResource(R.string.history_lists_empty_subtitle),
         )
     } else {
-        LazyColumn(
-            state = state,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
-        ) {
-            items(items = entries, key = { it.query.cacheKey }) { entry ->
-                ListHistoryRow(
-                    entry = entry,
-                    onClick = { onOpen(entry) },
-                    onTogglePin = { onTogglePin(entry) },
-                )
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val horizontalPad = adaptiveHorizontalPadding(maxWidth, AdaptiveWidths.SettingsMaxWidth, 0.dp)
+            LazyColumn(
+                state = state,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = horizontalPad,
+                    end = horizontalPad,
+                    top = 8.dp,
+                    bottom = 32.dp,
+                ),
+            ) {
+                items(items = entries, key = { it.query.cacheKey }) { entry ->
+                    ListHistoryRow(
+                        entry = entry,
+                        onClick = { onOpen(entry) },
+                        onTogglePin = { onTogglePin(entry) },
+                    )
+                }
             }
         }
     }
@@ -154,7 +180,11 @@ private fun ListHistoryRow(entry: ListHistoryEntry, onClick: () -> Unit, onToggl
 }
 
 @Composable
-private fun HistoryCard(entry: HistoryEntry, onClick: () -> Unit) {
+private fun HistoryCard(
+    entry: HistoryEntry,
+    singleColumn: Boolean = LocalVideoListColumns.current == 1,
+    onClick: () -> Unit,
+) {
     Column(Modifier.clickable(onClick = onClick)) {
         Box(
             modifier = Modifier
@@ -197,7 +227,7 @@ private fun HistoryCard(entry: HistoryEntry, onClick: () -> Unit) {
         Spacer(Modifier.height(6.dp))
         Text(
             text = entry.title,
-            style = if (LocalVideoListColumns.current == 1) {
+            style = if (singleColumn) {
                 MaterialTheme.typography.bodyLarge
             } else {
                 MaterialTheme.typography.bodySmall

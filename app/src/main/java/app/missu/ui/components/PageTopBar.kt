@@ -47,7 +47,7 @@ import app.missu.R
 fun PageTopBar(
     title: String,
     modifier: Modifier = Modifier,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     TopAppBar(
@@ -56,11 +56,13 @@ fun PageTopBar(
             Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
         navigationIcon = {
-            TooltipIconButton(
-                icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                contentDescription = stringResource(R.string.common_back),
-                onClick = onBack,
-            )
+            if (onBack != null) {
+                TooltipIconButton(
+                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = stringResource(R.string.common_back),
+                    onClick = onBack,
+                )
+            }
         },
         actions = actions,
         colors = TopAppBarDefaults.topAppBarColors(

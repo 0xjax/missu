@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -24,8 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -79,8 +78,10 @@ import app.missu.ui.components.ErrorHint
 import app.missu.ui.components.LoadMoreFooter
 import app.missu.ui.components.LoadMoreOnScroll
 import app.missu.ui.components.LoadingHint
+import app.missu.ui.components.LocalAdaptiveLayout
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.ScrollableCategoryHost
+import app.missu.ui.components.adaptiveDirectoryColumns
 import app.missu.ui.common.LoadMoreState
 import app.missu.ui.common.text
 import app.missu.ui.list.ToolbarOptionsButton
@@ -258,33 +259,37 @@ fun VideoNavigationScreen(
                             enabled = state.more == LoadMoreState.Idle,
                             onLoadMore = { onLoadMore(tab.kind) },
                         )
-                        LazyVerticalGrid(
-                            state = gridState,
-                            modifier = Modifier.fillMaxSize(),
-                            columns = GridCells.Fixed(if (actresses) 2 else 3),
-                            contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = baseTop + extraTop,
-                                bottom = LocalFloatingNavigationBarInset.current + 8.dp,
-                            ),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(if (actresses) 4.dp else 8.dp),
-                        ) {
-                            items(items = gridItems, key = { it.path }) { item ->
-                                if (actresses) {
-                                    ActressCell(item = item, onClick = { onOpen(item.path, item.name) })
-                                } else {
-                                    DirectoryTextCell(item = item, onClick = { onOpen(item.path, item.name) })
+                        BoxWithConstraints(Modifier.fillMaxSize()) {
+                            val adaptive = LocalAdaptiveLayout.current
+                            val columns = adaptiveDirectoryColumns(maxWidth, actresses)
+                            LazyVerticalGrid(
+                                state = gridState,
+                                modifier = Modifier.fillMaxSize(),
+                                columns = GridCells.Fixed(columns),
+                                contentPadding = PaddingValues(
+                                    start = adaptive.horizontalPadding,
+                                    end = adaptive.horizontalPadding,
+                                    top = baseTop + extraTop,
+                                    bottom = LocalFloatingNavigationBarInset.current + 8.dp,
+                                ),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(if (actresses) 4.dp else 8.dp),
+                            ) {
+                                items(items = gridItems, key = { it.path }) { item ->
+                                    if (actresses) {
+                                        ActressCell(item = item, onClick = { onOpen(item.path, item.name) })
+                                    } else {
+                                        DirectoryTextCell(item = item, onClick = { onOpen(item.path, item.name) })
+                                    }
                                 }
-                            }
 
-                            item(key = "more-${tab.kind}", span = { GridItemSpan(maxLineSpan) }) {
-                                LoadMoreFooter(
-                                    nextPage = state.nextPage,
-                                    state = state.more,
-                                    onRetry = { onLoadMore(tab.kind) },
-                                )
+                                item(key = "more-${tab.kind}", span = { GridItemSpan(maxLineSpan) }) {
+                                    LoadMoreFooter(
+                                        nextPage = state.nextPage,
+                                        state = state.more,
+                                        onRetry = { onLoadMore(tab.kind) },
+                                    )
+                                }
                             }
                         }
                     }
@@ -441,41 +446,47 @@ private fun ChannelsContent(
         is ChannelsUiState.Content -> {
             val liveTitle = stringResource(R.string.video_channels_live)
             val groups = remember(state.groups, liveTitle) { splitLiveGroup(state.groups, liveTitle) }
-            val listState = rememberLazyListState()
+            val gridState = rememberLazyGridState()
             LaunchedEffect(scrollToTopSignal) {
-                if (scrollToTopSignal > 0) listState.animateScrollToItem(0)
+                if (scrollToTopSignal > 0) gridState.animateScrollToItem(0)
             }
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = LocalSearchBarInset.current + 12.dp,
-                    bottom = LocalFloatingNavigationBarInset.current + 8.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (topHeader != null) {
-                    item(key = "l4-bar") {
-                        topHeader()
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val adaptive = LocalAdaptiveLayout.current
+                val columns = if (maxWidth >= 640.dp) (maxWidth / 300.dp).toInt().coerceIn(2, 3) else 1
+                LazyVerticalGrid(
+                    state = gridState,
+                    modifier = Modifier.fillMaxSize(),
+                    columns = GridCells.Fixed(columns),
+                    contentPadding = PaddingValues(
+                        start = adaptive.horizontalPadding,
+                        end = adaptive.horizontalPadding,
+                        top = LocalSearchBarInset.current + 12.dp,
+                        bottom = LocalFloatingNavigationBarInset.current + 8.dp,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (topHeader != null) {
+                        item(key = "l4-bar", span = { GridItemSpan(maxLineSpan) }) {
+                            topHeader()
+                        }
                     }
-                }
-                groups.forEach { group ->
-                    item(key = "group-${group.title}") {
-                        Text(
-                            text = group.title,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
-                        )
-                    }
-                    group.items.forEach { navItem ->
-                        item(key = "${group.title}-${navItem.path}") {
-                            ChannelRow(
-                                name = navItem.name,
-                                onClick = { onOpen(navItem.path, navItem.name) },
+                    groups.forEach { group ->
+                        item(key = "group-${group.title}", span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                text = group.title,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
                             )
+                        }
+                        group.items.forEach { navItem ->
+                            item(key = "${group.title}-${navItem.path}") {
+                                ChannelRow(
+                                    name = navItem.name,
+                                    onClick = { onOpen(navItem.path, navItem.name) },
+                                )
+                            }
                         }
                     }
                 }

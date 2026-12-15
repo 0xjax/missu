@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +37,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,6 +61,7 @@ import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -101,8 +105,9 @@ import app.missu.ui.player.FullscreenEffect
 import app.missu.ui.components.ErrorHint
 import app.missu.ui.components.GroupDivider
 import app.missu.ui.components.GroupSurface
-
+import app.missu.ui.components.LocalVideoFullscreenReporter
 import app.missu.ui.components.PageStateTransition
+import app.missu.ui.components.PaneDivider
 import app.missu.ui.common.UiMessage
 import app.missu.ui.common.text
 import app.missu.ui.components.heroKeyFor
@@ -139,6 +144,9 @@ fun DetailScreen(
 ) {
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     FullscreenEffect(fullscreen)
+    val reportFullscreen = LocalVideoFullscreenReporter.current
+    LaunchedEffect(fullscreen) { reportFullscreen(fullscreen) }
+    DisposableEffect(Unit) { onDispose { reportFullscreen(false) } }
     // NOTE: 全屏时返回键/侧滑**先退全屏**，不退出详情：横屏里返回行被藏起来，播放器是唯一的画面，
     // 侧滑一下就把整部片连同这一页丢掉太狠；而且退出全屏要由我们主动发 `requestedOrientation`，
     // 交给导航走的话页面直接没了、横屏状态还得靠 onDispose 兜底。
@@ -146,6 +154,8 @@ fun DetailScreen(
 
     val detail = (state as? DetailUiState.Content)?.detail
     var player by remember { mutableStateOf<Player?>(null) }
+    // 每部影片默认收起；旋转或全屏往返仍保留用户当前选择。
+    var seekControlsOpen by rememberSaveable(videoId.ifEmpty { detail?.id.orEmpty() }) { mutableStateOf(false) }
     // NOTE: 卡片带过来的那张优先，而不是详情页的 og:image。理由有两个：它和卡片上看到的
     // 是同一张（容器长到位时画面不会变），而且它已经在 Coil 的内存缓存里（不会从纯色淡入）。
     val poster = posterUrl ?: detail?.thumbnailUrl
@@ -166,8 +176,26 @@ fun DetailScreen(
             .fillMaxSize()
             .background(if (fullscreen) Color.Black else MaterialTheme.colorScheme.background),
     ) {
-        // 内嵌播放器的高度：整宽 16:9。正文从这个高度之下开始。
+        val isCompactHeight = maxHeight < 480.dp
+        val useTwoPanePlayer = !fullscreen && (maxWidth >= 720.dp || (maxWidth >= 600.dp && maxWidth > maxHeight))
+        // 竖屏内嵌播放器的高度：整宽 16:9；宽屏双栏按左栏宽高比与安全高度收紧，避免视频溢出视口。
         val videoHeight = maxWidth * 9f / 16f
+        val leftPaneWidth = maxWidth * (if (isCompactHeight) 0.56f else 0.60f)
+        val maxTwoPanePlayerHeight = if (isCompactHeight) {
+            (maxHeight - statusBarInset - 16.dp).coerceAtLeast(120.dp)
+        } else {
+            (maxHeight - statusBarInset - 196.dp).coerceAtLeast(160.dp)
+        }
+        val twoPanePlayerWidth = minOf(
+            (leftPaneWidth - 28.dp).coerceAtLeast(200.dp),
+            maxTwoPanePlayerHeight * 16f / 9f,
+        )
+        val twoPanePlayerHeight = twoPanePlayerWidth * 9f / 16f
+        val twoPaneTopOffset = if (isCompactHeight) {
+            statusBarInset + ((maxHeight - statusBarInset - twoPanePlayerHeight) / 2f).coerceAtLeast(0.dp)
+        } else {
+            statusBarInset + 8.dp
+        }
         val screenHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
         // 提交阈值：竖屏浅、横屏深（理由见 DragCommitPortrait / Landscape）。
         val commitThresholdPx = screenHeightPx * if (fullscreen) DragCommitLandscape else DragCommitPortrait
@@ -216,45 +244,102 @@ fun DetailScreen(
             )
         }
 
+        val seekByAction: ((Long) -> Unit)? = player?.let { currentPlayer ->
+            { deltaMs ->
+                currentPlayer.seekTo((currentPlayer.currentPosition + deltaMs).coerceAtLeast(0L))
+            }
+        }
+
         if (!fullscreen) {
-            Column(Modifier.fillMaxSize().padding(top = statusBarInset)) {
-                // 播放器的位置占位（播放器本身在下面绝对定位，见上）。
-                Spacer(Modifier.height(videoHeight))
+            if (useTwoPanePlayer) {
+                Row(Modifier.fillMaxSize().padding(top = statusBarInset)) {
+                    Column(
+                        Modifier
+                            .width(leftPaneWidth)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Spacer(Modifier.height(8.dp + twoPanePlayerHeight + 12.dp))
+                        if (!isCompactHeight && detail != null) {
+                            DetailActionHeader(
+                                detail = detail,
+                                onToggleSaved = onToggleSaved,
+                                onSeekBy = seekByAction,
+                                onOpenPlaylists = onOpenPlaylists,
+                                seekControlsOpen = seekControlsOpen,
+                                onSeekControlsOpenChange = { seekControlsOpen = it },
+                            )
+                        }
+                    }
+                    PaneDivider()
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        PageStateTransition(
+                            state = state,
+                            modifier = Modifier.fillMaxSize(),
+                        ) { current ->
+                            when (current) {
+                                DetailUiState.Loading -> Unit
+                                is DetailUiState.Error -> ErrorHint(current.message.text(), onRetry)
+                                is DetailUiState.Content -> DetailRightPane(
+                                    detail = current.detail,
+                                    message = message,
+                                    showActionHeader = isCompactHeight,
+                                    onToggleSaved = onToggleSaved,
+                                    onSeekBy = seekByAction,
+                                    onOpenPlaylists = onOpenPlaylists,
+                                    seekControlsOpen = seekControlsOpen,
+                                    onSeekControlsOpenChange = { seekControlsOpen = it },
+                                    onOpenPath = onOpenPath,
+                                    onSearch = onSearch,
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxSize().padding(top = statusBarInset)) {
+                    // 播放器的位置占位（播放器本身在下面绝对定位，见上）。
+                    Spacer(Modifier.height(videoHeight))
 
-                // NOTE: 正文（标题/信息行）和底部动作条本来只有在详情数据回来之后才存在。
-                // 详情请求常在整页淡入窗口（90–300ms）**之后**才返回，那时把这两块直接摆上去
-                // 就是一次硬切——而页签里的其它页面全都有 fade through 兜这一下。所以这里也走
-                // `PageStateTransition`：同一个语言，快慢网的行为也一致（快网时它就是跟着整页淡入）。
-                PageStateTransition(
-                    state = state,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                ) { current ->
-                    when (current) {
-                        // 加载态不在正文里放转圈——进度统一收在播放器框里（封面 + 延迟出现的
-                        // 指示器），否则页面上会同时有两个"正在加载"。
-                        DetailUiState.Loading -> Unit
+                    // NOTE: 正文（标题/信息行）和底部动作条本来只有在详情数据回来之后才存在。
+                    // 详情请求常在整页淡入窗口（90–300ms）**之后**才返回，那时把这两块直接摆上去
+                    // 就是一次硬切——而页签里的其它页面全都有 fade through 兜这一下。所以这里也走
+                    // `PageStateTransition`：同一个语言，快慢网的行为也一致（快网时它就是跟着整页淡入）。
+                    PageStateTransition(
+                        state = state,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    ) { current ->
+                        when (current) {
+                            // 加载态不在正文里放转圈——进度统一收在播放器框里（封面 + 延迟出现的
+                            // 指示器），否则页面上会同时有两个"正在加载"。
+                            DetailUiState.Loading -> Unit
 
-                        is DetailUiState.Error -> ErrorHint(current.message.text(), onRetry)
+                            is DetailUiState.Error -> ErrorHint(current.message.text(), onRetry)
 
-                        is DetailUiState.Content -> DetailBody(
-                            detail = current.detail,
-                            message = message,
-                            onToggleSaved = onToggleSaved,
-                            onSeekBy = player?.let { currentPlayer ->
-                                { deltaMs ->
-                                    currentPlayer.seekTo((currentPlayer.currentPosition + deltaMs).coerceAtLeast(0L))
-                                }
-                            },
-                            playlists = playlists,
-                            onOpenPlaylists = onOpenPlaylists,
-                            onClosePlaylists = onClosePlaylists,
-                            onTogglePlaylist = onTogglePlaylist,
-                            onOpenPath = onOpenPath,
-                            onSearch = onSearch,
-                        )
+                            is DetailUiState.Content -> DetailBody(
+                                detail = current.detail,
+                                message = message,
+                                seekControlsOpen = seekControlsOpen,
+                                onSeekControlsOpenChange = { seekControlsOpen = it },
+                                onToggleSaved = onToggleSaved,
+                                onSeekBy = seekByAction,
+                                onOpenPlaylists = onOpenPlaylists,
+                                onOpenPath = onOpenPath,
+                                onSearch = onSearch,
+                            )
+                        }
                     }
                 }
             }
+        }
+
+        if (playlists !is PlaylistUiState.Hidden) {
+            PlaylistSheet(
+                state = playlists,
+                onDismiss = onClosePlaylists,
+                onRetry = onOpenPlaylists,
+                onToggle = onTogglePlaylist,
+            )
         }
 
         // 上滑跟手时整页压暗（YouTube：视频在放大、后面那页变暗）。全屏那边底本来就是黑的。
@@ -277,16 +362,25 @@ fun DetailScreen(
             onPlayerAvailable = { player = it },
             onToggleFullscreen = { fullscreen = !fullscreen },
             dragProgress = dragProgress,
+            playerWidth = if (useTwoPanePlayer) twoPanePlayerWidth else null,
+            heroShape = if (useTwoPanePlayer) RoundedCornerShape(16.dp) else androidx.compose.ui.graphics.RectangleShape,
             modifier = Modifier
-                .align(Alignment.TopCenter)
+                .align(if (useTwoPanePlayer) Alignment.TopStart else Alignment.TopCenter)
                 // CRITICAL: 这里只能 offset，**不能** padding。padding 在 modifier 链上会缩掉
                 // 播放器自己的可用高度（16:9 的框被压成 16:9 - 状态栏高，实机量出来是 2.07:1），
                 // offset 只是整体下移，框本身还是严丝合缝的 16:9。
                 // CRITICAL: 只有内嵌才让出状态栏。全屏时系统栏是隐藏的，可它一旦被算进 inset
                 // （比如全屏里开了抽屉、那个窗口抢走焦点），这里再 offset 就会把整块画面顶下去。
                 .offset {
-                    val top = if (fullscreen) 0.dp else statusBarInset
-                    IntOffset(0, top.toPx().roundToInt())
+                    if (useTwoPanePlayer) {
+                        IntOffset(
+                            ((leftPaneWidth - twoPanePlayerWidth) / 2f).toPx().roundToInt(),
+                            twoPaneTopOffset.toPx().roundToInt(),
+                        )
+                    } else {
+                        val top = if (fullscreen) 0.dp else statusBarInset
+                        IntOffset(0, top.toPx().roundToInt())
+                    }
                 }
                 .zIndex(1f)
                 .then(dragModifier),
@@ -368,33 +462,14 @@ private fun DetailTitle(detail: VideoDetail, interactionEnabled: Boolean = true)
 private fun DetailBody(
     detail: VideoDetail,
     message: UiMessage?,
+    seekControlsOpen: Boolean,
+    onSeekControlsOpenChange: (Boolean) -> Unit,
     onToggleSaved: () -> Unit,
     onSeekBy: ((Long) -> Unit)?,
-    playlists: PlaylistUiState,
     onOpenPlaylists: () -> Unit,
-    onClosePlaylists: () -> Unit,
-    onTogglePlaylist: (VideoPlaylist) -> Unit,
     onOpenPath: (path: String, title: String) -> Unit,
     onSearch: (String) -> Unit,
 ) {
-    // NOTE: 触觉只用来确认「状态改变」，不用在导航与滚动上（见 DESIGN.md「Motion」）。收藏要等一次
-    // 网络请求，界面上的文字与颜色都要等到结果回来才变——按下去这一下是它唯一即时的回应。
-    val haptics = LocalHapticFeedback.current
-    // 读屏用的「已收藏」说明：按钮上的文字固定是「收藏」，状态只能从这里出去。
-    val savedText = stringResource(R.string.detail_saved)
-    // 每部影片默认收起；旋转或全屏往返仍保留用户当前选择。
-    var seekControlsOpen by rememberSaveable(detail.id) { mutableStateOf(false) }
-    val seekScaleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-    val seekEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    val titleVisibility by animateFloatAsState(
-        targetValue = if (seekControlsOpen) 0f else 1f,
-        animationSpec = seekEffectsSpec,
-        label = "detailTitleVisibility",
-    )
-    val titleThreeLineHeight = with(LocalDensity.current) {
-        MaterialTheme.typography.titleMedium.lineHeight.toDp() * 3
-    }
-
     // NOTE: 固定区（动作条 + 标题）**浮在列表上面**，不是和列表上下拼接。拼接时内容滚到标题
     // 下面会被一条看不见的边硬切断（2026-11-16 反馈「直接硬切割」）；浮起来之后卡片是从标题
     // 底下滑进去的，再按滚动状态给 2dp 浅阴影。不滚动时没有阴影，不留痕迹。
@@ -420,8 +495,6 @@ private fun DetailBody(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // NOTE: 收藏 / 片单两个动作在固定区里（视频正下方那行 SplitButton），标题也是；
-            // 这里只剩可以滚的内容。
             message?.let { notice ->
                 item(key = "message") {
                     Text(
@@ -466,164 +539,239 @@ private fun DetailBody(
             color = MaterialTheme.colorScheme.surfaceContainer,
             shadowElevation = headerShadow,
         ) {
-            Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-            // NOTE: 动作条贴在**视频正下方**（视频和它都是固定不滚的），不是常驻底栏。
-            // 理由：这两个动作属于「这个视频」，玩家和它们是同一个决策块；而视频本身不滚，
-            // 贴着它同样一屏可见，还省掉了底部那条栏：信息卡可以一直滚到屏幕底，也不存在
-            // 「底栏容器色 vs 卡片容器色」的色阶问题（2026-11-15 实机）。
-            // NOTE: 收藏状态来自 /api/items/{id}/view；401 会先自动重登一次（见 withAuthRetry）。
-            // NOTE: 它和正文一起走 fade through——动作条属于「内容到达」，不该比文字先到或后到。
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    // 展开面板经过标题上方时，原按钮仍必须在最上层，连续点击才不会落进 +10 分钟。
-                    .zIndex(1f)
-                    // NOTE: 上面 12dp、下面只有 6dp，**看起来**才是等距：标题是文字，字身框自带一截
-                    // 上边距（titleMedium 24sp 行高里，字形还没开始就已经占了几 dp），按 12/12 排下来
-                    // 标题那一侧的视觉间距会明显宽一档（2026-11-16 反馈）。
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
-            ) {
-                SplitButtonLayout(
-                    modifier = Modifier.weight(1f),
-                    leadingButton = {
-                        // NOTE: 用 **tonal** 变体而不是默认填充：容器色落成 `secondaryContainer`
-                        // （这套色板里是柔和玫瑰），和页面其余部分（surface 系 + 色阶）同一档，
-                        // 不会出现一块高饱和的蓝压在内容中间（DESIGN.md 的 Anti-references）。
-                        SplitButtonDefaults.TonalLeadingButton(
-                            onClick = {
-                                // 语义按「这次点击会把它变成什么」给：已收藏 → ToggleOff。
-                                haptics.performHapticFeedback(
-                                    if (detail.saved) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn,
-                                )
-                                onToggleSaved()
-                            },
-                        ) {
-                            // NOTE: 文字固定「收藏」不随状态变（`detail_saved` 会多一个字，左右半的宽度
-                            // 会跟着跳、右半跟着位移）；状态由**爱心**表达：空心 = 未收藏，实心红 = 已收藏。
-                            // NOTE: 图标自己不带标签（文字已经是动作名），收藏态通过 `stateDescription`
-                            // 交给读屏，否则“已收藏”这个状态对无障碍用户不可见。
-                            Row(
-                                modifier = Modifier.semantics {
-                                    if (detail.saved) stateDescription = savedText
-                                },
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = if (detail.saved) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                                    contentDescription = null,
-                                    tint = if (detail.saved) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.detail_save))
-                            }
-                        }
-                    },
-                    trailingButton = {
-                        // NOTE: `SplitButtonDefaults` 没有「tonal + 普通点击」的尾半（TonalTrailingButton
-                        // 只有开关变体，带 checked/onCheckedChange），所以尾半保留默认按钮、只把
-                        // 颜色换成 tonal——两半的容器色就一致了。
-                        SplitButtonDefaults.TrailingButton(
-                            onClick = onOpenPlaylists,
-                            colors = ButtonDefaults.filledTonalButtonColors(),
-                        ) {
-                            // NOTE: 右半也带文字：两半都只有文字或都只有图标才"整齐"；左半有字、右半裸图标
-                            // 会读成两个不同层级的控件。图标 18dp 与左半对齐，标签就是动作名，图标不再另挂
-                            // contentDescription（按钮会把文字作为无障碍名）。
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.PlaylistAdd,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                // NOTE: 标签是「片单」两个字，不是「加入片单」——和左半的「收藏」等长，
-                                // 两半才齐整；动词由图标 + 位置表达。完整的「加入片单」留给片单面板标题。
-                                Text(stringResource(R.string.detail_playlist))
-                            }
-                        }
-                    },
-                )
-                Spacer(Modifier.width(8.dp))
-                FilledTonalIconButton(
-                    onClick = {
-                        haptics.performHapticFeedback(
-                            if (seekControlsOpen) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn,
-                        )
-                        seekControlsOpen = !seekControlsOpen
-                    },
-                    enabled = onSeekBy != null || seekControlsOpen,
-                    colors = if (seekControlsOpen) {
-                        IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    } else {
-                        IconButtonDefaults.filledTonalIconButtonColors()
-                    },
-                    modifier = Modifier
-                        .padding(vertical = 4.dp)
-                        .size(width = 64.dp, height = 40.dp),
+            DetailActionHeader(
+                detail = detail,
+                onToggleSaved = onToggleSaved,
+                onSeekBy = onSeekBy,
+                onOpenPlaylists = onOpenPlaylists,
+                seekControlsOpen = seekControlsOpen,
+                onSeekControlsOpenChange = onSeekControlsOpenChange,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailRightPane(
+    detail: VideoDetail,
+    message: UiMessage?,
+    showActionHeader: Boolean,
+    onToggleSaved: () -> Unit,
+    onSeekBy: ((Long) -> Unit)?,
+    onOpenPlaylists: () -> Unit,
+    seekControlsOpen: Boolean,
+    onSeekControlsOpenChange: (Boolean) -> Unit,
+    onOpenPath: (path: String, title: String) -> Unit,
+    onSearch: (String) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 20.dp, top = 8.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        if (showActionHeader) {
+            item(key = "header") {
+                Surface(
+                    shape = MaterialTheme.shapes.largeIncreased,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.SwapHoriz,
-                        contentDescription = stringResource(
-                            if (seekControlsOpen) R.string.player_hide_seek_controls else R.string.player_show_seek_controls,
-                        ),
-                        modifier = Modifier.size(24.dp),
+                    DetailActionHeader(
+                        detail = detail,
+                        onToggleSaved = onToggleSaved,
+                        onSeekBy = onSeekBy,
+                        onOpenPlaylists = onOpenPlaylists,
+                        seekControlsOpen = seekControlsOpen,
+                        onSeekControlsOpenChange = onSeekControlsOpenChange,
                     )
                 }
             }
-            Box(Modifier.fillMaxWidth().heightIn(min = titleThreeLineHeight)) {
-                Box(
-                    Modifier
-                        .graphicsLayer {
-                            alpha = titleVisibility
-                            scaleX = 0.96f + 0.04f * titleVisibility
-                            scaleY = 0.96f + 0.04f * titleVisibility
-                            translationY = (1f - titleVisibility) * 8.dp.toPx()
-                        }
-                        .then(
-                            if (seekControlsOpen) Modifier.clearAndSetSemantics { } else Modifier,
-                        ),
-                ) {
-                    DetailTitle(detail, interactionEnabled = !seekControlsOpen)
-                }
-                // NOTE: 标题始终参与测量，面板用 matchParentSize 覆盖；快速反向时两边也只反转、不重排。
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = seekControlsOpen,
-                    modifier = Modifier.matchParentSize(),
-                    // scale 不裁剪 Surface：托盘、内容和轮廓始终同一层做弹簧变换。
-                    enter = fadeIn(seekEffectsSpec) +
-                        scaleIn(
-                            animationSpec = seekScaleSpec,
-                            initialScale = 0.85f,
-                            transformOrigin = TransformOrigin(1f, 0f),
-                        ),
-                    exit = fadeOut(seekEffectsSpec) +
-                        scaleOut(
-                            animationSpec = seekScaleSpec,
-                            targetScale = 0.85f,
-                            transformOrigin = TransformOrigin(1f, 0f),
-                        ),
-                    label = "seekControlsPanel",
-                ) {
-                    val settled = transition.currentState == EnterExitState.Visible &&
-                        transition.targetState == EnterExitState.Visible
-                    SeekControlPanel(onSeekBy = onSeekBy, interactionsEnabled = settled)
+        }
+        message?.let { notice ->
+            item(key = "message") {
+                Text(
+                    text = notice.text(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+        if (detail.info.isNotEmpty()) {
+            item(key = "info") {
+                GroupSurface(modifier = Modifier) {
+                    detail.info.forEachIndexed { index, row ->
+                        if (index > 0) GroupDivider()
+                        InfoRow(
+                            row = row,
+                            videoId = detail.id,
+                            onOpenPath = onOpenPath,
+                            onSearch = onSearch,
+                        )
+                    }
                 }
             }
         }
+        detail.description?.let { description ->
+            item(key = "description") {
+                GroupSurface(modifier = Modifier) {
+                    DescriptionCard(description = description)
+                }
+            }
         }
     }
+}
 
-    if (playlists !is PlaylistUiState.Hidden) {
-        PlaylistSheet(
-            state = playlists,
-            onDismiss = onClosePlaylists,
-            onRetry = onOpenPlaylists,
-            onToggle = onTogglePlaylist,
-        )
+@Composable
+private fun DetailActionHeader(
+    detail: VideoDetail,
+    onToggleSaved: () -> Unit,
+    onSeekBy: ((Long) -> Unit)?,
+    onOpenPlaylists: () -> Unit,
+    seekControlsOpen: Boolean,
+    onSeekControlsOpenChange: (Boolean) -> Unit,
+) {
+    // NOTE: 触觉只用来确认「状态改变」，不用在导航与滚动上（见 DESIGN.md「Motion」）。收藏要等一次
+    // 网络请求，界面上的文字与颜色都要等到结果回来才变——按下去这一下是它唯一即时的回应。
+    val haptics = LocalHapticFeedback.current
+    // 读屏用的「已收藏」说明：按钮上的文字固定是「收藏」，状态只能从这里出去。
+    val savedText = stringResource(R.string.detail_saved)
+    val seekScaleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val seekEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val titleVisibility by animateFloatAsState(
+        targetValue = if (seekControlsOpen) 0f else 1f,
+        animationSpec = seekEffectsSpec,
+        label = "detailTitleVisibility",
+    )
+    val titleThreeLineHeight = with(LocalDensity.current) {
+        MaterialTheme.typography.titleMedium.lineHeight.toDp() * 3
+    }
+
+    Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+        // NOTE: 动作条贴在**视频正下方**（视频和它都是固定不滚的），不是常驻底栏。
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                // 展开面板经过标题上方时，原按钮仍必须在最上层，连续点击才不会落进 +10 分钟。
+                .zIndex(1f)
+                // NOTE: 上面 12dp、下面只有 6dp，**看起来**才是等距：标题是文字，字身框自带一截
+                // 上边距（titleMedium 24sp 行高里，字形还没开始就已经占了几 dp），按 12/12 排下来
+                // 标题那一侧的视觉间距会明显宽一档（2026-11-16 反馈）。
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
+        ) {
+            SplitButtonLayout(
+                modifier = Modifier.weight(1f),
+                leadingButton = {
+                    SplitButtonDefaults.TonalLeadingButton(
+                        onClick = {
+                            haptics.performHapticFeedback(
+                                if (detail.saved) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn,
+                            )
+                            onToggleSaved()
+                        },
+                    ) {
+                        Row(
+                            modifier = Modifier.semantics {
+                                if (detail.saved) stateDescription = savedText
+                            },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = if (detail.saved) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                                contentDescription = null,
+                                tint = if (detail.saved) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.detail_save))
+                        }
+                    }
+                },
+                trailingButton = {
+                    SplitButtonDefaults.TrailingButton(
+                        onClick = onOpenPlaylists,
+                        colors = ButtonDefaults.filledTonalButtonColors(),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.PlaylistAdd,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.detail_playlist))
+                        }
+                    }
+                },
+            )
+            Spacer(Modifier.width(8.dp))
+            FilledTonalIconButton(
+                onClick = {
+                    haptics.performHapticFeedback(
+                        if (seekControlsOpen) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn,
+                    )
+                    onSeekControlsOpenChange(!seekControlsOpen)
+                },
+                enabled = onSeekBy != null || seekControlsOpen,
+                colors = if (seekControlsOpen) {
+                    IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                } else {
+                    IconButtonDefaults.filledTonalIconButtonColors()
+                },
+                modifier = Modifier
+                    .padding(vertical = 4.dp)
+                    .size(width = 64.dp, height = 40.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.SwapHoriz,
+                    contentDescription = stringResource(
+                        if (seekControlsOpen) R.string.player_hide_seek_controls else R.string.player_show_seek_controls,
+                    ),
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
+        Box(Modifier.fillMaxWidth().heightIn(min = titleThreeLineHeight)) {
+            Box(
+                Modifier
+                    .graphicsLayer {
+                        alpha = titleVisibility
+                        scaleX = 0.96f + 0.04f * titleVisibility
+                        scaleY = 0.96f + 0.04f * titleVisibility
+                        translationY = (1f - titleVisibility) * 8.dp.toPx()
+                    }
+                    .then(
+                        if (seekControlsOpen) Modifier.clearAndSetSemantics { } else Modifier,
+                    ),
+            ) {
+                DetailTitle(detail, interactionEnabled = !seekControlsOpen)
+            }
+            // NOTE: 标题始终参与测量，面板用 matchParentSize 覆盖；快速反向时两边也只反转、不重排。
+            androidx.compose.animation.AnimatedVisibility(
+                visible = seekControlsOpen,
+                modifier = Modifier.matchParentSize(),
+                // scale 不裁剪 Surface：托盘、内容和轮廓始终同一层做弹簧变换。
+                enter = fadeIn(seekEffectsSpec) +
+                    scaleIn(
+                        animationSpec = seekScaleSpec,
+                        initialScale = 0.85f,
+                        transformOrigin = TransformOrigin(1f, 0f),
+                    ),
+                exit = fadeOut(seekEffectsSpec) +
+                    scaleOut(
+                        animationSpec = seekScaleSpec,
+                        targetScale = 0.85f,
+                        transformOrigin = TransformOrigin(1f, 0f),
+                    ),
+                label = "seekControlsPanel",
+            ) {
+                val settled = transition.currentState == EnterExitState.Visible &&
+                    transition.targetState == EnterExitState.Visible
+                SeekControlPanel(onSeekBy = onSeekBy, interactionsEnabled = settled)
+            }
+        }
     }
 }
 

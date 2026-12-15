@@ -9,12 +9,14 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material3.Text
@@ -32,7 +34,9 @@ import app.missu.data.literature.LiteraryWorkSummary
 import app.missu.data.store.LiteratureHistoryEntry
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ExpressiveTabBar
+import app.missu.ui.components.LocalAdaptiveLayout
 import app.missu.ui.components.PageTopBar
+import app.missu.ui.components.adaptiveLiteratureColumns
 import app.missu.ui.settings.ContentSettingsButton
 import app.missu.ui.settings.LiteraturePackSection
 import app.missu.ui.settings.LiteraturePackUiState
@@ -110,24 +114,33 @@ fun LiteratureLibraryScreen(
                 subtitle = stringResource(R.string.literature_history_empty_subtitle),
             )
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(entries, key = { it.id }) { entry ->
-                    LiteratureCard(
-                        work = LiteraryWorkSummary(
-                            id = entry.id,
-                            kind = entry.kind,
-                            title = entry.title,
-                            author = entry.author,
-                            themes = emptyMap(),
-                        ),
-                        favorite = entry.id in favorites,
-                        onToggleFavorite = { onToggleFavorite(entry.id) },
-                        onClick = { onOpen(entry.id) },
-                    )
+            val adaptive = LocalAdaptiveLayout.current
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val columns = adaptiveLiteratureColumns(maxWidth)
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(columns),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        horizontal = adaptive.horizontalPadding,
+                        vertical = 16.dp,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(entries, key = { it.id }) { entry ->
+                        LiteratureCard(
+                            work = LiteraryWorkSummary(
+                                id = entry.id,
+                                kind = entry.kind,
+                                title = entry.title,
+                                author = entry.author,
+                                themes = emptyMap(),
+                            ),
+                            favorite = entry.id in favorites,
+                            onToggleFavorite = { onToggleFavorite(entry.id) },
+                            onClick = { onOpen(entry.id) },
+                        )
+                    }
                 }
             }
         }

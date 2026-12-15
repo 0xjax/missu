@@ -2,6 +2,7 @@
 
 package app.missu.ui.account
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -35,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.missu.R
 import app.missu.ui.common.text
+import app.missu.ui.components.AdaptiveWidths
 import app.missu.ui.components.PageTopBar
 
 /**
@@ -65,81 +68,89 @@ fun LoginScreen(
     Column(modifier.fillMaxSize()) {
         PageTopBar(title = stringResource(R.string.login_title), onBack = onBack)
 
-        Column(
+        Box(
             modifier = Modifier
+                .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp),
+                .verticalScroll(rememberScrollState()),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.login_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(24.dp))
-
-            OutlinedTextField(
-                value = email,
-                onValueChange = { email = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.login_email)) },
-                singleLine = true,
-                enabled = !loading,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Email,
-                    imeAction = ImeAction.Next,
-                ),
-            )
-            Spacer(Modifier.height(12.dp))
-
-            OutlinedSecureTextField(
-                state = passwordState,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.login_password)) },
-                enabled = !loading,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Password,
-                    imeAction = ImeAction.Done,
-                ),
-                onKeyboardAction = { submit() },
-            )
-
-            // NOTE: 登录接口自身的 401 表示「账号或密码错」，与会话失效不同，文案不能混。
-            (state as? LoginUiState.Error)?.let { error ->
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = error.message.text(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-
-            Spacer(Modifier.height(28.dp))
-            Button(
-                onClick = { submit() },
-                enabled = !loading,
-                modifier = Modifier.fillMaxWidth(),
+            Column(
+                modifier = Modifier
+                    .widthIn(max = AdaptiveWidths.FormMaxWidth)
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (loading) {
-                        LoadingIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                        Spacer(Modifier.width(10.dp))
-                    }
-                    Text(if (loading) stringResource(R.string.login_submitting) else stringResource(R.string.login_submit))
-                }
-            }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.login_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(24.dp))
 
-            Spacer(Modifier.height(16.dp))
-            Text(
-                text = stringResource(R.string.login_cookie_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(24.dp))
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.login_email)) },
+                    singleLine = true,
+                    enabled = !loading,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Next,
+                    ),
+                )
+                Spacer(Modifier.height(12.dp))
+
+                OutlinedSecureTextField(
+                    state = passwordState,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.login_password)) },
+                    enabled = !loading,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done,
+                    ),
+                    onKeyboardAction = { submit() },
+                )
+
+                // NOTE: 登录接口自身的 401 表示「账号或密码错」，与会话失效不同，文案不能混。
+                (state as? LoginUiState.Error)?.let { error ->
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = error.message.text(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+
+                Spacer(Modifier.height(28.dp))
+                Button(
+                    onClick = { submit() },
+                    enabled = !loading,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (loading) {
+                            LoadingIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        Text(if (loading) stringResource(R.string.login_submitting) else stringResource(R.string.login_submit))
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = stringResource(R.string.login_cookie_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(24.dp))
+            }
         }
     }
 }

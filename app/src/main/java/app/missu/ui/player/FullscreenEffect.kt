@@ -50,18 +50,22 @@ private fun applyFullscreen(
     enabled: Boolean,
     restoreSystem: Boolean = false,
 ) {
+    val isLargeScreen = activity.resources.configuration.smallestScreenWidthDp >= 600
     if (enabled) {
-        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        if (!isLargeScreen) {
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller.hide(WindowInsetsCompat.Type.systemBars())
     } else {
-        // NOTE: 退出全屏先回**竖屏**，不是 `UNSPECIFIED`：详情页是按竖屏排的，而退出那一刻手机往往
+        // NOTE: 退出全屏先回**竖屏**，不是 `UNSPECIFIED`：手机详情页是按竖屏排的，而退出那一刻手机往往
         // 还横着（用户开着自动旋转），交回系统的话整页会摊在横屏里、正文直接被挤到屏幕外（实机可见）。
+        // 平板/展开态折叠屏（sw >= 600dp）保持当前自由方向，不强制掰回竖屏。
         // NOTE: 这**不是**清单里的方向锁——真正把方向还给系统的是离开详情页时的 [restoreSystem]。
-        activity.requestedOrientation = if (restoreSystem) {
-            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        } else {
-            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        if (restoreSystem) {
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        } else if (!isLargeScreen) {
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
         controller.show(WindowInsetsCompat.Type.systemBars())
     }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -57,6 +58,7 @@ import app.missu.R
 import app.missu.data.store.AppLanguage
 import app.missu.data.store.ColorSource
 import app.missu.data.store.ThemeMode
+import app.missu.ui.components.AdaptiveWidths
 import app.missu.ui.components.GroupDivider
 import app.missu.ui.components.GroupSurface
 import app.missu.ui.components.PageTopBar
@@ -80,18 +82,25 @@ fun SettingsScreen(
     onThemeModeChange: (ThemeMode) -> Unit,
     onColorSourceChange: (ColorSource) -> Unit,
     onPureBlackChange: (Boolean) -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize()) {
         PageTopBar(title = stringResource(R.string.settings_title), onBack = onBack)
 
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            SectionLabel(stringResource(R.string.settings_appearance))
+            Column(
+                modifier = Modifier
+                    .widthIn(max = AdaptiveWidths.SettingsMaxWidth)
+                    .fillMaxWidth(),
+            ) {
+                SectionLabel(stringResource(R.string.settings_appearance))
 
             GroupSurface(modifier = Modifier.padding(horizontal = 16.dp)) {
                 ThemeMode.entries.forEachIndexed { index, mode ->
@@ -210,6 +219,7 @@ fun SettingsScreen(
                 modifier = Modifier.padding(horizontal = 24.dp),
             )
             Spacer(Modifier.height(32.dp))
+            }
         }
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -72,7 +74,7 @@ import kotlin.math.roundToInt
 fun UsageStatsScreen(
     days: List<UsageDay>,
     onClear: () -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var showClearDialog by rememberSaveable { mutableStateOf(false) }
@@ -93,27 +95,59 @@ fun UsageStatsScreen(
                 )
             },
         )
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            UsageTodayCard(days = days, today = today)
-            UsageCategoryPicker(
-                selected = selectedCategory,
-                onSelect = { selectedCategoryName = it?.name },
-            )
-            UsagePeriod(days = days, today = today, dayCount = 7, category = selectedCategory)
-            UsagePeriod(days = days, today = today, dayCount = 30, category = selectedCategory)
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val twoColumnPeriods = maxWidth >= 720.dp
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 960.dp)
+                        .fillMaxWidth()
+                        .padding(bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    UsageTodayCard(days = days, today = today)
+                    UsageCategoryPicker(
+                        selected = selectedCategory,
+                        onSelect = { selectedCategoryName = it?.name },
+                    )
+                    if (twoColumnPeriods) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            UsagePeriod(
+                                days = days,
+                                today = today,
+                                dayCount = 7,
+                                category = selectedCategory,
+                                modifier = Modifier.weight(1f),
+                            )
+                            UsagePeriod(
+                                days = days,
+                                today = today,
+                                dayCount = 30,
+                                category = selectedCategory,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    } else {
+                        UsagePeriod(days = days, today = today, dayCount = 7, category = selectedCategory)
+                        UsagePeriod(days = days, today = today, dayCount = 30, category = selectedCategory)
+                    }
 
-            Text(
-                text = stringResource(R.string.usage_privacy_note),
-                modifier = Modifier.padding(horizontal = 20.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+                    Text(
+                        text = stringResource(R.string.usage_privacy_note),
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 
@@ -352,11 +386,12 @@ private fun UsagePeriod(
     today: LocalDate,
     dayCount: Int,
     category: UsageCategory?,
+    modifier: Modifier = Modifier.padding(horizontal = 16.dp),
 ) {
     val titleRes = if (dayCount == 7) R.string.usage_last_7_days else R.string.usage_last_30_days
     val total = usageTotal(days, today, dayCount, category)
     val average = usageAverage(days, today, dayCount, category)
-    GroupSurface(modifier = Modifier.padding(horizontal = 16.dp)) {
+    GroupSurface(modifier = modifier) {
         Column(modifier = Modifier.padding(top = 18.dp)) {
             Text(
                 text = stringResource(titleRes),

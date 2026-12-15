@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -51,12 +57,14 @@ import app.missu.data.literature.LiteraryWorkSummary
 import app.missu.data.literature.LiteratureFilter
 import app.missu.ui.common.LoadMoreState
 import app.missu.ui.common.text
+import app.missu.ui.components.AdaptiveWidths
 import app.missu.ui.components.EditorialSectionHeader
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ErrorHint
 import app.missu.ui.components.LoadMoreFooter
 import app.missu.ui.components.LoadMoreOnScroll
 import app.missu.ui.components.LoadingHint
+import app.missu.ui.components.LocalAdaptiveLayout
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.MissuBottomSheet
 import app.missu.ui.components.PageStateTransition
@@ -65,6 +73,8 @@ import app.missu.ui.components.ReadingProgressBar
 import app.missu.ui.components.ScrollableCategoryHost
 import app.missu.ui.components.TonalMetaPill
 import app.missu.ui.components.TooltipIconButton
+import app.missu.ui.components.adaptiveHorizontalPadding
+import app.missu.ui.components.adaptiveLiteratureColumns
 import app.missu.ui.components.pressScale
 import kotlinx.coroutines.launch
 
@@ -80,15 +90,19 @@ fun LiteratureList(
     scrollToTopSignal: Int = 0,
     contentTopInset: androidx.compose.ui.unit.Dp = 0.dp,
     topHeader: (@Composable () -> Unit)? = null,
+    selectedWorkId: String? = null,
+    forceSingleColumn: Boolean = false,
 ) {
     val scrollOffsetPx = remember { mutableFloatStateOf(0f) }
     val baseTop = contentTopInset + 12.dp
+    val horizontalPad = if (forceSingleColumn) 16.dp else LocalAdaptiveLayout.current.horizontalPadding
     ScrollableCategoryHost(
         hasHeader = topHeader != null,
         topInset = baseTop,
         scrollOffsetPx = { scrollOffsetPx.floatValue },
         header = { topHeader?.invoke() },
         modifier = modifier,
+        horizontalPadding = horizontalPad,
     ) { extraTop ->
         PageStateTransition(state = state, modifier = Modifier.fillMaxSize()) { current ->
             when (current) {
@@ -109,6 +123,8 @@ fun LiteratureList(
                     scrollToTopSignal = scrollToTopSignal,
                     contentTopInset = baseTop + extraTop,
                     onScrollOffsetChange = { scrollOffsetPx.floatValue = it },
+                    selectedWorkId = selectedWorkId,
+                    forceSingleColumn = forceSingleColumn,
                 )
             }
         }
@@ -125,71 +141,81 @@ private fun LiteratureContent(
     scrollToTopSignal: Int,
     contentTopInset: androidx.compose.ui.unit.Dp,
     onScrollOffsetChange: (Float) -> Unit,
+    selectedWorkId: String?,
+    forceSingleColumn: Boolean,
 ) {
     val focusManager = LocalFocusManager.current
-    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
+    val adaptive = LocalAdaptiveLayout.current
     LaunchedEffect(scrollToTopSignal) {
-        if (scrollToTopSignal > 0) listState.animateScrollToItem(0)
+        if (scrollToTopSignal > 0) gridState.animateScrollToItem(0)
     }
-    LaunchedEffect(listState) {
+    LaunchedEffect(gridState) {
         snapshotFlow {
-            if (listState.firstVisibleItemIndex == 0) {
-                listState.firstVisibleItemScrollOffset.toFloat()
+            if (gridState.firstVisibleItemIndex == 0) {
+                gridState.firstVisibleItemScrollOffset.toFloat()
             } else {
                 Float.MAX_VALUE
             }
         }.collect(onScrollOffsetChange)
     }
-    LaunchedEffect(listState.isScrollInProgress) {
-        if (listState.isScrollInProgress) focusManager.clearFocus()
+    LaunchedEffect(gridState.isScrollInProgress) {
+        if (gridState.isScrollInProgress) focusManager.clearFocus()
     }
     LoadMoreOnScroll(
-        state = listState,
+        state = gridState,
         enabled = state.nextOffset != null && state.more == LoadMoreState.Idle,
         onLoadMore = onLoadMore,
     )
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize().pointerInput(Unit) {
-            detectTapGestures { focusManager.clearFocus() }
-        },
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = contentTopInset,
-            bottom = LocalFloatingNavigationBarInset.current + 16.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (state.works.isEmpty()) {
-            item {
-                EmptyHint(
-                    icon = Icons.Outlined.MenuBook,
-                    title = stringResource(R.string.literature_empty_title),
-                    subtitle = stringResource(R.string.literature_empty_subtitle),
-                )
-            }
-        } else {
-            items(state.works, key = { it.id }) { work ->
-                LiteratureCard(
-                    work = work,
-                    favorite = work.id in favorites,
-                    onToggleFavorite = {
-                        focusManager.clearFocus()
-                        onToggleFavorite(work.id)
-                    },
-                    onClick = {
-                        focusManager.clearFocus()
-                        onOpen(work.id)
-                    },
-                )
-            }
-            item {
-                LoadMoreFooter(
-                    nextPage = state.nextOffset,
-                    state = state.more,
-                    onRetry = onLoadMore,
-                )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val columns = if (forceSingleColumn) 1 else adaptiveLiteratureColumns(maxWidth)
+        val horizontalPad = if (forceSingleColumn) 16.dp else adaptive.horizontalPadding
+        LazyVerticalGrid(
+            state = gridState,
+            columns = GridCells.Fixed(columns),
+            modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+                detectTapGestures { focusManager.clearFocus() }
+            },
+            contentPadding = PaddingValues(
+                start = horizontalPad,
+                end = horizontalPad,
+                top = contentTopInset,
+                bottom = LocalFloatingNavigationBarInset.current + 16.dp,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (state.works.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    EmptyHint(
+                        icon = Icons.Outlined.MenuBook,
+                        title = stringResource(R.string.literature_empty_title),
+                        subtitle = stringResource(R.string.literature_empty_subtitle),
+                    )
+                }
+            } else {
+                items(state.works, key = { it.id }) { work ->
+                    LiteratureCard(
+                        work = work,
+                        favorite = work.id in favorites,
+                        selected = selectedWorkId == work.id,
+                        onToggleFavorite = {
+                            focusManager.clearFocus()
+                            onToggleFavorite(work.id)
+                        },
+                        onClick = {
+                            focusManager.clearFocus()
+                            onOpen(work.id)
+                        },
+                    )
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    LoadMoreFooter(
+                        nextPage = state.nextOffset,
+                        state = state.more,
+                        onRetry = onLoadMore,
+                    )
+                }
             }
         }
     }
@@ -201,14 +227,30 @@ internal fun LiteratureCard(
     favorite: Boolean,
     onToggleFavorite: () -> Unit,
     onClick: () -> Unit,
+    selected: Boolean = false,
 ) {
     val locale = literatureLocale()
     val interactionSource = remember { MutableInteractionSource() }
+    val titleColor = if (selected) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val secondaryColor = if (selected) {
+        MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
         shape = MaterialTheme.shapes.largeIncreased,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
+        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)) else null,
         modifier = Modifier.fillMaxWidth().pressScale(interactionSource),
     ) {
         Row(
@@ -226,26 +268,34 @@ internal fun LiteratureCard(
                 ) {
                     TonalMetaPill(
                         text = stringResource(work.kind.labelRes()),
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        containerColor = if (selected) {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        } else {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        },
+                        contentColor = if (selected) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        },
                     )
                     if (work.theme(locale).isNotEmpty()) {
                         Text(
                             text = work.theme(locale),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = secondaryColor,
                         )
                     }
                 }
                 Text(
                     text = work.title,
                     style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = titleColor,
                 )
                 Text(
                     text = work.author,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = secondaryColor,
                 )
             }
             FavoriteButton(favorite = favorite, onClick = onToggleFavorite)
@@ -258,7 +308,7 @@ fun LiteratureScreen(
     work: LiteraryWork,
     favorite: Boolean,
     onToggleFavorite: () -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val locale = literatureLocale()
@@ -288,12 +338,14 @@ fun LiteratureScreen(
             },
         )
         ReadingProgressBar(progress = progress)
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 48.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp),
-        ) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val horizontalPad = adaptiveHorizontalPadding(maxWidth, AdaptiveWidths.ReadableMaxWidth, 18.dp)
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = horizontalPad, end = horizontalPad, top = 14.dp, bottom = 48.dp),
+                verticalArrangement = Arrangement.spacedBy(22.dp),
+            ) {
             item(key = "work-hero") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
@@ -387,6 +439,7 @@ fun LiteratureScreen(
                     )
                 }
             }
+        }
         }
     }
     if (contentsOpen) {

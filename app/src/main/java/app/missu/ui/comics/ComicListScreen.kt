@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -58,9 +59,11 @@ import app.missu.ui.components.ErrorHint
 import app.missu.ui.components.LoadMoreFooter
 import app.missu.ui.components.LoadMoreOnScroll
 import app.missu.ui.components.LoadingHint
+import app.missu.ui.components.LocalAdaptiveLayout
 import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.PageStateTransition
 import app.missu.ui.components.ScrollableCategoryHost
+import app.missu.ui.components.adaptivePosterColumns
 import app.missu.ui.components.coverRim
 import app.missu.ui.components.pressScale
 import app.missu.ui.novels.CoverCornerBadge
@@ -110,7 +113,8 @@ fun ComicListBody(
 ) {
     val scrollOffsetPx = remember { mutableFloatStateOf(0f) }
     val baseTop = contentTopInset + 12.dp
-    val columns = LocalComicGridColumns.current.coerceIn(1, 3)
+    val preferredColumns = LocalComicGridColumns.current.coerceIn(1, 3)
+    val isEditorial = preferredColumns == 1
     ScrollableCategoryHost(
         hasHeader = topHeader != null,
         topInset = baseTop,
@@ -154,28 +158,32 @@ fun ComicListBody(
                         enabled = current.more == app.missu.ui.common.LoadMoreState.Idle,
                         onLoadMore = onLoadMore,
                     )
-                    LazyVerticalGrid(
-                        state = gridState,
-                        modifier = Modifier.fillMaxSize(),
-                        columns = GridCells.Fixed(columns),
-                        contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = baseTop + extraTop,
-                            bottom = LocalFloatingNavigationBarInset.current + 24.dp,
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (columns == 1) 12.dp else 16.dp),
-                    ) {
-                        items(current.items, key = { it.id }) { comic ->
-                            if (columns == 1) {
-                                ComicEditorialCard(comic, onClick = { onOpen(comic) })
-                            } else {
-                                ComicGridCard(comic, onClick = { onOpen(comic) })
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val adaptive = LocalAdaptiveLayout.current
+                        val columns = adaptivePosterColumns(maxWidth, preferredColumns)
+                        LazyVerticalGrid(
+                            state = gridState,
+                            modifier = Modifier.fillMaxSize(),
+                            columns = GridCells.Fixed(columns),
+                            contentPadding = PaddingValues(
+                                start = adaptive.horizontalPadding,
+                                end = adaptive.horizontalPadding,
+                                top = baseTop + extraTop,
+                                bottom = LocalFloatingNavigationBarInset.current + 24.dp,
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (isEditorial) 12.dp else 16.dp),
+                        ) {
+                            items(current.items, key = { it.id }) { comic ->
+                                if (isEditorial) {
+                                    ComicEditorialCard(comic, onClick = { onOpen(comic) })
+                                } else {
+                                    ComicGridCard(comic, onClick = { onOpen(comic) })
+                                }
                             }
-                        }
-                        item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
-                            LoadMoreFooter(current.nextPage, current.more, onLoadMore)
+                            item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
+                                LoadMoreFooter(current.nextPage, current.more, onLoadMore)
+                            }
                         }
                     }
                 }

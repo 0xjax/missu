@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -88,61 +89,66 @@ fun ExpressiveTabBar(
         indicatorIndex.animateTo(clampedIndex.toFloat(), animationSpec = spatialSpec)
     }
 
-    Surface(
-        modifier = modifier.fillMaxWidth().height(44.dp),
-        shape = CircleShape,
-        color = containerColor,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(4.dp)
-                .selectableGroup(),
+        Surface(
+            modifier = Modifier.widthIn(max = AdaptiveWidths.TabBarMaxWidth).fillMaxWidth().height(44.dp),
+            shape = CircleShape,
+            color = containerColor,
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
         ) {
-            val itemWidth = maxWidth / tabs.size
-            val itemWidthPx = with(LocalDensity.current) { itemWidth.toPx() }
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
-                    .offset { IntOffset((itemWidthPx * indicatorIndex.value).roundToInt(), 0) }
-                    .width(itemWidth)
-                    .fillMaxHeight()
-                    .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
-            )
-            Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                tabs.forEachIndexed { index, label ->
-                    val selected = index == clampedIndex
-                    val textColor by animateColorAsState(
-                        targetValue = if (selected) {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                        label = "tab-text-color",
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .selectable(
-                                selected = selected,
-                                role = Role.Tab,
-                                onClick = { onSelect(index) },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            ),
-                            color = textColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 8.dp),
+                    .fillMaxSize()
+                    .padding(4.dp)
+                    .selectableGroup(),
+            ) {
+                val itemWidth = maxWidth / tabs.size
+                val itemWidthPx = with(LocalDensity.current) { itemWidth.toPx() }
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset((itemWidthPx * indicatorIndex.value).roundToInt(), 0) }
+                        .width(itemWidth)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+                )
+                Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    tabs.forEachIndexed { index, label ->
+                        val selected = index == clampedIndex
+                        val textColor by animateColorAsState(
+                            targetValue = if (selected) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                            label = "tab-text-color",
                         )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .selectable(
+                                    selected = selected,
+                                    role = Role.Tab,
+                                    onClick = { onSelect(index) },
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                color = textColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                            )
+                        }
                     }
                 }
             }
