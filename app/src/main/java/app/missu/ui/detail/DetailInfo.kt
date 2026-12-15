@@ -79,11 +79,11 @@ fun InfoRow(
         ) {
             row.values.forEach { value ->
                 val path = value.path
-                val isCode = path == null && value.text.equals(videoId, ignoreCase = true)
+                val searchCode = if (path == null) searchableVideoCode(value.text, videoId) else null
                 Text(
                     text = value.text,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (path != null || isCode) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                    color = if (path != null || searchCode != null) MaterialTheme.colorScheme.primary else Color.Unspecified,
                     maxLines = if (expanded) Int.MAX_VALUE else 1,
                     overflow = TextOverflow.Ellipsis,
                     onTextLayout = { result ->
@@ -95,7 +95,7 @@ fun InfoRow(
                     },
                     modifier = when {
                         path != null -> Modifier.clickable { onOpenPath(path, value.text) }
-                        isCode -> Modifier.clickable { onSearch(value.text) }
+                        searchCode != null -> Modifier.clickable { onSearch(searchCode) }
                         else -> Modifier
                     },
                 )
@@ -110,4 +110,36 @@ fun InfoRow(
             )
         }
     }
+}
+
+private val VideoVariantSuffixes = listOf(
+    "-uncensored-leak",
+    "-chinese-subtitle",
+    "-english-subtitle",
+)
+
+/**
+ * 剥除站点附在 `dvd_id` 尾部的版本后缀，还原用于搜索同作品其他版本的基础番号。
+ *
+ * NOTE: 三个后缀直接来自站点详情页与列表页内联脚本 `generateFullItemTitle()`（见
+ * `core/src/test/resources/detail.html`），不猜测其它后缀。
+ */
+internal fun baseVideoCode(code: String): String {
+    var result = code.trim()
+    while (true) {
+        val matched = VideoVariantSuffixes.firstOrNull { suffix ->
+            result.length > suffix.length && result.endsWith(suffix, ignoreCase = true)
+        } ?: return result
+        result = result.dropLast(matched.length)
+    }
+}
+
+/**
+ * 判断信息行值是否为当前影片的番号；命中时返回去掉版本后缀的基础番号用于搜索，否则返回 null。
+ */
+internal fun searchableVideoCode(valueText: String, videoId: String): String? {
+    val valueBase = baseVideoCode(valueText)
+    val idBase = baseVideoCode(videoId)
+    if (valueBase.isEmpty() || idBase.isEmpty()) return null
+    return valueBase.takeIf { it.equals(idBase, ignoreCase = true) }
 }
