@@ -212,9 +212,10 @@ class ComixApi(
     private suspend fun request(path: String, params: List<Pair<String, String>> = emptyList()): JsonObject {
         var refreshed = false
         while (true) {
+            val keyMaterial = ComixCrypto.currentMaterial()
             try {
                 val base = ComixCrypto.activeBaseUrl
-                val token = ComixCrypto.sign(path, params)
+                val token = ComixCrypto.sign(path, params, keyMaterial)
                 val url = "$base/api/v1$path".toHttpUrl().newBuilder()
                     .apply {
                         params.forEach { (name, value) -> addQueryParameter(name, value) }
@@ -229,14 +230,21 @@ class ComixApi(
                     headers = mapOf("X-Requested-With" to "XMLHttpRequest"),
                 )
                     .toJsonElement().obj() ?: JsonObject(emptyMap())
-                val decoded = root["e"].text()?.let { ComixCrypto.decrypt(it).toJsonElement().obj() } ?: root
+                val decoded = root["e"].text()?.let { ComixCrypto.decrypt(it, keyMaterial).toJsonElement().obj() } ?: root
                 return decoded["result"].obj() ?: decoded
             } catch (error: HttpStatusException) {
-                if (refreshed || error.status != 403 || error.body?.contains("key_retired") != true) throw error
-                if (!ComixCrypto.tryRefresh(client)) throw error
+                if (refreshed || !shouldRefreshKey(error)) throw error
+                if (!ComixCrypto.tryRefresh(client, failedKeyId = keyMaterial.keyId)) throw error
                 refreshed = true
             }
         }
+    }
+
+    private fun shouldRefreshKey(error: HttpStatusException): Boolean {
+        if (error.status != 403) return false
+        val body = error.body ?: return false
+        if (body.contains("\"captcha_required\"")) return false
+        return body.contains("key_retired") || body.contains("Invalid token")
     }
 
     private fun image(path: String): ComicImage = ComicImage(
