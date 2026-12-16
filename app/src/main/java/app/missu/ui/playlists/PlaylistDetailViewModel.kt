@@ -38,6 +38,12 @@ class PlaylistDetailViewModel(
     val message: StateFlow<UiMessage?> = _message.asStateFlow()
     private var operationJob: Job? = null
 
+    /** 仅首次自动加载；返回片单、重组及失败状态都不会暗中重拉，失败由用户显式重试。 */
+    fun loadIfNeeded() {
+        if (operationJob?.isActive == true || _state.value !is PlaylistDetailUiState.Loading) return
+        load()
+    }
+
     fun load() {
         operationJob?.cancel()
         operationJob = viewModelScope.launch {

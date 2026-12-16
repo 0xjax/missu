@@ -63,6 +63,12 @@ class SearchViewModel internal constructor(
     val recent: StateFlow<List<String>> = _recent.asStateFlow()
     private var requestJob: Job? = null
 
+    /** 仅在尚未发起搜索时按初始关键词拉取；返回搜索页、重组及失败状态都不会暗中重拉，失败由用户显式重试。 */
+    fun searchIfIdle(keyword: String) {
+        if (requestJob?.isActive == true || _state.value !is SearchUiState.Idle) return
+        search(keyword)
+    }
+
     fun search(keyword: String) {
         val normalized = keyword.trim()
         if (normalized.isEmpty()) {

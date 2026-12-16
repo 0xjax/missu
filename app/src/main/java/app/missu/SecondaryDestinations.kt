@@ -1311,7 +1311,7 @@ internal fun NavGraphBuilder.secondaryDestinations(
         )
         val state by viewModel.state.collectAsStateWithLifecycle()
         val message by viewModel.message.collectAsStateWithLifecycle()
-        LaunchedEffect(id) { viewModel.load() }
+        LaunchedEffect(id) { viewModel.loadIfNeeded() }
 
         ProvideHeroVisibility(this, namespace = "playlist") {
             PageSurface {
@@ -1368,7 +1368,7 @@ internal fun NavGraphBuilder.secondaryDestinations(
         val filter by viewModel.filter.collectAsStateWithLifecycle()
         val detectedSort by viewModel.detectedSort.collectAsStateWithLifecycle()
         val recent by viewModel.recent.collectAsStateWithLifecycle()
-        LaunchedEffect(keyword) { viewModel.search(keyword) }
+        LaunchedEffect(keyword) { viewModel.searchIfIdle(keyword) }
 
         ProvideHeroVisibility(this, namespace = "search") {
             PageSurface(contentInset = false) {
