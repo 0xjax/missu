@@ -572,79 +572,102 @@ internal fun NavGraphBuilder.secondaryDestinations(
             val keyword by categoryViewModel.keyword.collectAsStateWithLifecycle()
             val recent by categoryViewModel.recent.collectAsStateWithLifecycle()
 
-            PageSurface(contentInset = false) {
-                CompositionLocalProvider(LocalFloatingNavigationBarInset provides navBottom) {
-                    VideoSourceBrowseScreen(
-                        sources = categoryViewModel.sources,
-                        source = currentSource,
-                        state = listState,
-                        refreshing = refreshing,
-                        browseFilters = browseFilters,
-                        searchState = searchState,
-                        aggregateSearchState = aggregateState,
-                        searchScope = searchScope,
-                        keyword = keyword,
-                        recent = recent,
-                        onSourceChange = categoryViewModel::setSource,
-                        onBrowseFilterChange = categoryViewModel::setBrowseFilter,
-                        onLoad = categoryViewModel::load,
-                        onRefresh = categoryViewModel::refresh,
-                        onLoadMore = { categoryViewModel.loadMore(search = false) },
-                        onSearch = categoryViewModel::search,
-                        onClearSearch = categoryViewModel::clearSearch,
-                        onClearSearchHistory = categoryViewModel::clearSearchHistory,
-                        onSearchScopeChange = categoryViewModel::setSearchScope,
-                        onOpenSourceSearch = categoryViewModel::openSourceSearch,
-                        onRetrySourceSearch = categoryViewModel::retrySourceSearch,
-                        onSearchLoadMore = { categoryViewModel.loadMore(search = true) },
-                        onOpen = { src, item ->
-                            navController.navigate(
-                                videoSourceDetailRoute(src.id, item.id, item.title, item.coverUrl),
-                            )
-                        },
-                        libraryAction = {
-                            ContentLibraryButton(
-                                contentDescription = stringResource(R.string.video_library_title),
-                                onClick = { navController.navigate("video-library") },
-                            )
-                        },
-                        onBack = onGoBack,
-                    )
+            ProvideHeroVisibility(this, namespace = "video-category") {
+                PageSurface(contentInset = false) {
+                    CompositionLocalProvider(LocalFloatingNavigationBarInset provides navBottom) {
+                        VideoSourceBrowseScreen(
+                            sources = categoryViewModel.sources,
+                            source = currentSource,
+                            state = listState,
+                            refreshing = refreshing,
+                            browseFilters = browseFilters,
+                            searchState = searchState,
+                            aggregateSearchState = aggregateState,
+                            searchScope = searchScope,
+                            keyword = keyword,
+                            recent = recent,
+                            onSourceChange = categoryViewModel::setSource,
+                            onBrowseFilterChange = categoryViewModel::setBrowseFilter,
+                            onLoad = categoryViewModel::load,
+                            onRefresh = categoryViewModel::refresh,
+                            onLoadMore = { categoryViewModel.loadMore(search = false) },
+                            onSearch = categoryViewModel::search,
+                            onClearSearch = categoryViewModel::clearSearch,
+                            onClearSearchHistory = categoryViewModel::clearSearchHistory,
+                            onSearchScopeChange = categoryViewModel::setSearchScope,
+                            onOpenSourceSearch = categoryViewModel::openSourceSearch,
+                            onRetrySourceSearch = categoryViewModel::retrySourceSearch,
+                            onSearchLoadMore = { categoryViewModel.loadMore(search = true) },
+                            onOpen = { src, item ->
+                                navController.navigate(
+                                    videoSourceDetailRoute(
+                                        src.id,
+                                        item.id,
+                                        item.title,
+                                        item.coverUrl,
+                                        item.duration,
+                                    ),
+                                )
+                            },
+                            libraryAction = {
+                                ContentLibraryButton(
+                                    contentDescription = stringResource(R.string.video_library_title),
+                                    onClick = { navController.navigate("video-library") },
+                                )
+                            },
+                            onBack = onGoBack,
+                        )
+                    }
                 }
             }
         }
     }
 
     composable(
-        route = "video-source-detail/{sourceId}/{videoId}?title={title}&cover={cover}",
+        route = "video-source-detail/{sourceId}/{videoId}?title={title}&cover={cover}&dur={dur}",
         arguments = listOf(
             navArgument("title") { type = NavType.StringType; defaultValue = "" },
             navArgument("cover") { type = NavType.StringType; defaultValue = "" },
+            navArgument("dur") { type = NavType.StringType; defaultValue = "" },
         ),
     ) { entry ->
         val sourceId = entry.arguments?.getString("sourceId").orEmpty()
         val videoId = entry.arguments?.getString("videoId").orEmpty()
         val title = entry.arguments?.getString("title").orEmpty()
         val cover = entry.arguments?.getString("cover").orEmpty().ifEmpty { null }
+        val duration = entry.arguments?.getString("dur").orEmpty().ifEmpty { null }
         val source = VideoSource.fromId(sourceId) ?: VideoSource.BAOFENG
         val detailViewModel: VideoSourceDetailViewModel = viewModel(
             key = "video-source-detail-$sourceId-$videoId",
             factory = missuViewModelFactory {
-                VideoSourceDetailViewModel(videoRepository, historyStore, source, videoId)
+                VideoSourceDetailViewModel(videoRepository, historyStore, source, videoId, duration)
             },
         )
         val detailState by detailViewModel.state.collectAsStateWithLifecycle()
         val isCurrent = backStackEntry.value?.id == entry.id
-        PageSurface(contentInset = false) {
-            VideoSourceDetailScreen(
-                state = detailState,
-                fallbackTitle = title,
-                fallbackCover = cover,
-                isCurrent = isCurrent,
-                onRetry = detailViewModel::load,
-                onSelectEpisode = detailViewModel::selectEpisode,
-                onPositionReport = detailViewModel::reportPosition,
-            )
+        val previousRoute = navController.previousBackStackEntry?.destination?.route
+            ?.substringBefore('?')
+            ?.substringBefore('/')
+        val heroSource = if (previousRoute == TABS_ROUTE || previousRoute.isNullOrEmpty()) {
+            tabRoute.value
+        } else {
+            previousRoute
+        }
+        ProvideHeroVisibility(this, namespace = heroSource) {
+            PageSurface(contentInset = false) {
+                VideoSourceDetailScreen(
+                    source = source,
+                    videoId = videoId,
+                    state = detailState,
+                    fallbackTitle = title,
+                    fallbackCover = cover,
+                    isCurrent = isCurrent,
+                    onRetry = detailViewModel::load,
+                    onSelectEpisode = detailViewModel::selectEpisode,
+                    onPositionReport = detailViewModel::reportPosition,
+                    onDurationAvailable = detailViewModel::reportDuration,
+                )
+            }
         }
     }
 
@@ -1248,21 +1271,20 @@ internal fun NavGraphBuilder.secondaryDestinations(
                     continuousReminderEnabled = settingsState.continuousReminderEnabled,
                     continuousReminderMinutes = settingsState.continuousReminderMinutes,
                     signedIn = authState is AuthUiState.LoggedIn,
-                    onOpen = { id, thumbnail ->
-                        val nonMissav = entries.firstOrNull {
-                            it.id == id && it.sourceId != VideoSource.MISSAV.id
-                        }
-                        if (nonMissav != null) {
+                    onOpen = { id, thumbnail -> onOpenDetail(id, thumbnail, "") },
+                    onOpenHistory = { historyEntry ->
+                        if (historyEntry.sourceId == VideoSource.MISSAV.id) {
+                            onOpenDetail(historyEntry.id, historyEntry.thumbnailUrl, "")
+                        } else {
                             navController.navigate(
                                 videoSourceDetailRoute(
-                                    nonMissav.sourceId,
-                                    nonMissav.id,
-                                    nonMissav.title,
-                                    nonMissav.thumbnailUrl,
+                                    historyEntry.sourceId,
+                                    historyEntry.id,
+                                    historyEntry.title,
+                                    historyEntry.thumbnailUrl,
+                                    historyEntry.duration,
                                 ),
                             )
-                        } else {
-                            onOpenDetail(id, thumbnail, "")
                         }
                     },
                     onOpenList = { onOpenListQuery(it.query, it.title) },
@@ -1461,8 +1483,9 @@ private fun videoSourceDetailRoute(
     videoId: String,
     title: String,
     coverUrl: String?,
+    duration: String? = null,
 ): String = "video-source-detail/${Uri.encode(sourceId)}/${Uri.encode(videoId)}" +
-    "?title=${Uri.encode(title)}&cover=${Uri.encode(coverUrl.orEmpty())}"
+    "?title=${Uri.encode(title)}&cover=${Uri.encode(coverUrl.orEmpty())}&dur=${Uri.encode(duration.orEmpty())}"
 
 /** 统一收藏与历史内容宿主，供独立路由与宽屏「我的」双栏右面板复用。 */
 @Composable
@@ -1646,12 +1669,13 @@ internal fun UnifiedLibraryRouteContent(
             )
         }
         historyStore.recent().forEach { item ->
+            val videoSource = VideoSource.fromId(item.sourceId)
             val itemRoute = if (item.sourceId == VideoSource.MISSAV.id) {
                 videoRoute(item.id, item.thumbnailUrl)
             } else {
-                videoSourceDetailRoute(item.sourceId, item.id, item.title, item.thumbnailUrl)
+                videoSourceDetailRoute(item.sourceId, item.id, item.title, item.thumbnailUrl, item.duration)
             }
-            val sourceLabel = VideoSource.fromId(item.sourceId)?.displayName
+            val sourceLabel = videoSource?.displayName
             val itemSubtitle = listOfNotNull(sourceLabel, item.duration?.takeIf { it.isNotBlank() })
                 .joinToString(" · ")
             add(
@@ -1661,6 +1685,7 @@ internal fun UnifiedLibraryRouteContent(
                     title = item.title,
                     subtitle = itemSubtitle,
                     imageUrl = item.thumbnailUrl,
+                    referer = videoSource?.takeIf { it != VideoSource.MISSAV }?.baseUrl,
                     route = itemRoute,
                     updatedAt = item.updatedAt,
                 ),

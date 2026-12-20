@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,12 +47,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.missu.R
+import app.missu.data.api.SourceConfig
 import app.missu.data.store.HistoryEntry
 import app.missu.data.store.ListHistoryEntry
+import app.missu.data.video.VideoSource
 import app.missu.ui.components.AdaptiveWidths
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.LocalAdaptiveLayout
@@ -64,11 +68,14 @@ import app.missu.ui.components.videoHero
 import app.missu.ui.list.filterLabel
 import app.missu.ui.list.sortLabel
 import coil3.compose.AsyncImage
+import coil3.network.NetworkHeaders
+import coil3.network.httpHeaders
+import coil3.request.ImageRequest
 
 @Composable
 internal fun VideoHistory(
     entries: List<HistoryEntry>,
-    onOpen: (id: String, thumbnail: String?) -> Unit,
+    onOpen: (HistoryEntry) -> Unit,
     state: LazyGridState = rememberLazyGridState(),
 ) {
     if (entries.isEmpty()) {
@@ -94,11 +101,11 @@ internal fun VideoHistory(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                items(items = entries, key = { it.id }) { entry ->
+                items(items = entries, key = { "${it.sourceId}:${it.id}" }) { entry ->
                     HistoryCard(
                         entry = entry,
                         singleColumn = columns == 1,
-                        onClick = { onOpen(entry.id, entry.thumbnailUrl) },
+                        onClick = { onOpen(entry) },
                     )
                 }
             }
@@ -185,17 +192,37 @@ private fun HistoryCard(
     singleColumn: Boolean = LocalVideoListColumns.current == 1,
     onClick: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val source = remember(entry.sourceId) { VideoSource.fromId(entry.sourceId) }
+    val heroKey = if (entry.sourceId == VideoSource.MISSAV.id) entry.id else "${entry.sourceId}:${entry.id}"
+    val imageModel: Any? = remember(entry.thumbnailUrl, source) {
+        val url = entry.thumbnailUrl ?: return@remember null
+        val referer = source?.takeIf { it != VideoSource.MISSAV }?.baseUrl
+        if (referer == null) {
+            url
+        } else {
+            ImageRequest.Builder(context)
+                .data(url)
+                .httpHeaders(
+                    NetworkHeaders.Builder()
+                        .set("User-Agent", SourceConfig.DEFAULT_USER_AGENT)
+                        .set("Referer", referer)
+                        .build(),
+                )
+                .build()
+        }
+    }
     Column(Modifier.clickable(onClick = onClick)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .videoHero(entry.id, MaterialTheme.shapes.medium)
+                .videoHero(heroKey, MaterialTheme.shapes.medium)
                 .clip(MaterialTheme.shapes.medium)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
             AsyncImage(
-                model = entry.thumbnailUrl,
+                model = imageModel,
                 contentDescription = entry.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

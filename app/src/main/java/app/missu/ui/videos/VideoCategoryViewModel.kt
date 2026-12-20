@@ -55,7 +55,7 @@ class VideoCategoryViewModel(
 
     private val _browseFilters = MutableStateFlow<List<VideoFilterGroup>>(emptyList())
     val browseFilters: StateFlow<List<VideoFilterGroup>> = _browseFilters.asStateFlow()
-    private var browseSelection = emptyMap<String, String>()
+    private var browseSelection = store.filtersFor(_source.value)
 
     private val _searchState = MutableStateFlow<VideoSourceListUiState>(VideoSourceListUiState.Empty)
     val searchState: StateFlow<VideoSourceListUiState> = _searchState.asStateFlow()
@@ -99,7 +99,7 @@ class VideoCategoryViewModel(
         cancelSearch()
         store.setSource(category, value)
         _source.value = value
-        browseSelection = emptyMap()
+        browseSelection = store.filtersFor(value)
         _browseFilters.value = emptyList()
         _refreshing.value = false
         _listState.value = VideoSourceListUiState.Loading
@@ -112,6 +112,7 @@ class VideoCategoryViewModel(
     fun setBrowseFilter(group: String, option: String) {
         if (browseSelection[group] == option) return
         browseSelection = browseSelection + (group to option)
+        store.setFilters(_source.value, browseSelection)
         _browseFilters.value = _browseFilters.value.map {
             if (it.id == group) it.copy(selected = option) else it
         }
@@ -137,7 +138,7 @@ class VideoCategoryViewModel(
         cancelSearch()
         store.setSource(category, value)
         _source.value = value
-        browseSelection = emptyMap()
+        browseSelection = store.filtersFor(value)
         _browseFilters.value = emptyList()
         _listState.value = VideoSourceListUiState.Loading
         _searchScope.value = VideoSearchScope.CURRENT

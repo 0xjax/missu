@@ -21,8 +21,10 @@ internal fun isForward(
 }
 
 internal fun involvesDetail(initial: NavBackStackEntry, target: NavBackStackEntry): Boolean =
-    initial.destination.route?.startsWith("detail/") == true ||
-        target.destination.route?.startsWith("detail/") == true
+    initial.destination.route.isVideoDetailRoute() || target.destination.route.isVideoDetailRoute()
+
+private fun String?.isVideoDetailRoute(): Boolean =
+    this != null && (startsWith("detail/") || startsWith("video-source-detail/"))
 
 private object PopMotion {
     const val TOTAL_MS = 300

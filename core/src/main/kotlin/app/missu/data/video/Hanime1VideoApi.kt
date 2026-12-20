@@ -1,6 +1,8 @@
 package app.missu.data.video
 
 import app.missu.data.comic.ComicHttpClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -35,9 +37,12 @@ class Hanime1VideoApi(
             .build()
             .toString()
         val html = client.get(url, referer = source.baseUrl)
-        val doc = Jsoup.parse(html, url)
-        val items = parseCards(doc)
-        val hasNext = doc.selectFirst("a[rel=next], .pagination a[href*=page=${page + 1}]") != null
+        val (items, hasNext) = withContext(Dispatchers.Default) {
+            val doc = Jsoup.parse(html, url)
+            val parsed = parseCards(doc)
+            val next = doc.selectFirst("a[rel=next], .pagination a[href*=page=${page + 1}]") != null
+            parsed to next
+        }
         return VideoSourcePage(
             items = items,
             nextPage = if (items.isNotEmpty() && hasNext) page + 1 else null,
@@ -67,9 +72,12 @@ class Hanime1VideoApi(
             .build()
             .toString()
         val html = client.get(url, referer = source.baseUrl)
-        val doc = Jsoup.parse(html, url)
-        val items = parseCards(doc)
-        val hasNext = doc.selectFirst("a[rel=next], .pagination a[href*=page=${page + 1}]") != null
+        val (items, hasNext) = withContext(Dispatchers.Default) {
+            val doc = Jsoup.parse(html, url)
+            val parsed = parseCards(doc)
+            val next = doc.selectFirst("a[rel=next], .pagination a[href*=page=${page + 1}]") != null
+            parsed to next
+        }
         return VideoSourcePage(
             items = items,
             nextPage = if (items.isNotEmpty() && hasNext) page + 1 else null,
@@ -79,52 +87,67 @@ class Hanime1VideoApi(
     override suspend fun getDetail(id: String): VideoSourceDetail {
         val watchUrl = "${source.baseUrl}/watch?v=$id"
         val html = client.get(watchUrl, referer = source.baseUrl)
-        val doc = Jsoup.parse(html, watchUrl)
-        val titleEl = doc.selectFirst("h3#shareBtn-title, h1, meta[property=og:title]")
-        val title = when {
-            titleEl == null -> id
-            titleEl.tagName() == "meta" -> titleEl.attr("content")
-            else -> titleEl.text()
-        }.trim().ifBlank { id }
-        val cover = doc.selectFirst("video#player")?.attr("poster")?.takeIf { it.startsWith("http") }
-            ?: doc.selectFirst("meta[property=og:image]")?.attr("content")?.takeIf { it.startsWith("http") }
-        val descEl = doc.selectFirst(".video-description-panel .caption, meta[property=og:description]")
-        val description = when {
-            descEl == null -> null
-            descEl.tagName() == "meta" -> descEl.attr("content")
-            else -> descEl.text()
-        }?.trim()?.takeIf { it.isNotEmpty() }
+        return withContext(Dispatchers.Default) {
+            val doc = Jsoup.parse(html, watchUrl)
+            val titleEl = doc.selectFirst("h3#shareBtn-title, h1, meta[property=og:title]")
+            val title = when {
+                titleEl == null -> id
+                titleEl.tagName() == "meta" -> titleEl.attr("content")
+                else -> titleEl.text()
+            }.trim().ifBlank { id }
+            val cover = doc.selectFirst("video#player")?.attr("poster")?.takeIf { it.startsWith("http") }
+                ?: doc.selectFirst("meta[property=og:image]")?.attr("content")?.takeIf { it.startsWith("http") }
+            val descEl = doc.selectFirst(".video-description-panel .caption, meta[property=og:description]")
+            val description = when {
+                descEl == null -> null
+                descEl.tagName() == "meta" -> descEl.attr("content")
+                else -> descEl.text()
+            }?.trim()?.takeIf { it.isNotEmpty() }
 
-        val sources = doc.select("video source[src]").mapNotNull { el ->
-            val src = el.attr("src").trim()
-            if (!src.startsWith("http")) return@mapNotNull null
-            val quality = el.attr("size").toIntOrNull() ?: 0
-            src to quality
-        }.sortedByDescending { it.second }
-        val streamUrl = sources.firstOrNull()?.first
-            ?: MP4_FALLBACK_REGEX.find(html)?.value
+            val sources = doc.select("video source[src]").mapNotNull { el ->
+                val src = el.attr("src").trim()
+                if (!src.startsWith("http")) return@mapNotNull null
+                val quality = el.attr("size").toIntOrNull() ?: 0
+                src to quality
+            }.sortedByDescending { it.second }
+                .distinctBy { (src, size) -> if (size > 0) "${size}p" else src }
+            val qualities = sources.mapNotNull { (src, size) ->
+                val label = size.takeIf { it > 0 }?.let { "${it}p" } ?: return@mapNotNull null
+                VideoQualityOption(label = label, url = src)
+            }
+            val streamUrl = sources.firstOrNull()?.first
+                ?: MP4_FALLBACK_REGEX.find(html)?.value
 
-        val tags = doc.select("a.single-video-tag, .single-video-tag a")
-            .map { it.text().trim() }
-            .filter { it.isNotEmpty() }
-            .distinct()
-            .take(10)
-        val metadata = buildList {
-            sources.firstOrNull()?.second?.takeIf { it > 0 }?.let { add("画质" to "${it}p") }
-            if (tags.isNotEmpty()) add("标签" to tags.joinToString(" · "))
-            add("来源" to "Hanime1")
+            val tags = doc.select("a.single-video-tag, .single-video-tag a")
+                .map { it.text().trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .take(10)
+            val metadata = buildList {
+                if (qualities.isNotEmpty()) {
+                    add("画质" to qualities.joinToString(" / ") { it.label })
+                }
+                if (tags.isNotEmpty()) add("标签" to tags.joinToString(" · "))
+                add("来源" to "Hanime1")
+            }
+
+            VideoSourceDetail(
+                source = source,
+                id = id,
+                title = title,
+                coverUrl = cover,
+                coverReferer = source.baseUrl,
+                description = description,
+                metadata = metadata,
+                playback = streamUrl?.let {
+                    VideoPlayback(
+                        url = it,
+                        referer = watchUrl,
+                        qualities = qualities,
+                    )
+                },
+            )
         }
-
-        return VideoSourceDetail(
-            source = source,
-            id = id,
-            title = title,
-            coverUrl = cover,
-            coverReferer = source.baseUrl,
-            description = description,
-            metadata = metadata,
-            playback = streamUrl?.let { VideoPlayback(url = it, referer = watchUrl) },
-        )
     }
 
     private fun parseCards(doc: Document): List<VideoCardItem> {

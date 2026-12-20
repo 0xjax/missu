@@ -415,12 +415,16 @@ private const val DragCancelMs = 180
  * NOTE: 时长不在这里重复——播放器控件条右侧已经显示总时长，两处一样的信息。
  */
 @Composable
-private fun DetailTitle(detail: VideoDetail, interactionEnabled: Boolean = true) {
-    var expanded by rememberSaveable(detail.id) { mutableStateOf(false) }
-    var overflowing by remember(detail.id) { mutableStateOf(false) }
+internal fun ExpandableDetailTitle(
+    titleKey: String,
+    title: String,
+    interactionEnabled: Boolean = true,
+) {
+    var expanded by rememberSaveable(titleKey) { mutableStateOf(false) }
+    var overflowing by remember(titleKey) { mutableStateOf(false) }
     val label = stringResource(if (expanded) R.string.detail_collapse else R.string.detail_expand)
     Text(
-        text = detail.title,
+        text = title,
         style = MaterialTheme.typography.titleMedium,
         maxLines = if (expanded) Int.MAX_VALUE else 3,
         overflow = TextOverflow.Ellipsis,
@@ -442,6 +446,15 @@ private fun DetailTitle(detail: VideoDetail, interactionEnabled: Boolean = true)
                     Modifier
                 },
             ),
+    )
+}
+
+@Composable
+private fun DetailTitle(detail: VideoDetail, interactionEnabled: Boolean = true) {
+    ExpandableDetailTitle(
+        titleKey = detail.id,
+        title = detail.title,
+        interactionEnabled = interactionEnabled,
     )
 }
 
@@ -776,7 +789,7 @@ private fun DetailActionHeader(
 }
 
 @Composable
-private fun SeekControlPanel(
+internal fun SeekControlPanel(
     onSeekBy: ((Long) -> Unit)?,
     interactionsEnabled: Boolean,
 ) {

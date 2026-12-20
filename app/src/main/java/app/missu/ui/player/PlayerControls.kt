@@ -110,6 +110,7 @@ import androidx.media3.ui.compose.state.rememberProgressStateWithTickInterval
 import app.missu.R
 import app.missu.data.api.SourceConfig
 import app.missu.data.model.SeekPreviewSpec
+import app.missu.data.video.VideoQualityOption
 import app.missu.ui.components.MissuBottomSheet
 import coil3.compose.rememberAsyncImagePainter
 import coil3.network.NetworkHeaders
@@ -704,6 +705,9 @@ fun PlayerSettingsSheet(
     onFillChange: (Boolean) -> Unit,
     autoplay: Boolean,
     onAutoplayChange: (Boolean) -> Unit,
+    qualities: List<VideoQualityOption> = emptyList(),
+    selectedQualityUrl: String = "",
+    onQualityChange: (String) -> Unit = {},
 ) {
     // 一个抽屉、两级内容。切换只做「共享轴 X」：水平滑 1/10 屏宽 + 交叉淡入淡出，
     // 规范从 `MaterialTheme.motionScheme` 取（不写死时长，见 md3e 的动效规则）。
@@ -740,6 +744,15 @@ fun PlayerSettingsSheet(
                         Column(Modifier.fillMaxSize()) {
                             when (section) {
                                 PlayerSection.Root -> {
+                                    if (qualities.size > 1) {
+                                        val currentQuality = qualities.firstOrNull { it.url == selectedQualityUrl }
+                                            ?: qualities.first()
+                                        PlayerSettingRow(
+                                            label = stringResource(R.string.player_quality),
+                                            value = currentQuality.label,
+                                            onClick = { level = PlayerSection.Quality },
+                                        )
+                                    }
                                     PlayerSettingRow(
                                         label = stringResource(R.string.player_speed),
                                         value = formatSpeed(speed),
@@ -760,6 +773,23 @@ fun PlayerSettingsSheet(
                                         label = stringResource(R.string.settings_autoplay),
                                         checked = autoplay,
                                         onCheckedChange = onAutoplayChange,
+                                    )
+                                }
+
+                                PlayerSection.Quality -> {
+                                    PlayerSectionHeader(
+                                        title = stringResource(R.string.player_quality),
+                                        onBack = { level = PlayerSection.Root },
+                                    )
+                                    OptionChips(
+                                        options = qualities.map { it.url to it.label },
+                                        selected = selectedQualityUrl,
+                                        onSelect = {
+                                            onQualityChange(it)
+                                            onDismiss()
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(),
+                                        modifier = Modifier.fillMaxWidth(),
                                     )
                                 }
 
@@ -807,7 +837,7 @@ fun PlayerSettingsSheet(
 }
 
 /** 设置面板的层级。一级只列项目，二级才给选项。 */
-private enum class PlayerSection { Root, Speed, Aspect }
+private enum class PlayerSection { Root, Quality, Speed, Aspect }
 
 /** 一级的一行：标签 + 当前值 + 右边箭头（表示"点进去"）。 */
 @Composable

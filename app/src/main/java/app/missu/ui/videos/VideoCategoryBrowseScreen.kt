@@ -50,6 +50,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -80,7 +81,9 @@ import app.missu.ui.components.PageStateTransition
 import app.missu.ui.components.ScrollableCategoryHost
 import app.missu.ui.components.adaptiveVideoColumns
 import app.missu.ui.components.coverRim
+import app.missu.ui.components.heroKeyFor
 import app.missu.ui.components.pressScale
+import app.missu.ui.components.videoHero
 import app.missu.ui.list.ToolbarOptionsButton
 import app.missu.ui.list.ToolbarOptionsSheet
 import app.missu.ui.list.ToolbarRadioGroup
@@ -165,6 +168,7 @@ fun VideoSourceBrowseScreen(
                     modifier = Modifier.fillMaxSize().searchGlassSource(),
                 ) {
                     VideoSourceListBody(
+                        source = source,
                         state = state,
                         onRetry = onRefresh,
                         onLoadMore = onLoadMore,
@@ -258,6 +262,7 @@ fun VideoSourceBrowseScreen(
 
 @Composable
 private fun VideoSourceListBody(
+    source: VideoSource,
     state: VideoSourceListUiState,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
@@ -327,7 +332,12 @@ private fun VideoSourceListBody(
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             items(current.items, key = { it.id }) { item ->
-                                VideoSourceCard(item = item, onClick = { onOpen(item) })
+                                VideoSourceCard(
+                                    source = source,
+                                    item = item,
+                                    singleColumn = columns == 1,
+                                    onClick = { onOpen(item) },
+                                )
                             }
                             item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
                                 LoadMoreFooter(current.nextPage, current.more, onLoadMore)
@@ -423,7 +433,12 @@ private fun VideoSourceSearchResults(
                                 items = srcState.items.take(columns * 2),
                                 key = { "${src.id}:${it.id}" },
                             ) { item ->
-                                VideoSourceCard(item = item, onClick = { onOpen(src, item) })
+                                VideoSourceCard(
+                                    source = src,
+                                    item = item,
+                                    singleColumn = columns == 1,
+                                    onClick = { onOpen(src, item) },
+                                )
                             }
                         }
                     }
@@ -431,6 +446,7 @@ private fun VideoSourceSearchResults(
             }
         } else {
             VideoSourceListBody(
+                source = source,
                 state = state,
                 onRetry = onRetry,
                 onLoadMore = onLoadMore,
@@ -491,7 +507,9 @@ private fun VideoSourceSearchResults(
 
 @Composable
 private fun VideoSourceCard(
+    source: VideoSource,
     item: VideoCardItem,
+    singleColumn: Boolean = LocalVideoListColumns.current == 1,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -520,6 +538,7 @@ private fun VideoSourceCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
+                .videoHero(heroKeyFor("", "${source.id}:${item.id}"), shape)
                 .clip(shape)
                 .coverRim(shape)
                 .background(MaterialTheme.colorScheme.surfaceContainer),
@@ -538,6 +557,17 @@ private fun VideoSourceCard(
             }
             val tagText = item.duration ?: item.badge
             if (!tagText.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(34.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f)),
+                            ),
+                        ),
+                )
                 Surface(
                     shape = RoundedCornerShape(6.dp),
                     color = Color.Black.copy(alpha = 0.72f),
@@ -557,10 +587,15 @@ private fun VideoSourceCard(
         }
         Text(
             text = item.title,
-            style = MaterialTheme.typography.bodyMedium,
+            style = if (singleColumn) {
+                MaterialTheme.typography.bodyLarge
+            } else {
+                MaterialTheme.typography.bodySmall
+            },
+            color = MaterialTheme.colorScheme.onBackground,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = 6.dp),
         )
         item.subtitle?.takeIf { it.isNotBlank() }?.let { subtitle ->
             Text(

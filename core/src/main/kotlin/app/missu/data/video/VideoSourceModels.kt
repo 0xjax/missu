@@ -182,9 +182,15 @@ data class VideoEpisode(
     val playbackUrl: String? = null,
 )
 
+data class VideoQualityOption(
+    val label: String,
+    val url: String,
+)
+
 data class VideoPlayback(
     val url: String,
     val referer: String? = null,
+    val qualities: List<VideoQualityOption> = emptyList(),
 )
 
 data class VideoSourceDetail(
@@ -193,6 +199,7 @@ data class VideoSourceDetail(
     val title: String,
     val coverUrl: String? = null,
     val coverReferer: String? = null,
+    val duration: String? = null,
     val description: String? = null,
     val metadata: List<Pair<String, String>> = emptyList(),
     val episodes: List<VideoEpisode> = emptyList(),

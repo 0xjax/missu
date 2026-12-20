@@ -33,15 +33,22 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import app.missu.R
+import app.missu.data.api.SourceConfig
+import app.missu.data.model.SeekPreviewSpec
+import app.missu.data.video.VideoQualityOption
 import app.missu.ui.components.LocalNavAnimatedVisibilityScope
 import app.missu.ui.components.videoHero
 import app.missu.ui.player.ExoVideoPlayer
 import coil3.compose.AsyncImage
+import coil3.network.NetworkHeaders
+import coil3.network.httpHeaders
+import coil3.request.ImageRequest
 import kotlinx.coroutines.delay
 
 private const val POSTER_FADE_MS = 200
@@ -69,7 +76,66 @@ fun DetailHero(
     heroShape: Shape = RectangleShape,
 ) {
     val detail = (state as? DetailUiState.Content)?.detail
-    val playbackUrl = detail?.playbackUrl
+    VideoPlayerHero(
+        loaded = detail != null,
+        playbackUrl = detail?.playbackUrl,
+        poster = poster,
+        posterContentDescription = detail?.title,
+        heroKey = heroKey,
+        isCurrent = isCurrent,
+        fullscreen = fullscreen,
+        startPositionMs = startPositionMs,
+        onPositionReport = onPositionReport,
+        onPlayerAvailable = onPlayerAvailable,
+        onToggleFullscreen = onToggleFullscreen,
+        modifier = modifier,
+        seekPreview = detail?.seekPreview,
+        dragProgress = dragProgress,
+        playerWidth = playerWidth,
+        heroShape = heroShape,
+    )
+}
+
+/** 通用视频详情头：MissAV 与多源视频详情页共用首帧封面渐隐、延迟加载环与返回防黑屏。 */
+@Composable
+fun VideoPlayerHero(
+    loaded: Boolean,
+    playbackUrl: String?,
+    poster: String?,
+    heroKey: String,
+    isCurrent: Boolean,
+    fullscreen: Boolean,
+    startPositionMs: Long,
+    onPositionReport: (Long) -> Unit,
+    onPlayerAvailable: (Player?) -> Unit,
+    onToggleFullscreen: () -> Unit,
+    modifier: Modifier = Modifier,
+    playbackReferer: String? = SourceConfig.BASE_URL + "/",
+    qualities: List<VideoQualityOption> = emptyList(),
+    seekPreview: SeekPreviewSpec? = null,
+    posterReferer: String? = null,
+    posterContentDescription: String? = null,
+    onDurationAvailable: ((Long) -> Unit)? = null,
+    dragProgress: Float = 0f,
+    playerWidth: Dp? = null,
+    heroShape: Shape = RectangleShape,
+) {
+    val context = LocalContext.current
+    val posterModel: Any? = remember(poster, posterReferer) {
+        when {
+            poster == null -> null
+            posterReferer.isNullOrBlank() -> poster
+            else -> ImageRequest.Builder(context)
+                .data(poster)
+                .httpHeaders(
+                    NetworkHeaders.Builder()
+                        .set("User-Agent", SourceConfig.DEFAULT_USER_AGENT)
+                        .set("Referer", posterReferer)
+                        .build(),
+                )
+                .build()
+        }
+    }
 
     // CRITICAL: 状态只能按 heroKey 取 remember；playbackUrl 到达时重建会让正在运行的动画失效。
     var revealed by remember(heroKey) { mutableStateOf(false) }
@@ -79,7 +145,7 @@ fun DetailHero(
         label = "posterFade",
     )
 
-    val pending = detail == null || (playbackUrl != null && !revealed)
+    val pending = !loaded || (playbackUrl != null && !revealed)
     var showProgress by remember { mutableStateOf(false) }
     LaunchedEffect(pending) {
         if (!pending) {
@@ -131,13 +197,16 @@ fun DetailHero(
         if (playbackUrl != null) {
             ExoVideoPlayer(
                 url = playbackUrl,
+                referer = playbackReferer,
+                qualities = qualities,
                 modifier = Modifier.fillMaxSize().alpha(if (leaving) 0f else 1f),
                 active = isCurrent,
                 isFullscreen = fullscreen,
                 onToggleFullscreen = onToggleFullscreen,
                 initialPositionMs = startPositionMs,
-                seekPreview = detail.seekPreview,
+                seekPreview = seekPreview,
                 onPositionReport = onPositionReport,
+                onDurationAvailable = onDurationAvailable,
                 onPlayerAvailable = onPlayerAvailable,
                 onFirstFrameRendered = { revealed = true },
                 onPlaybackFailed = { revealed = true },
@@ -149,7 +218,7 @@ fun DetailHero(
                 .fillMaxSize()
                 .videoHero(heroKey, if (fullscreen) RectangleShape else heroShape)
                 .then(
-                    if (poster == null) {
+                    if (posterModel == null) {
                         Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     } else {
                         Modifier
@@ -157,17 +226,17 @@ fun DetailHero(
                 ),
         ) {
             // 两层静态图交叉淡入，避免逐帧重建 RenderEffect。
-            if (poster != null && sharpAlpha > 0.01f) {
+            if (posterModel != null && sharpAlpha > 0.01f) {
                 AsyncImage(
-                    model = poster,
-                    contentDescription = detail?.title,
+                    model = posterModel,
+                    contentDescription = posterContentDescription,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().alpha(sharpAlpha),
                 )
             }
-            if (poster != null && softAlpha > 0.01f) {
+            if (posterModel != null && softAlpha > 0.01f) {
                 AsyncImage(
-                    model = poster,
+                    model = posterModel,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -202,7 +271,7 @@ fun DetailHero(
             }
         }
 
-        if (playbackUrl == null && detail != null) {
+        if (playbackUrl == null && loaded) {
             Text(
                 text = stringResource(R.string.detail_no_playback),
                 style = MaterialTheme.typography.bodyMedium,

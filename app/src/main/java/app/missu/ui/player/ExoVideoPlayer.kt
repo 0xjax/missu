@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -49,6 +50,7 @@ import app.missu.data.api.LocalAppDependencies
 import app.missu.data.api.SourceConfig
 import app.missu.data.model.SeekPreviewSpec
 import app.missu.data.store.SettingsStore
+import app.missu.data.video.VideoQualityOption
 import kotlin.math.abs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -108,7 +110,9 @@ fun ExoVideoPlayer(
     initialPositionMs: Long = 0L,
     seekPreview: SeekPreviewSpec? = null,
     referer: String? = SourceConfig.BASE_URL + "/",
+    qualities: List<VideoQualityOption> = emptyList(),
     onPositionReport: ((Long) -> Unit)? = null,
+    onDurationAvailable: ((Long) -> Unit)? = null,
     onPlayerAvailable: (Player?) -> Unit = {},
     // NOTE: 第一帧真正出画。上层（详情页）要靠它决定什么时候撤掉封面：
     // 在它之前容器里必须一直有画面，否则"长大到位"的封面会凭空消失一下。
@@ -123,6 +127,9 @@ fun ExoVideoPlayer(
     var autoplay by remember { mutableStateOf(settings.autoplay()) }
 
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var activeUrl by remember(url, qualities) { mutableStateOf(url) }
+    var pendingSeekMs by remember(url, qualities) { mutableLongStateOf(initialPositionMs) }
+    var desiredPlayWhenReady by remember(url, qualities) { mutableStateOf(autoplay) }
     var controlsVisible by remember(url) { mutableStateOf(!autoplay) }
     var seekDragging by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
@@ -160,10 +167,20 @@ fun ExoVideoPlayer(
     val notifyFirstFrame = rememberUpdatedState { onFirstFrameRendered() }
     val notifyPlaybackFailed = rememberUpdatedState { onPlaybackFailed() }
     val notifyPlayerAvailable = rememberUpdatedState(onPlayerAvailable)
+    val notifyDuration = rememberUpdatedState(onDurationAvailable)
 
     DisposableEffect(player) {
         notifyPlayerAvailable.value(player)
         val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) {
+                    val durationMs = player.duration
+                    if (durationMs != C.TIME_UNSET && durationMs > 0L) {
+                        notifyDuration.value?.invoke(durationMs)
+                    }
+                }
+            }
+
             override fun onIsPlayingChanged(playing: Boolean) {
                 // WARNING: seek 窗口内播放器报的 paused 是加载、不是用户暂停——忽略它，
                 // 否则双击快进快退时播放键会闪一下 ▶（对齐 legacy 的 seekingRef）。
@@ -175,6 +192,10 @@ fun ExoVideoPlayer(
 
             override fun onRenderedFirstFrame() {
                 ready = true
+                val durationMs = player.duration
+                if (durationMs != C.TIME_UNSET && durationMs > 0L) {
+                    notifyDuration.value?.invoke(durationMs)
+                }
                 notifyFirstFrame.value()
             }
 
@@ -195,13 +216,13 @@ fun ExoVideoPlayer(
 
     // NOTE: 自动播放关掉时仍然 `prepare()`——首帧与初始控件照常显示，只是停在暂停态；
     // 自动播放时初始控件隐藏，避免进入页面后调节进度时持续遮挡画面。
-    LaunchedEffect(url) {
+    LaunchedEffect(player, activeUrl) {
         errorMessage = null
-        player.setMediaItem(MediaItem.fromUri(url))
+        player.setMediaItem(MediaItem.fromUri(activeUrl))
         player.prepare()
-        // 继续播放：接着上次的位置。
-        if (initialPositionMs > 0) player.seekTo(initialPositionMs)
-        player.playWhenReady = autoplay
+        // 继续播放或切画质续播：接着上次的位置。
+        if (pendingSeekMs > 0) player.seekTo(pendingSeekMs)
+        player.playWhenReady = desiredPlayWhenReady
     }
 
     LaunchedEffect(player) {
@@ -378,10 +399,21 @@ fun ExoVideoPlayer(
                 speed = speed,
                 fill = fillScreen,
                 autoplay = autoplay,
+                qualities = qualities,
+                selectedQualityUrl = activeUrl,
+                onQualityChange = { nextUrl ->
+                    if (nextUrl != activeUrl) {
+                        pendingSeekMs = player.currentPosition.coerceAtLeast(0L)
+                        desiredPlayWhenReady = player.playWhenReady
+                        activeUrl = nextUrl
+                    }
+                    settingsOpen = false
+                },
                 onDismiss = { settingsOpen = false },
                 onSpeedChange = ::applySpeed,
                 onAutoplayChange = { value ->
                     autoplay = value
+                    desiredPlayWhenReady = value
                     settings.setAutoplay(value)
                     player.playWhenReady = value
                 },

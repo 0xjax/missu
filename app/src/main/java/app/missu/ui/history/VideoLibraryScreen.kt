@@ -64,6 +64,7 @@ fun VideoLibraryScreen(
     continuousReminderMinutes: Int,
     signedIn: Boolean,
     onOpen: (id: String, thumbnail: String?) -> Unit,
+    onOpenHistory: (HistoryEntry) -> Unit,
     onOpenList: (ListHistoryEntry) -> Unit,
     onToggleListPin: (ListHistoryEntry) -> Unit,
     onClearVideos: () -> Unit,
@@ -229,7 +230,7 @@ fun VideoLibraryScreen(
                 onLoadMore = onSavedLoadMore,
                 onOpen = onOpen,
             )
-            1 -> VideoHistory(entries = entries, onOpen = onOpen)
+            1 -> VideoHistory(entries = entries, onOpen = onOpenHistory)
             2 -> ListHistory(
                 entries = listEntries,
                 onOpen = onOpenList,

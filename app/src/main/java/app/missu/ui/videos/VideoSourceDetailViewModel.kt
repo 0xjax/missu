@@ -33,9 +33,13 @@ class VideoSourceDetailViewModel(
     private val history: HistoryStore,
     private val source: VideoSource,
     private val videoId: String,
+    fallbackDuration: String? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow<VideoSourceDetailUiState>(VideoSourceDetailUiState.Loading)
     val state: StateFlow<VideoSourceDetailUiState> = _state.asStateFlow()
+
+    private var knownDuration: String? = fallbackDuration?.takeIf { it.isNotBlank() }
+    private var lastReportedPositionMs: Long = 0L
 
     init {
         load()
@@ -47,6 +51,7 @@ class VideoSourceDetailViewModel(
         viewModelScope.launch {
             runCatching { api.getDetail(videoId) }
                 .onSuccess { detail ->
+                    detail.duration?.takeIf { it.isNotBlank() }?.let { knownDuration = it }
                     val saved = history.get(videoId, source.id)
                     val activeEpisode = detail.episodes.firstOrNull { it.id == saved?.episodeId }
                         ?: detail.episodes.firstOrNull()
@@ -57,13 +62,13 @@ class VideoSourceDetailViewModel(
                     } else {
                         0L
                     }
+                    lastReportedPositionMs = startMs
                     _state.value = VideoSourceDetailUiState.Content(
                         detail = detail,
                         activeEpisode = activeEpisode,
                         playback = playback,
                         startPositionMs = startMs,
                     )
-                    recordHistory(detail, activeEpisode, startMs)
                 }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
@@ -79,17 +84,31 @@ class VideoSourceDetailViewModel(
         viewModelScope.launch {
             val resolved = runCatching { api.resolveEpisode(videoId, episode) }.getOrNull()
                 ?: episode.playbackUrl?.let { VideoPlayback(it, current.playback?.referer) }
+            knownDuration = null
+            lastReportedPositionMs = 0L
             _state.value = current.copy(
                 activeEpisode = episode,
                 playback = resolved,
                 startPositionMs = 0L,
             )
-            recordHistory(current.detail, episode, 0L)
+        }
+    }
+
+    fun reportDuration(durationMs: Long) {
+        if (durationMs <= 0L) return
+        val formatted = formatDurationMs(durationMs)
+        if (knownDuration == formatted) return
+        knownDuration = formatted
+        val current = _state.value as? VideoSourceDetailUiState.Content ?: return
+        if (lastReportedPositionMs > 0L) {
+            recordHistory(current.detail, current.activeEpisode, lastReportedPositionMs)
         }
     }
 
     fun reportPosition(positionMs: Long) {
+        if (positionMs <= 0L) return
         val current = _state.value as? VideoSourceDetailUiState.Content ?: return
+        lastReportedPositionMs = positionMs
         recordHistory(current.detail, current.activeEpisode, positionMs)
     }
 
@@ -99,12 +118,24 @@ class VideoSourceDetailViewModel(
                 id = detail.id,
                 title = detail.title,
                 thumbnailUrl = detail.coverUrl,
-                duration = episode?.title,
+                duration = knownDuration ?: episode?.title,
                 positionMs = positionMs,
                 updatedAt = System.currentTimeMillis(),
                 sourceId = source.id,
                 episodeId = episode?.id,
             ),
         )
+    }
+
+    private fun formatDurationMs(durationMs: Long): String {
+        val totalSeconds = (durationMs / 1000L).coerceAtLeast(0L)
+        val hours = totalSeconds / 3600L
+        val minutes = (totalSeconds % 3600L) / 60L
+        val seconds = totalSeconds % 60L
+        return if (hours > 0L) {
+            "%d:%02d:%02d".format(hours, minutes, seconds)
+        } else {
+            "%02d:%02d".format(minutes, seconds)
+        }
     }
 }
