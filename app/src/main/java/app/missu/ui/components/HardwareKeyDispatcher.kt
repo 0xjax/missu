@@ -3,8 +3,9 @@ package app.missu.ui.components
 import android.view.KeyEvent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.remember
 
 /**
  * Activity 级物理键盘事件分发器（面向 scrcpy 键鼠与外接键盘场景）。
@@ -34,8 +35,9 @@ class HardwareKeyDispatcher {
     }
 
     fun dispatch(event: KeyEvent): Boolean {
-        for (index in entries.lastIndex downTo 0) {
-            if (entries[index].handler(event)) return true
+        val snapshot = entries.toList()
+        for (index in snapshot.lastIndex downTo 0) {
+            if (snapshot[index].handler(event)) return true
         }
         return false
     }
@@ -50,11 +52,19 @@ fun HardwareKeyHandler(
     onKeyEvent: (KeyEvent) -> Boolean,
 ) {
     val dispatcher = LocalHardwareKeyDispatcher.current ?: return
-    val currentHandler = rememberUpdatedState(onKeyEvent)
+    val holder = remember { HandlerHolder(onKeyEvent) }
+    // CRITICAL: 不使用 rememberUpdatedState(onKeyEvent)——它底层用 structuralEqualityPolicy()，
+    // 而 Kotlin 局部函数引用（FunctionReferenceImpl）的 equals() 不比较捕获变量，会导致切集重建
+    // player 或状态变更后旧 handler 永不更新。改用无等值比较的普通引用在每次提交重组后同步。
+    SideEffect { holder.handler = onKeyEvent }
     DisposableEffect(dispatcher, enabled) {
         if (!enabled) return@DisposableEffect onDispose {}
         val token = Any()
-        dispatcher.register(token) { event -> currentHandler.value(event) }
+        dispatcher.register(token) { event -> holder.handler(event) }
         onDispose { dispatcher.unregister(token) }
     }
 }
+
+private class HandlerHolder(
+    var handler: (KeyEvent) -> Boolean,
+)

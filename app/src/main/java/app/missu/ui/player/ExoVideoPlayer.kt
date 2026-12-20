@@ -81,6 +81,9 @@ private const val SEEK_HINT_MS = 700L
 /** seek 之后的静默窗口：这段时间内不认播放器报的 paused（legacy 是 600ms）。 */
 private const val SEEK_SETTLE_MS = 600L
 
+/** 长按方向键连续快进时的合批间隔，避免高频取消网络分段请求。 */
+private const val SEEK_REPEAT_COALESCE_MS = 120L
+
 /**
  * 中间那块「无双击语义」的区域占比（居中，左右各占剩下的部分做 seek）。
  *
@@ -173,8 +176,11 @@ fun ExoVideoPlayer(
             .setSeekBackIncrementMs(SEEK_STEP_MS)
             .setSeekForwardIncrementMs(SEEK_STEP_MS)
             .build()
-            // 播放参数挂在 player 实例上：在这里设一次，之后换集/重试都还在。
-            .apply { setPlaybackSpeed(initialSpeed) }
+            // 播放参数挂在 player 实例上：切集重建时延续当前倍速与静音态。
+            .apply {
+                setPlaybackSpeed(speed)
+                volume = if (muted) 0f else 1f
+            }
     }
 
     // 观看进度上报：每 5 秒一次 + 退出时一次，交给历史存储。
@@ -300,10 +306,16 @@ fun ExoVideoPlayer(
     val scope = rememberCoroutineScope()
     var seekHintSeconds by remember { mutableStateOf<Int?>(null) }
     var statusHint by remember { mutableStateOf<String?>(null) }
-    val tapState = remember { TapState() }
+    val tapState = remember(player, activeUrl) { TapState() }
     var toggleJob by remember { mutableStateOf<Job?>(null) }
     var hintJob by remember { mutableStateOf<Job?>(null) }
+    var seekCommitJob by remember { mutableStateOf<Job?>(null) }
     var statusHintJob by remember { mutableStateOf<Job?>(null) }
+
+    LaunchedEffect(player, activeUrl) {
+        seekCommitJob?.cancel()
+        seekCommitJob = null
+    }
 
     fun showStatusHint(text: String) {
         statusHint = text
@@ -314,35 +326,46 @@ fun ExoVideoPlayer(
         }
     }
 
-    fun seekByDeltaSeconds(deltaSeconds: Int) {
-        val now = System.currentTimeMillis()
-        seekingUntil = now + SEEK_SETTLE_MS
-        val target = (player.currentPosition + deltaSeconds * 1_000L).coerceAtLeast(0L)
-        player.seekTo(target)
-        tapState.seekTotal = 0
-        tapState.seekDirection = 0
-        seekHintSeconds = deltaSeconds
-        hintJob?.cancel()
-        hintJob = scope.launch {
-            delay(SEEK_HINT_MS)
-            seekHintSeconds = null
+    fun clampTargetPositionMs(rawMs: Long): Long {
+        val durationMs = player.duration
+        return if (durationMs != C.TIME_UNSET && durationMs > 0L) {
+            rawMs.coerceIn(0L, durationMs)
+        } else {
+            rawMs.coerceAtLeast(0L)
         }
     }
 
-    fun seekStep(direction: Int) {
+    fun seekByDeltaSeconds(deltaSeconds: Int, coalesce: Boolean = false) {
+        if (deltaSeconds == 0) return
+        val direction = if (deltaSeconds > 0) 1 else -1
         val now = System.currentTimeMillis()
-        tapState.seekTotal = if (
-            tapState.seekDirection == direction && now - tapState.lastSeekAt < SEEK_ACCUMULATE_MS
-        ) {
-            tapState.seekTotal + SEEK_STEP_SECONDS
+        val sameChain = tapState.seekDirection == direction && now - tapState.lastSeekAt < SEEK_ACCUMULATE_MS
+        val basePositionMs = if (tapState.pendingSeekTargetMs != null && now - tapState.lastSeekAt < SEEK_ACCUMULATE_MS) {
+            tapState.pendingSeekTargetMs!!
         } else {
-            SEEK_STEP_SECONDS
+            player.currentPosition.coerceAtLeast(0L)
+        }
+        val targetMs = clampTargetPositionMs(basePositionMs + deltaSeconds * 1_000L)
+        tapState.pendingSeekTargetMs = targetMs
+        tapState.seekTotal = if (sameChain) {
+            tapState.seekTotal + abs(deltaSeconds)
+        } else {
+            abs(deltaSeconds)
         }
         tapState.seekDirection = direction
         tapState.lastSeekAt = now
         seekingUntil = now + SEEK_SETTLE_MS
-        if (direction > 0) player.seekForward() else player.seekBack()
-        // NOTE: 不再唤出控件层——底边那条进度一直可见，双击快进快退时它直接跳，提示飘一下即可，
+
+        seekCommitJob?.cancel()
+        if (coalesce) {
+            seekCommitJob = scope.launch {
+                delay(SEEK_REPEAT_COALESCE_MS)
+                player.seekTo(targetMs)
+            }
+        } else {
+            player.seekTo(targetMs)
+        }
+        // NOTE: 不再唤出控件层——底边那条进度一直可见，双击或键盘快进快退时提示飘一下即可，
         // 观看过程完全不被打断（YouTube 移动端就是这个手感）。
         seekHintSeconds = direction * tapState.seekTotal
         hintJob?.cancel()
@@ -351,7 +374,12 @@ fun ExoVideoPlayer(
             seekHintSeconds = null
             tapState.seekTotal = 0
             tapState.seekDirection = 0
+            tapState.pendingSeekTargetMs = null
         }
+    }
+
+    fun seekStep(direction: Int, coalesce: Boolean = false) {
+        seekByDeltaSeconds(direction * SEEK_STEP_SECONDS, coalesce = coalesce)
     }
 
     fun applySpeed(value: Float) {
@@ -391,75 +419,99 @@ fun ExoVideoPlayer(
     }
 
     fun handleKeyEvent(event: KeyEvent): Boolean {
-        if (!active || event.action != KeyEvent.ACTION_DOWN) return false
+        if (!active) return false
+        if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return false
         if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return false
+        val isDown = event.action == KeyEvent.ACTION_DOWN
         return when (event.keyCode) {
             KeyEvent.KEYCODE_SPACE,
             KeyEvent.KEYCODE_K,
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
-                if (event.repeatCount == 0) togglePlayPause()
+                if (isDown && event.repeatCount == 0) togglePlayPause()
                 true
             }
 
             KeyEvent.KEYCODE_MEDIA_PLAY -> {
-                if (event.repeatCount == 0) player.play()
+                if (isDown && event.repeatCount == 0) player.play()
                 true
             }
 
             KeyEvent.KEYCODE_MEDIA_PAUSE -> {
-                if (event.repeatCount == 0) {
+                if (isDown && event.repeatCount == 0) {
                     player.pause()
                     controlsVisible = true
                 }
                 true
             }
 
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_J -> {
-                if (event.isShiftPressed) seekByDeltaSeconds(-60) else seekStep(-1)
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_J,
+            KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                if (isDown) {
+                    val coalesce = event.repeatCount > 0
+                    if (event.isShiftPressed) {
+                        seekByDeltaSeconds(-60, coalesce = coalesce)
+                    } else {
+                        seekStep(-1, coalesce = coalesce)
+                    }
+                }
                 true
             }
 
-            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_L -> {
-                if (event.isShiftPressed) seekByDeltaSeconds(60) else seekStep(1)
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_L,
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                if (isDown) {
+                    val coalesce = event.repeatCount > 0
+                    if (event.isShiftPressed) {
+                        seekByDeltaSeconds(60, coalesce = coalesce)
+                    } else {
+                        seekStep(1, coalesce = coalesce)
+                    }
+                }
                 true
             }
 
             KeyEvent.KEYCODE_LEFT_BRACKET -> {
-                seekByDeltaSeconds(-60)
+                if (isDown) seekByDeltaSeconds(-60, coalesce = event.repeatCount > 0)
                 true
             }
 
             KeyEvent.KEYCODE_RIGHT_BRACKET -> {
-                seekByDeltaSeconds(60)
+                if (isDown) seekByDeltaSeconds(60, coalesce = event.repeatCount > 0)
                 true
             }
 
             KeyEvent.KEYCODE_DPAD_UP -> {
-                audioManager?.adjustStreamVolume(
-                    AudioManager.STREAM_MUSIC,
-                    AudioManager.ADJUST_RAISE,
-                    AudioManager.FLAG_SHOW_UI,
-                )
+                if (isDown) {
+                    audioManager?.adjustStreamVolume(
+                        AudioManager.STREAM_MUSIC,
+                        AudioManager.ADJUST_RAISE,
+                        AudioManager.FLAG_SHOW_UI,
+                    )
+                }
                 true
             }
 
             KeyEvent.KEYCODE_DPAD_DOWN -> {
-                audioManager?.adjustStreamVolume(
-                    AudioManager.STREAM_MUSIC,
-                    AudioManager.ADJUST_LOWER,
-                    AudioManager.FLAG_SHOW_UI,
-                )
+                if (isDown) {
+                    audioManager?.adjustStreamVolume(
+                        AudioManager.STREAM_MUSIC,
+                        AudioManager.ADJUST_LOWER,
+                        AudioManager.FLAG_SHOW_UI,
+                    )
+                }
                 true
             }
 
             KeyEvent.KEYCODE_F -> {
-                if (event.repeatCount == 0) onToggleFullscreen()
+                if (isDown && event.repeatCount == 0) onToggleFullscreen()
                 true
             }
 
             KeyEvent.KEYCODE_ESCAPE -> {
                 if (isFullscreen) {
-                    onToggleFullscreen()
+                    if (isDown && event.repeatCount == 0) onToggleFullscreen()
                     true
                 } else {
                     false
@@ -467,12 +519,12 @@ fun ExoVideoPlayer(
             }
 
             KeyEvent.KEYCODE_M -> {
-                if (event.repeatCount == 0) toggleMute()
+                if (isDown && event.repeatCount == 0) toggleMute()
                 true
             }
 
             KeyEvent.KEYCODE_S -> if (!event.isShiftPressed && onToggleFavorite != null) {
-                if (event.repeatCount == 0) {
+                if (isDown && event.repeatCount == 0) {
                     val nextFavorite = !isFavorite
                     onToggleFavorite()
                     showStatusHint(if (nextFavorite) savedLabel else unsavedLabel)
@@ -483,7 +535,7 @@ fun ExoVideoPlayer(
             }
 
             KeyEvent.KEYCODE_N -> if (event.isShiftPressed && onNextEpisode != null) {
-                if (event.repeatCount == 0) {
+                if (isDown && event.repeatCount == 0) {
                     onNextEpisode()?.let(::showStatusHint)
                 }
                 true
@@ -492,7 +544,7 @@ fun ExoVideoPlayer(
             }
 
             KeyEvent.KEYCODE_P -> if (event.isShiftPressed && onPreviousEpisode != null) {
-                if (event.repeatCount == 0) {
+                if (isDown && event.repeatCount == 0) {
                     onPreviousEpisode()?.let(::showStatusHint)
                 }
                 true
@@ -501,25 +553,30 @@ fun ExoVideoPlayer(
             }
 
             KeyEvent.KEYCODE_COMMA -> if (event.isShiftPressed) {
-                if (event.repeatCount == 0) stepSpeed(-1)
+                if (isDown && event.repeatCount == 0) stepSpeed(-1)
                 true
             } else {
                 false
             }
 
             KeyEvent.KEYCODE_PERIOD -> if (event.isShiftPressed) {
-                if (event.repeatCount == 0) stepSpeed(1)
+                if (isDown && event.repeatCount == 0) stepSpeed(1)
                 true
             } else {
                 false
             }
 
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> if (!event.isShiftPressed) {
-                val durationMs = player.duration
-                if (durationMs != C.TIME_UNSET && durationMs > 0L) {
-                    val digit = event.keyCode - KeyEvent.KEYCODE_0
-                    player.seekTo(durationMs * digit / 10L)
-                    showStatusHint("${digit * 10}%")
+                if (isDown && event.repeatCount == 0) {
+                    val durationMs = player.duration
+                    if (durationMs != C.TIME_UNSET && durationMs > 0L) {
+                        val digit = event.keyCode - KeyEvent.KEYCODE_0
+                        seekingUntil = System.currentTimeMillis() + SEEK_SETTLE_MS
+                        seekCommitJob?.cancel()
+                        tapState.pendingSeekTargetMs = null
+                        player.seekTo(durationMs * digit / 10L)
+                        showStatusHint("${digit * 10}%")
+                    }
                 }
                 true
             } else {
@@ -531,7 +588,7 @@ fun ExoVideoPlayer(
     }
 
     // 注册在 Activity 分发层，避免 scrcpy 鼠标点击页面按钮后焦点离开视频框导致按 Space 误点按钮。
-    HardwareKeyHandler(enabled = active && !settingsOpen, onKeyEvent = ::handleKeyEvent)
+    HardwareKeyHandler(enabled = active && !settingsOpen) { event -> handleKeyEvent(event) }
 
     fun handleTap(x: Float, width: Float) {
         // NOTE: 设置菜单开着时，点画面只是关菜单（YouTube 的行为），不要顺手把控件也切一次。
@@ -581,10 +638,11 @@ fun ExoVideoPlayer(
 
         // 点击层：单击显隐控件，双击左右半边快进/快退。放在画面之上、控件之下——
         // 控件自己的按钮（播放键、进度条、全屏…）仍然优先命中。
+        // NOTE: key 绑定 player 与 activeUrl，切集重建 player 后双击快进不会继续调用已释放的旧实例。
         Box(
             Modifier
                 .fillMaxSize()
-                .pointerInput(Unit) {
+                .pointerInput(player, activeUrl) {
                     detectTapGestures { offset -> handleTap(offset.x, size.width.toFloat()) }
                 },
         )
@@ -603,7 +661,10 @@ fun ExoVideoPlayer(
                 if (dragging) {
                     toggleJob?.cancel()
                     toggleJob = null
+                    seekCommitJob?.cancel()
+                    seekCommitJob = null
                     tapState.lastTapAt = 0L
+                    tapState.pendingSeekTargetMs = null
                     controlsVisible = true
                 }
             },
@@ -630,7 +691,7 @@ fun ExoVideoPlayer(
                     settingsOpen = false
                 },
                 onDismiss = { settingsOpen = false },
-                onSpeedChange = ::applySpeed,
+                onSpeedChange = { applySpeed(it) },
                 onAutoplayChange = { value ->
                     autoplay = value
                     desiredPlayWhenReady = value
@@ -665,4 +726,5 @@ private class TapState {
     var lastSeekAt = 0L
     var seekDirection = 0
     var seekTotal = 0
+    var pendingSeekTargetMs: Long? = null
 }
