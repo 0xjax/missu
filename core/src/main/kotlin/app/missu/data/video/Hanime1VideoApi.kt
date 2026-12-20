@@ -15,6 +15,7 @@ import org.jsoup.nodes.Document
  * - `https://hanime1.me/search?genre=...&sort=...&duration=...&page=N` 返回直出视频卡与分页；
  *   「裏番」「泡麵番」直出 `.home-rows-videos-div` 竖版 2:3 封面（268×394），其余类目直出 `.video-item-container` 横版 16:9 卡片；
  * - 服务端 `search?query=...` 原生兼容简繁互通；标签精确筛选参数为 `tags[]={tag}`；
+ *   两者与默认浏览页共享同一 `/search` 端点，可组合 `genre` / `sort` / `duration` / `page`；
  * - `https://hanime1.me/watch?v={id}` 内联 `<source src="https://vdownload.hembed.com/...mp4?secure=..." size="1080|720|480">`、
  *   发布方 `a#video-artist-name`、正文 `.video-description-panel .video-caption-text`、标签 `.single-video-tag a`（带 `(N)` 计数后缀）
  *   以及同系列播放清单 `.video-playlist-wrapper .video-title a[href*="/watch?v="]`。
@@ -27,25 +28,65 @@ class Hanime1VideoApi(
     override suspend fun getVideos(
         page: Int,
         filters: Map<String, String>,
+    ): VideoSourcePage = fetchSearchPage(
+        page = page,
+        filters = filters,
+        defaultGenre = "裏番",
+        genresOrder = GENRES,
+    )
+
+    override suspend fun search(query: String, page: Int): VideoSourcePage =
+        search(query, page, emptyMap())
+
+    override suspend fun search(
+        query: String,
+        page: Int,
+        filters: Map<String, String>,
+    ): VideoSourcePage = fetchSearchPage(
+        page = page,
+        filters = filters,
+        defaultGenre = "全部",
+        genresOrder = SEARCH_GENRES,
+        query = query,
+    )
+
+    override suspend fun searchTag(
+        tag: String,
+        page: Int,
+        filters: Map<String, String>,
+    ): VideoSourcePage = fetchSearchPage(
+        page = page,
+        filters = filters,
+        defaultGenre = "全部",
+        genresOrder = SEARCH_GENRES,
+        tag = normalizeTag(tag),
+    )
+
+    private suspend fun fetchSearchPage(
+        page: Int,
+        filters: Map<String, String>,
+        defaultGenre: String,
+        genresOrder: List<VideoFilterOption>,
+        query: String? = null,
+        tag: String? = null,
     ): VideoSourcePage {
         val genre = filters[FILTER_GENRE].orEmpty().takeIf { id ->
             GENRES.any { it.id == id }
-        } ?: "裏番"
+        } ?: defaultGenre
         val sort = filters[FILTER_SORT].orEmpty().takeIf { id ->
             SORTS.any { it.id == id }
         } ?: "最新上市"
         val duration = filters[FILTER_DURATION].orEmpty().takeIf { id ->
             DURATIONS.any { it.id == id }
         } ?: ""
-        val url = "${source.baseUrl}/search".toHttpUrl().newBuilder()
-            .addQueryParameter("genre", genre)
-            .addQueryParameter("sort", sort)
-            .apply {
-                if (duration.isNotEmpty()) addQueryParameter("duration", duration)
-                if (page > 1) addQueryParameter("page", page.toString())
-            }
-            .build()
-            .toString()
+        val url = buildSearchUrl(
+            page = page,
+            genre = genre,
+            sort = sort,
+            duration = duration,
+            query = query,
+            tag = tag,
+        )
         val html = client.get(url, referer = source.baseUrl)
         val parsed = withContext(Dispatchers.Default) {
             parseListHtml(html, url, page)
@@ -58,7 +99,7 @@ class Hanime1VideoApi(
                     id = FILTER_GENRE,
                     title = "genre",
                     selected = genre,
-                    options = GENRES,
+                    options = genresOrder,
                     primary = true,
                 ),
                 VideoFilterGroup(
@@ -80,40 +121,24 @@ class Hanime1VideoApi(
         )
     }
 
-    override suspend fun search(query: String, page: Int): VideoSourcePage {
-        val url = "${source.baseUrl}/search".toHttpUrl().newBuilder()
-            .addQueryParameter("query", query)
-            .apply { if (page > 1) addQueryParameter("page", page.toString()) }
-            .build()
-            .toString()
-        val html = client.get(url, referer = source.baseUrl)
-        val parsed = withContext(Dispatchers.Default) {
-            parseListHtml(html, url, page)
+    internal fun buildSearchUrl(
+        page: Int,
+        genre: String,
+        sort: String,
+        duration: String,
+        query: String? = null,
+        tag: String? = null,
+    ): String = "${source.baseUrl}/search".toHttpUrl().newBuilder()
+        .apply {
+            if (!query.isNullOrEmpty()) addQueryParameter("query", query)
+            if (!tag.isNullOrEmpty()) addQueryParameter("tags[]", tag)
+            addQueryParameter("genre", genre)
+            addQueryParameter("sort", sort)
+            if (duration.isNotEmpty()) addQueryParameter("duration", duration)
+            if (page > 1) addQueryParameter("page", page.toString())
         }
-        return VideoSourcePage(
-            items = parsed.items,
-            nextPage = parsed.nextPage,
-            cardAspect = parsed.cardAspect,
-        )
-    }
-
-    override suspend fun searchTag(tag: String, page: Int): VideoSourcePage {
-        val cleanTag = normalizeTag(tag)
-        val url = "${source.baseUrl}/search".toHttpUrl().newBuilder()
-            .addQueryParameter("tags[]", cleanTag)
-            .apply { if (page > 1) addQueryParameter("page", page.toString()) }
-            .build()
-            .toString()
-        val html = client.get(url, referer = source.baseUrl)
-        val parsed = withContext(Dispatchers.Default) {
-            parseListHtml(html, url, page)
-        }
-        return VideoSourcePage(
-            items = parsed.items,
-            nextPage = parsed.nextPage,
-            cardAspect = parsed.cardAspect,
-        )
-    }
+        .build()
+        .toString()
 
     override suspend fun getDetail(id: String): VideoSourceDetail {
         val watchUrl = "${source.baseUrl}/watch?v=$id"
@@ -325,6 +350,9 @@ class Hanime1VideoApi(
             VideoFilterOption("新番預告", "新番預告"),
             VideoFilterOption("全部", "全部"),
         )
+
+        // 标签与关键词搜索页默认不限定分类，将「全部」置首避免默认选中项落于分类条末端。
+        val SEARCH_GENRES = listOf(GENRES.last()) + GENRES.dropLast(1)
 
         val SORTS = listOf(
             VideoFilterOption("最新上市", "最新上市"),

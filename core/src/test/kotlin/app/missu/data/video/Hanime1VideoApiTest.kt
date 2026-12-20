@@ -158,4 +158,31 @@ class Hanime1VideoApiTest {
             detail.metadata,
         )
     }
+
+    @Test
+    fun buildSearchUrlCombinesTagOrQueryWithFilters() {
+        val tagUrl = api.buildSearchUrl(
+            page = 2,
+            genre = "裏番",
+            sort = "觀看次數",
+            duration = "10 分鐘 +",
+            tag = "NTR",
+        )
+        assertEquals(
+            "https://hanime1.me/search?tags%5B%5D=NTR&genre=%E8%A3%8F%E7%95%AA&sort=%E8%A7%80%E7%9C%8B%E6%AC%A1%E6%95%B8&duration=10%20%E5%88%86%E9%90%98%20%2B&page=2",
+            tagUrl,
+        )
+
+        val queryUrl = api.buildSearchUrl(
+            page = 1,
+            genre = "全部",
+            sort = "最新上市",
+            duration = "",
+            query = "魔人",
+        )
+        assertEquals(
+            "https://hanime1.me/search?query=%E9%AD%94%E4%BA%BA&genre=%E5%85%A8%E9%83%A8&sort=%E6%9C%80%E6%96%B0%E4%B8%8A%E5%B8%82",
+            queryUrl,
+        )
+    }
 }

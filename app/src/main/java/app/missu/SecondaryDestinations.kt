@@ -572,6 +572,7 @@ internal fun NavGraphBuilder.secondaryDestinations(
             val refreshing by categoryViewModel.refreshing.collectAsStateWithLifecycle()
             val browseFilters by categoryViewModel.browseFilters.collectAsStateWithLifecycle()
             val searchState by categoryViewModel.searchState.collectAsStateWithLifecycle()
+            val searchFilters by categoryViewModel.searchFilters.collectAsStateWithLifecycle()
             val aggregateState by categoryViewModel.aggregateSearchState.collectAsStateWithLifecycle()
             val searchScope by categoryViewModel.searchScope.collectAsStateWithLifecycle()
             val keyword by categoryViewModel.keyword.collectAsStateWithLifecycle()
@@ -587,12 +588,14 @@ internal fun NavGraphBuilder.secondaryDestinations(
                             refreshing = refreshing,
                             browseFilters = browseFilters,
                             searchState = searchState,
+                            searchFilters = searchFilters,
                             aggregateSearchState = aggregateState,
                             searchScope = searchScope,
                             keyword = keyword,
                             recent = recent,
                             onSourceChange = categoryViewModel::setSource,
                             onBrowseFilterChange = categoryViewModel::setBrowseFilter,
+                            onSearchFilterChange = categoryViewModel::setSearchFilter,
                             onLoad = categoryViewModel::load,
                             onRefresh = categoryViewModel::refresh,
                             onLoadMore = { categoryViewModel.loadMore(search = false) },
@@ -721,6 +724,7 @@ internal fun NavGraphBuilder.secondaryDestinations(
             },
         )
         val searchState by searchViewModel.state.collectAsStateWithLifecycle()
+        val searchFilters by searchViewModel.filters.collectAsStateWithLifecycle()
         val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         ProvideHeroVisibility(this, namespace = "video-source-search") {
             PageSurface(contentInset = false) {
@@ -729,6 +733,8 @@ internal fun NavGraphBuilder.secondaryDestinations(
                         source = source,
                         query = query,
                         state = searchState,
+                        filters = searchFilters,
+                        onFilterChange = searchViewModel::setFilter,
                         onRetry = searchViewModel::retry,
                         onLoadMore = searchViewModel::loadMore,
                         onOpen = { item ->

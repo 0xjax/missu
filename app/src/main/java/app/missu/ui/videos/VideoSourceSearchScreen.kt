@@ -1,12 +1,16 @@
 package app.missu.ui.videos
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.missu.data.video.VideoCardItem
+import app.missu.data.video.VideoFilterGroup
 import app.missu.data.video.VideoRepository
 import app.missu.data.video.VideoSource
 import app.missu.ui.common.LoadMoreState
@@ -19,7 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** 多源影片详情页点标签进入的二级单源搜索状态，返回即回到原详情页。 */
+/** 多源影片详情页点标签/发布方进入的二级单源搜索状态，返回即回到原详情页，筛选态仅限当前页。 */
 class VideoSourceTagSearchViewModel(
     private val repository: VideoRepository,
     private val source: VideoSource,
@@ -28,6 +32,11 @@ class VideoSourceTagSearchViewModel(
 ) : ViewModel() {
     private val _state = MutableStateFlow<VideoSourceListUiState>(VideoSourceListUiState.Loading)
     val state: StateFlow<VideoSourceListUiState> = _state.asStateFlow()
+
+    private val _filters = MutableStateFlow<List<VideoFilterGroup>>(emptyList())
+    val filters: StateFlow<List<VideoFilterGroup>> = _filters.asStateFlow()
+    private var selection: Map<String, String> = emptyMap()
+
     private var job: Job? = null
 
     init {
@@ -35,6 +44,15 @@ class VideoSourceTagSearchViewModel(
     }
 
     fun retry() {
+        load(page = 1, append = false)
+    }
+
+    fun setFilter(group: String, option: String) {
+        if (selection[group].orEmpty() == option) return
+        selection = if (option.isEmpty()) selection - group else selection + (group to option)
+        _filters.value = _filters.value.map {
+            if (it.id == group) it.copy(selected = option) else it
+        }
         load(page = 1, append = false)
     }
 
@@ -57,11 +75,17 @@ class VideoSourceTagSearchViewModel(
         } else {
             VideoSourceListUiState.Loading
         }
+        val currentSelection = selection
         job = viewModelScope.launch {
             runCatching {
-                if (isTag) api.searchTag(query, page) else api.search(query, page)
+                if (isTag) {
+                    api.searchTag(query, page, currentSelection)
+                } else {
+                    api.search(query, page, currentSelection)
+                }
             }
                 .onSuccess { result ->
+                    if (!append) _filters.value = result.filterGroups
                     val merged = if (append && previous != null) {
                         (previous.items + result.items).distinctBy { it.id }
                     } else {
@@ -94,16 +118,36 @@ fun VideoSourceTagSearchScreen(
     source: VideoSource,
     query: String,
     state: VideoSourceListUiState,
+    filters: List<VideoFilterGroup>,
+    onFilterChange: (String, String) -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onOpen: (VideoCardItem) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val primaryFilter = filters.firstOrNull { it.primary } ?: filters.firstOrNull()
+    val secondaryFilters = if (primaryFilter != null) {
+        filters.filterNot { it.id == primaryFilter.id }
+    } else {
+        filters
+    }
+
     Column(modifier.fillMaxSize()) {
         PageTopBar(
             title = query,
             onBack = onBack,
+            actions = {
+                if (secondaryFilters.isNotEmpty()) {
+                    Box(Modifier.padding(end = 8.dp)) {
+                        VideoSecondaryFiltersButton(
+                            source = source,
+                            groups = secondaryFilters,
+                            onFilterChange = onFilterChange,
+                        )
+                    }
+                }
+            },
         )
         VideoSourceListBody(
             source = source,
@@ -111,6 +155,15 @@ fun VideoSourceTagSearchScreen(
             onRetry = onRetry,
             onLoadMore = onLoadMore,
             onOpen = onOpen,
+            topHeader = primaryFilter?.takeIf { it.options.size > 1 }?.let { group ->
+                {
+                    VideoPrimaryFilterBar(
+                        source = source,
+                        group = group,
+                        onSelect = { optionId -> onFilterChange(group.id, optionId) },
+                    )
+                }
+            },
             useFloatingTopInset = false,
             modifier = Modifier.weight(1f),
         )

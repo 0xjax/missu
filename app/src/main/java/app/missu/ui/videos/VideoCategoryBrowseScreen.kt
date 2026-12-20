@@ -115,12 +115,14 @@ fun VideoSourceBrowseScreen(
     refreshing: Boolean,
     browseFilters: List<VideoFilterGroup>,
     searchState: VideoSourceListUiState,
+    searchFilters: List<VideoFilterGroup>,
     aggregateSearchState: Map<VideoSource, VideoSourceListUiState>,
     searchScope: VideoSearchScope,
     keyword: String,
     recent: List<String>,
     onSourceChange: (VideoSource) -> Unit,
     onBrowseFilterChange: (String, String) -> Unit,
+    onSearchFilterChange: (String, String) -> Unit,
     onLoad: () -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
@@ -177,15 +179,9 @@ fun VideoSourceBrowseScreen(
                         onOpen = { item -> onOpen(source, item) },
                         topHeader = primaryFilter?.takeIf { it.options.size > 1 }?.let { group ->
                             {
-                                val barItems = group.options.map { option ->
-                                    CategoryBarItem(
-                                        id = option.id,
-                                        label = localizedFilterOptionTitle(source, group.id, option),
-                                    )
-                                }
-                                CategoryFilterBar(
-                                    items = barItems,
-                                    selectedId = group.selected,
+                                VideoPrimaryFilterBar(
+                                    source = source,
+                                    group = group,
                                     onSelect = { optionId -> onBrowseFilterChange(group.id, optionId) },
                                 )
                             }
@@ -223,24 +219,11 @@ fun VideoSourceBrowseScreen(
                         LiquidGlassIsland {
                             Row {
                                 if (secondaryFilters.isNotEmpty()) {
-                                    ToolbarOptionsButton { dismiss ->
-                                        ToolbarOptionsSheet {
-                                            secondaryFilters.forEach { group ->
-                                                ToolbarRadioGroup(
-                                                    title = localizedFilterGroupTitle(group),
-                                                    options = group.options,
-                                                    selected = group.options.firstOrNull { it.id == group.selected },
-                                                    onSelect = { value ->
-                                                        value?.let { onBrowseFilterChange(group.id, it.id) }
-                                                        dismiss()
-                                                    },
-                                                    optionLabel = { option ->
-                                                        localizedFilterOptionTitle(source, group.id, option)
-                                                    },
-                                                )
-                                            }
-                                        }
-                                    }
+                                    VideoSecondaryFiltersButton(
+                                        source = source,
+                                        groups = secondaryFilters,
+                                        onFilterChange = onBrowseFilterChange,
+                                    )
                                 }
                                 libraryAction()
                             }
@@ -253,11 +236,13 @@ fun VideoSourceBrowseScreen(
                 sources = searchableSources,
                 source = source,
                 state = searchState,
+                filters = searchFilters,
                 aggregateState = aggregateSearchState,
                 scope = searchScope,
                 onSourceChange = { next ->
                     onSourceChange(next)
                 },
+                onFilterChange = onSearchFilterChange,
                 onScopeChange = onSearchScopeChange,
                 onOpenSourceSearch = onOpenSourceSearch,
                 onRetrySourceSearch = onRetrySourceSearch,
@@ -368,13 +353,60 @@ internal fun VideoSourceListBody(
 }
 
 @Composable
+internal fun VideoPrimaryFilterBar(
+    source: VideoSource,
+    group: VideoFilterGroup,
+    onSelect: (String) -> Unit,
+) {
+    val barItems = group.options.map { option ->
+        CategoryBarItem(
+            id = option.id,
+            label = localizedFilterOptionTitle(source, group.id, option),
+        )
+    }
+    CategoryFilterBar(
+        items = barItems,
+        selectedId = group.selected,
+        onSelect = onSelect,
+    )
+}
+
+@Composable
+internal fun VideoSecondaryFiltersButton(
+    source: VideoSource,
+    groups: List<VideoFilterGroup>,
+    onFilterChange: (String, String) -> Unit,
+) {
+    ToolbarOptionsButton { dismiss ->
+        ToolbarOptionsSheet {
+            groups.forEach { group ->
+                ToolbarRadioGroup(
+                    title = localizedFilterGroupTitle(group),
+                    options = group.options,
+                    selected = group.options.firstOrNull { it.id == group.selected },
+                    onSelect = { value ->
+                        value?.let { onFilterChange(group.id, it.id) }
+                        dismiss()
+                    },
+                    optionLabel = { option ->
+                        localizedFilterOptionTitle(source, group.id, option)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun VideoSourceSearchResults(
     sources: List<VideoSource>,
     source: VideoSource,
     state: VideoSourceListUiState,
+    filters: List<VideoFilterGroup>,
     aggregateState: Map<VideoSource, VideoSourceListUiState>,
     scope: VideoSearchScope,
     onSourceChange: (VideoSource) -> Unit,
+    onFilterChange: (String, String) -> Unit,
     onScopeChange: (VideoSearchScope) -> Unit,
     onOpenSourceSearch: (VideoSource) -> Unit,
     onRetrySourceSearch: (VideoSource) -> Unit,
@@ -385,8 +417,21 @@ private fun VideoSourceSearchResults(
 ) {
     val preferredColumns = LocalVideoListColumns.current
     val adaptive = LocalAdaptiveLayout.current
+    val singleSourceMode = scope != VideoSearchScope.ALL || sources.size <= 1
+    val primaryFilter = if (singleSourceMode) {
+        filters.firstOrNull { it.primary } ?: filters.firstOrNull()
+    } else {
+        null
+    }
+    val secondaryFilters = if (singleSourceMode && primaryFilter != null) {
+        filters.filterNot { it.id == primaryFilter.id }
+    } else if (singleSourceMode) {
+        filters
+    } else {
+        emptyList()
+    }
     Box(Modifier.fillMaxSize()) {
-        if (scope == VideoSearchScope.ALL && sources.size > 1) {
+        if (!singleSourceMode) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val columns = adaptiveVideoColumns(maxWidth, preferredColumns)
                 LazyVerticalGrid(
@@ -468,6 +513,15 @@ private fun VideoSourceSearchResults(
                 onRetry = onRetry,
                 onLoadMore = onLoadMore,
                 onOpen = { item -> onOpen(source, item) },
+                topHeader = primaryFilter?.takeIf { it.options.size > 1 }?.let { group ->
+                    {
+                        VideoPrimaryFilterBar(
+                            source = source,
+                            group = group,
+                            onSelect = { optionId -> onFilterChange(group.id, optionId) },
+                        )
+                    }
+                },
                 modifier = Modifier.searchGlassSource(),
             )
         }
@@ -517,6 +571,19 @@ private fun VideoSourceSearchResults(
                         )
                     }
                 }
+            },
+            actions = if (secondaryFilters.isNotEmpty()) {
+                {
+                    LiquidGlassIsland {
+                        VideoSecondaryFiltersButton(
+                            source = source,
+                            groups = secondaryFilters,
+                            onFilterChange = onFilterChange,
+                        )
+                    }
+                }
+            } else {
+                null
             },
         )
     }

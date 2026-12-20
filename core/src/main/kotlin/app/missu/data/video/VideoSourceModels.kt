@@ -226,7 +226,17 @@ interface VideoSourceApi {
 
     suspend fun search(query: String, page: Int): VideoSourcePage
 
-    suspend fun searchTag(tag: String, page: Int): VideoSourcePage = search(tag, page)
+    suspend fun search(
+        query: String,
+        page: Int,
+        filters: Map<String, String>,
+    ): VideoSourcePage = search(query, page)
+
+    suspend fun searchTag(
+        tag: String,
+        page: Int,
+        filters: Map<String, String> = emptyMap(),
+    ): VideoSourcePage = search(tag, page, filters)
 
     suspend fun getDetail(id: String): VideoSourceDetail
 

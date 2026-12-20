@@ -62,6 +62,10 @@ class VideoCategoryViewModel(
     private val _searchState = MutableStateFlow<VideoSourceListUiState>(VideoSourceListUiState.Empty)
     val searchState: StateFlow<VideoSourceListUiState> = _searchState.asStateFlow()
 
+    private val _searchFilters = MutableStateFlow<List<VideoFilterGroup>>(emptyList())
+    val searchFilters: StateFlow<List<VideoFilterGroup>> = _searchFilters.asStateFlow()
+    private var searchSelection: Map<String, String> = emptyMap()
+
     private val _aggregateSearchState = MutableStateFlow<Map<VideoSource, VideoSourceListUiState>>(emptyMap())
     val aggregateSearchState: StateFlow<Map<VideoSource, VideoSourceListUiState>> = _aggregateSearchState.asStateFlow()
 
@@ -125,8 +129,22 @@ class VideoCategoryViewModel(
     fun search(query: String) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return
+        if (trimmed != _keyword.value) {
+            searchSelection = emptyMap()
+            _searchFilters.value = emptyList()
+        }
         _keyword.value = trimmed
         loadSearch(trimmed, page = 1, append = false)
+    }
+
+    fun setSearchFilter(group: String, option: String) {
+        val query = _keyword.value.takeIf { it.isNotBlank() } ?: return
+        if (searchSelection[group].orEmpty() == option) return
+        searchSelection = if (option.isEmpty()) searchSelection - group else searchSelection + (group to option)
+        _searchFilters.value = _searchFilters.value.map {
+            if (it.id == group) it.copy(selected = option) else it
+        }
+        loadCurrentSearch(query, page = 1, append = false)
     }
 
     fun setSearchScope(value: VideoSearchScope) {
@@ -142,6 +160,8 @@ class VideoCategoryViewModel(
         _source.value = value
         browseSelection = store.filtersFor(value)
         _browseFilters.value = emptyList()
+        searchSelection = emptyMap()
+        _searchFilters.value = emptyList()
         _listState.value = VideoSourceListUiState.Loading
         _searchScope.value = VideoSearchScope.CURRENT
         loadList(page = 1, append = false, refresh = false)
@@ -182,6 +202,8 @@ class VideoCategoryViewModel(
     private fun clearSearchState() {
         _keyword.value = ""
         _searchState.value = VideoSourceListUiState.Empty
+        _searchFilters.value = emptyList()
+        searchSelection = emptyMap()
         _aggregateSearchState.value = emptyMap()
         _searchScope.value = VideoSearchScope.CURRENT
     }
@@ -242,11 +264,13 @@ class VideoCategoryViewModel(
         } else {
             VideoSourceListUiState.Loading
         }
+        val selection = searchSelection
         searchJob = viewModelScope.launch {
             runCatching {
-                api.search(query, page)
+                api.search(query, page, selection)
             }.onSuccess { result ->
                 recordSearch(query)
+                if (!append) _searchFilters.value = result.filterGroups
                 _searchState.value = result.toState(previous, append, keepPreviousOnEmpty = false)
             }.onFailure { error ->
                 if (error is CancellationException) throw error
