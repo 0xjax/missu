@@ -128,6 +128,7 @@ enum class VideoSource(
         displayName = "Hanime1",
         category = VideoCategory.ADULT,
         baseUrl = "https://hanime1.me",
+        supportsEpisodes = true,
     ),
     ;
 
@@ -160,6 +161,11 @@ data class VideoFilterGroup(
     val primary: Boolean = false,
 )
 
+enum class VideoCardAspect {
+    LANDSCAPE_16_9,
+    POSTER_2_3,
+}
+
 data class VideoCardItem(
     val id: String,
     val title: String,
@@ -174,12 +180,14 @@ data class VideoSourcePage(
     val items: List<VideoCardItem>,
     val nextPage: Int? = null,
     val filterGroups: List<VideoFilterGroup> = emptyList(),
+    val cardAspect: VideoCardAspect = VideoCardAspect.LANDSCAPE_16_9,
 )
 
 data class VideoEpisode(
     val id: String,
     val title: String,
     val playbackUrl: String? = null,
+    val isStandaloneVideo: Boolean = false,
 )
 
 data class VideoQualityOption(
@@ -200,7 +208,9 @@ data class VideoSourceDetail(
     val coverUrl: String? = null,
     val coverReferer: String? = null,
     val duration: String? = null,
+    val publisher: String? = null,
     val description: String? = null,
+    val tags: List<String> = emptyList(),
     val metadata: List<Pair<String, String>> = emptyList(),
     val episodes: List<VideoEpisode> = emptyList(),
     val playback: VideoPlayback? = null,
@@ -215,6 +225,8 @@ interface VideoSourceApi {
     ): VideoSourcePage
 
     suspend fun search(query: String, page: Int): VideoSourcePage
+
+    suspend fun searchTag(tag: String, page: Int): VideoSourcePage = search(tag, page)
 
     suspend fun getDetail(id: String): VideoSourceDetail
 

@@ -97,6 +97,7 @@ import app.missu.data.store.SearchHistoryStore
 import app.missu.data.store.SettingsStore
 import app.missu.data.store.ThemeMode
 import app.missu.data.store.UsageCategory
+import app.missu.data.store.VideoFavoriteStore
 import app.missu.data.store.contentLanguage
 import app.missu.data.store.uiLocale
 import app.missu.ui.account.AuthViewModel
@@ -412,6 +413,7 @@ private fun MissuApp(
     val comicFavoriteStore = remember { ComicFavoriteStore(context.applicationContext) }
     val novelHistoryStore = remember { NovelHistoryStore(context.applicationContext) }
     val novelFavoriteStore = remember { NovelFavoriteStore(context.applicationContext) }
+    val videoFavoriteStore = remember { VideoFavoriteStore(context.applicationContext) }
     val literatureHistoryStore = remember { LiteratureHistoryStore(context.applicationContext) }
     val listSortStore = remember { ListSortStore(context.applicationContext) }
     val literatureStore = remember { LiteratureStore(context.applicationContext) }
@@ -583,6 +585,7 @@ private fun MissuApp(
                                 novelHistoryStore = novelHistoryStore,
                                 comicFavoriteStore = comicFavoriteStore,
                                 comicHistoryStore = comicHistoryStore,
+                                videoFavoriteStore = videoFavoriteStore,
                                 videoHistoryStore = historyStore,
                                 usageStats = dependencies.usageStats,
                                 settingsState = settingsState,
@@ -611,6 +614,7 @@ private fun MissuApp(
                             comicFavoriteStore = comicFavoriteStore,
                             novelFavoriteStore = novelFavoriteStore,
                             novelHistoryStore = novelHistoryStore,
+                            videoFavoriteStore = videoFavoriteStore,
                             readerPreferencesStore = readerPreferencesStore,
                             literatureHistoryStore = literatureHistoryStore,
                             listSortStore = listSortStore,
@@ -651,7 +655,7 @@ private fun isAdultVideoFlow(
 ): Boolean = when {
     route.isNullOrEmpty() || route == TABS_ROUTE -> false
     route.startsWith("video-category/") -> categoryId == VideoCategory.ADULT.id
-    route.startsWith("video-source-detail/") ->
+    route.startsWith("video-source-detail/") || route.startsWith("video-source-search/") ->
         sourceId?.let(VideoSource::fromId)?.category == VideoCategory.ADULT
     route == "login" || route.startsWith("list") ||
         route.startsWith("playlist/") || route.startsWith("search/") ||

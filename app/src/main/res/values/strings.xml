@@ -121,6 +121,35 @@
     <string name="saved_title">Saved</string>
     <string name="saved_empty_title">Nothing saved yet</string>
     <string name="saved_empty_subtitle">Tap Save on a video page and it shows up here</string>
+    <string name="saved_local_section">Local favorites</string>
+    <string name="saved_missav_section">MissAV favorites</string>
+    <string name="video_tags_label">Tags</string>
+    <string name="video_meta_publisher">Publisher</string>
+    <string name="video_meta_quality">Quality</string>
+    <string name="video_meta_release_date">Release date</string>
+    <string name="video_meta_views">Views</string>
+    <string name="video_meta_source">Source</string>
+    <string name="video_filter_genre">Genre</string>
+    <string name="video_filter_sort">Sort</string>
+    <string name="video_filter_duration">Duration</string>
+    <string name="video_duration_all">All</string>
+    <string name="video_duration_min_plus">%1$d min+</string>
+    <string name="video_duration_range">0–%1$d min</string>
+    <string name="hanime1_genre_all">All</string>
+    <string name="hanime1_genre_hentai">Hentai</string>
+    <string name="hanime1_genre_short">Short anime</string>
+    <string name="hanime1_genre_2d">2D Animation</string>
+    <string name="hanime1_genre_ai">AI Generated</string>
+    <string name="hanime1_genre_preview">Previews</string>
+    <string name="hanime1_sort_latest_release">Latest release</string>
+    <string name="hanime1_sort_latest_upload">Latest upload</string>
+    <string name="hanime1_sort_daily_rank">Daily rank</string>
+    <string name="hanime1_sort_weekly_rank">Weekly rank</string>
+    <string name="hanime1_sort_monthly_rank">Monthly rank</string>
+    <string name="hanime1_sort_views">Most viewed</string>
+    <string name="hanime1_sort_likes">Top rated</string>
+    <string name="hanime1_sort_longest">Longest</string>
+    <string name="hanime1_sort_watching">Watching now</string>
 
     <!-- 历史 -->
     <string name="history_title">History</string>

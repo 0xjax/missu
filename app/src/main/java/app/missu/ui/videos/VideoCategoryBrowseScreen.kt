@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.missu.R
 import app.missu.data.api.SourceConfig
+import app.missu.data.video.VideoCardAspect
 import app.missu.data.video.VideoCardItem
 import app.missu.data.video.VideoFilterGroup
 import app.missu.data.video.VideoSource
@@ -79,6 +80,7 @@ import app.missu.ui.components.LocalFloatingNavigationBarInset
 import app.missu.ui.components.LocalVideoListColumns
 import app.missu.ui.components.PageStateTransition
 import app.missu.ui.components.ScrollableCategoryHost
+import app.missu.ui.components.adaptivePosterColumns
 import app.missu.ui.components.adaptiveVideoColumns
 import app.missu.ui.components.coverRim
 import app.missu.ui.components.heroKeyFor
@@ -175,8 +177,14 @@ fun VideoSourceBrowseScreen(
                         onOpen = { item -> onOpen(source, item) },
                         topHeader = primaryFilter?.takeIf { it.options.size > 1 }?.let { group ->
                             {
+                                val barItems = group.options.map { option ->
+                                    CategoryBarItem(
+                                        id = option.id,
+                                        label = localizedFilterOptionTitle(source, group.id, option),
+                                    )
+                                }
                                 CategoryFilterBar(
-                                    items = group.options.map { CategoryBarItem(it.id, it.title) },
+                                    items = barItems,
                                     selectedId = group.selected,
                                     onSelect = { optionId -> onBrowseFilterChange(group.id, optionId) },
                                 )
@@ -219,14 +227,16 @@ fun VideoSourceBrowseScreen(
                                         ToolbarOptionsSheet {
                                             secondaryFilters.forEach { group ->
                                                 ToolbarRadioGroup(
-                                                    title = group.title,
+                                                    title = localizedFilterGroupTitle(group),
                                                     options = group.options,
                                                     selected = group.options.firstOrNull { it.id == group.selected },
                                                     onSelect = { value ->
                                                         value?.let { onBrowseFilterChange(group.id, it.id) }
                                                         dismiss()
                                                     },
-                                                    optionLabel = { it.title },
+                                                    optionLabel = { option ->
+                                                        localizedFilterOptionTitle(source, group.id, option)
+                                                    },
                                                 )
                                             }
                                         }
@@ -261,7 +271,7 @@ fun VideoSourceBrowseScreen(
 }
 
 @Composable
-private fun VideoSourceListBody(
+internal fun VideoSourceListBody(
     source: VideoSource,
     state: VideoSourceListUiState,
     onRetry: () -> Unit,
@@ -269,9 +279,10 @@ private fun VideoSourceListBody(
     onOpen: (VideoCardItem) -> Unit,
     modifier: Modifier = Modifier,
     topHeader: (@Composable () -> Unit)? = null,
+    useFloatingTopInset: Boolean = true,
 ) {
     val scrollOffsetPx = remember { mutableFloatStateOf(0f) }
-    val baseTop = LocalSearchBarInset.current + 12.dp
+    val baseTop = if (useFloatingTopInset) LocalSearchBarInset.current + 12.dp else 12.dp
     ScrollableCategoryHost(
         hasHeader = topHeader != null,
         topInset = baseTop,
@@ -317,7 +328,12 @@ private fun VideoSourceListBody(
                     )
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val adaptive = LocalAdaptiveLayout.current
-                        val columns = adaptiveVideoColumns(maxWidth, LocalVideoListColumns.current)
+                        val preferred = LocalVideoListColumns.current
+                        val columns = if (current.cardAspect == VideoCardAspect.POSTER_2_3) {
+                            adaptivePosterColumns(maxWidth, if (preferred == 1) 2 else 3)
+                        } else {
+                            adaptiveVideoColumns(maxWidth, preferred)
+                        }
                         LazyVerticalGrid(
                             state = gridState,
                             modifier = Modifier.fillMaxSize(),
@@ -335,7 +351,8 @@ private fun VideoSourceListBody(
                                 VideoSourceCard(
                                     source = source,
                                     item = item,
-                                    singleColumn = columns == 1,
+                                    cardAspect = current.cardAspect,
+                                    singleColumn = columns == 1 && current.cardAspect == VideoCardAspect.LANDSCAPE_16_9,
                                     onClick = { onOpen(item) },
                                 )
                             }
@@ -509,12 +526,14 @@ private fun VideoSourceSearchResults(
 private fun VideoSourceCard(
     source: VideoSource,
     item: VideoCardItem,
+    cardAspect: VideoCardAspect = VideoCardAspect.LANDSCAPE_16_9,
     singleColumn: Boolean = LocalVideoListColumns.current == 1,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
     val interactionSource = remember { MutableInteractionSource() }
     val shape = MaterialTheme.shapes.medium
+    val coverAspectRatio = if (cardAspect == VideoCardAspect.POSTER_2_3) 2f / 3f else 16f / 9f
     val request = remember(item.coverUrl, item.coverReferer) {
         ImageRequest.Builder(context)
             .data(item.coverUrl)
@@ -537,7 +556,7 @@ private fun VideoSourceCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(16f / 9f)
+                .aspectRatio(coverAspectRatio)
                 .videoHero(heroKeyFor("", "${source.id}:${item.id}"), shape)
                 .clip(shape)
                 .coverRim(shape)

@@ -70,6 +70,7 @@ import app.missu.data.store.SearchHistoryStore
 import app.missu.data.store.SettingsStore
 import app.missu.data.store.ThemeMode
 import app.missu.data.store.UsageStatsStore
+import app.missu.data.store.VideoFavoriteStore
 import app.missu.ui.account.AccountScreen
 import app.missu.ui.account.AuthUiState
 import app.missu.ui.account.AuthViewModel
@@ -132,7 +133,10 @@ import app.missu.ui.videos.VideoNavigationViewModel
 import app.missu.ui.videos.VideoSection
 import app.missu.ui.videos.VideoSourceBrowseScreen
 import app.missu.ui.videos.VideoSourceDetailScreen
+import app.missu.ui.videos.VideoSourceDetailUiState
 import app.missu.ui.videos.VideoSourceDetailViewModel
+import app.missu.ui.videos.VideoSourceTagSearchScreen
+import app.missu.ui.videos.VideoSourceTagSearchViewModel
 import app.missu.ui.literature.LiteratureDetailUiState
 import app.missu.ui.literature.LiteratureDetailViewModel
 import app.missu.ui.literature.LiteratureNavigationScreen
@@ -196,6 +200,7 @@ internal fun NavGraphBuilder.secondaryDestinations(
     comicFavoriteStore: ComicFavoriteStore,
     novelFavoriteStore: NovelFavoriteStore,
     novelHistoryStore: NovelHistoryStore,
+    videoFavoriteStore: VideoFavoriteStore,
     readerPreferencesStore: ReaderPreferencesStore,
     literatureHistoryStore: LiteratureHistoryStore,
     listSortStore: ListSortStore,
@@ -644,6 +649,10 @@ internal fun NavGraphBuilder.secondaryDestinations(
             },
         )
         val detailState by detailViewModel.state.collectAsStateWithLifecycle()
+        val videoFavorites by videoFavoriteStore.entries.collectAsStateWithLifecycle()
+        val activeDetail = (detailState as? VideoSourceDetailUiState.Content)?.detail
+        val activeVideoId = activeDetail?.id ?: videoId
+        val isFavorite = videoFavorites.any { it.source == source && it.videoId == activeVideoId }
         val isCurrent = backStackEntry.value?.id == entry.id
         val previousRoute = navController.previousBackStackEntry?.destination?.route
             ?.substringBefore('?')
@@ -662,11 +671,80 @@ internal fun NavGraphBuilder.secondaryDestinations(
                     fallbackTitle = title,
                     fallbackCover = cover,
                     isCurrent = isCurrent,
+                    isFavorite = isFavorite,
+                    onToggleFavorite = {
+                        activeDetail?.let { detail ->
+                            val sameAsEntry = detail.id == videoId
+                            videoFavoriteStore.toggle(
+                                source = source,
+                                detail = detail,
+                                fallbackCover = if (sameAsEntry) cover else detail.coverUrl,
+                                duration = if (sameAsEntry) duration else detail.duration,
+                            )
+                        }
+                    },
                     onRetry = detailViewModel::load,
                     onSelectEpisode = detailViewModel::selectEpisode,
                     onPositionReport = detailViewModel::reportPosition,
                     onDurationAvailable = detailViewModel::reportDuration,
+                    onSearchTag = { tag ->
+                        navController.navigate(
+                            "video-source-search/${Uri.encode(source.id)}/${Uri.encode(tag)}?tag=true",
+                        )
+                    },
+                    onSearchPublisher = { publisher ->
+                        navController.navigate(
+                            "video-source-search/${Uri.encode(source.id)}/${Uri.encode(publisher)}?tag=false",
+                        )
+                    },
                 )
+            }
+        }
+    }
+
+    composable(
+        route = "video-source-search/{sourceId}/{query}?tag={tag}",
+        arguments = listOf(
+            navArgument("sourceId") { type = NavType.StringType },
+            navArgument("query") { type = NavType.StringType },
+            navArgument("tag") { type = NavType.BoolType; defaultValue = false },
+        ),
+    ) { entry ->
+        val sourceId = entry.arguments?.getString("sourceId").orEmpty()
+        val query = Uri.decode(entry.arguments?.getString("query").orEmpty())
+        val isTag = entry.arguments?.getBoolean("tag") ?: false
+        val source = VideoSource.fromId(sourceId) ?: VideoSource.HANIME1
+        val searchViewModel: VideoSourceTagSearchViewModel = viewModel(
+            key = "video-source-search-$sourceId-$isTag-$query",
+            factory = missuViewModelFactory {
+                VideoSourceTagSearchViewModel(videoRepository, source, query, isTag)
+            },
+        )
+        val searchState by searchViewModel.state.collectAsStateWithLifecycle()
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        ProvideHeroVisibility(this, namespace = "video-source-search") {
+            PageSurface(contentInset = false) {
+                CompositionLocalProvider(LocalFloatingNavigationBarInset provides navBottom) {
+                    VideoSourceTagSearchScreen(
+                        source = source,
+                        query = query,
+                        state = searchState,
+                        onRetry = searchViewModel::retry,
+                        onLoadMore = searchViewModel::loadMore,
+                        onOpen = { item ->
+                            navController.navigate(
+                                videoSourceDetailRoute(
+                                    source.id,
+                                    item.id,
+                                    item.title,
+                                    item.coverUrl,
+                                    item.duration,
+                                ),
+                            )
+                        },
+                        onBack = onGoBack,
+                    )
+                }
             }
         }
     }
@@ -1145,6 +1223,7 @@ internal fun NavGraphBuilder.secondaryDestinations(
                 novelHistoryStore = novelHistoryStore,
                 comicFavoriteStore = comicFavoriteStore,
                 comicHistoryStore = comicHistoryStore,
+                videoFavoriteStore = videoFavoriteStore,
                 historyStore = historyStore,
                 onOpen = { navController.navigate(it) },
                 onBack = onGoBack,
@@ -1249,6 +1328,7 @@ internal fun NavGraphBuilder.secondaryDestinations(
         )
         val entries by historyViewModel.entries.collectAsStateWithLifecycle()
         val listEntries by historyViewModel.listEntries.collectAsStateWithLifecycle()
+        val localFavorites by videoFavoriteStore.entries.collectAsStateWithLifecycle()
         val savedState by savedViewModel.state.collectAsStateWithLifecycle()
         val playlistsState by playlistsViewModel.state.collectAsStateWithLifecycle()
         val createMessage by playlistsViewModel.createMessage.collectAsStateWithLifecycle()
@@ -1262,6 +1342,7 @@ internal fun NavGraphBuilder.secondaryDestinations(
                 VideoLibraryScreen(
                     entries = entries,
                     listEntries = listEntries,
+                    localFavorites = localFavorites,
                     savedState = savedState,
                     playlistsState = playlistsState,
                     createMessage = createMessage,
@@ -1272,6 +1353,17 @@ internal fun NavGraphBuilder.secondaryDestinations(
                     continuousReminderMinutes = settingsState.continuousReminderMinutes,
                     signedIn = authState is AuthUiState.LoggedIn,
                     onOpen = { id, thumbnail -> onOpenDetail(id, thumbnail, "") },
+                    onOpenLocalFavorite = { favorite ->
+                        navController.navigate(
+                            videoSourceDetailRoute(
+                                favorite.source.id,
+                                favorite.videoId,
+                                favorite.title,
+                                favorite.coverUrl,
+                                favorite.duration,
+                            ),
+                        )
+                    },
                     onOpenHistory = { historyEntry ->
                         if (historyEntry.sourceId == VideoSource.MISSAV.id) {
                             onOpenDetail(historyEntry.id, historyEntry.thumbnailUrl, "")
@@ -1499,6 +1591,7 @@ internal fun UnifiedLibraryRouteContent(
     novelHistoryStore: NovelHistoryStore,
     comicFavoriteStore: ComicFavoriteStore,
     comicHistoryStore: ComicHistoryStore,
+    videoFavoriteStore: VideoFavoriteStore,
     historyStore: HistoryStore,
     onOpen: (String) -> Unit,
     onBack: (() -> Unit)?,
@@ -1507,6 +1600,7 @@ internal fun UnifiedLibraryRouteContent(
     val novelHistory by novelHistoryStore.entries.collectAsStateWithLifecycle()
     val comicFavorites by comicFavoriteStore.entries.collectAsStateWithLifecycle()
     val comicHistory by comicHistoryStore.entries.collectAsStateWithLifecycle()
+    val videoFavorites by videoFavoriteStore.entries.collectAsStateWithLifecycle()
     val literatureHistory by literatureHistoryStore.entries.collectAsStateWithLifecycle()
     val literatureFavoritesViewModel: LiteratureViewModel = viewModel(
         key = "unified-literature-favorites",
@@ -1598,6 +1692,30 @@ internal fun UnifiedLibraryRouteContent(
                     subtitle = work.author,
                     route = "literature/${Uri.encode(work.id)}",
                     updatedAt = 0L,
+                ),
+            )
+        }
+        videoFavorites.forEach { favorite ->
+            val favSubtitle = listOfNotNull(
+                favorite.source.displayName,
+                favorite.duration?.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            add(
+                LibraryItem(
+                    key = "video-local-favorite:${favorite.source.id}:${favorite.videoId}",
+                    media = LibraryMedia.VIDEOS,
+                    title = favorite.title,
+                    subtitle = favSubtitle,
+                    imageUrl = favorite.coverUrl,
+                    referer = favorite.coverReferer ?: favorite.source.baseUrl,
+                    route = videoSourceDetailRoute(
+                        favorite.source.id,
+                        favorite.videoId,
+                        favorite.title,
+                        favorite.coverUrl,
+                        favorite.duration,
+                    ),
+                    updatedAt = favorite.updatedAt,
                 ),
             )
         }

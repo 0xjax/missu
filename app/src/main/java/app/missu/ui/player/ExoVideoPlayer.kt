@@ -160,9 +160,12 @@ fun ExoVideoPlayer(
 
     // 观看进度上报：每 5 秒一次 + 退出时一次，交给历史存储。
     // NOTE: 必须声明在 DisposableEffect 之前——它的 onDispose 会用到。
+    // NOTE: 独立分集切集（如 Hanime1 播放清单）会更换 referer 重建 player；onDispose 必须回调
+    // 属于当前 player 创建时的上报闭包，避免把上一集的播放进度误写到新分集头上。
     val reportPosition = rememberUpdatedState<(Long) -> Unit> { position ->
         onPositionReport?.invoke(position)
     }
+    val disposeReportPosition = remember(player) { onPositionReport }
     // NOTE: 监听器在 DisposableEffect 里只装一次，回调必须走 rememberUpdatedState 才不会拿到旧 lambda。
     val notifyFirstFrame = rememberUpdatedState { onFirstFrameRendered() }
     val notifyPlaybackFailed = rememberUpdatedState { onPlaybackFailed() }
@@ -207,7 +210,7 @@ fun ExoVideoPlayer(
         }
         player.addListener(listener)
         onDispose {
-            reportPosition.value(player.currentPosition)
+            disposeReportPosition?.invoke(player.currentPosition)
             notifyPlayerAvailable.value(null)
             player.removeListener(listener)
             player.release()

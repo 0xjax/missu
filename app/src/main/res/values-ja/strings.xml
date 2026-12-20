@@ -115,6 +115,35 @@
     <string name="saved_title">お気に入り</string>
     <string name="saved_empty_title">お気に入りはまだありません</string>
     <string name="saved_empty_subtitle">動画ページで「お気に入り」を押すと、ここから開けます</string>
+    <string name="saved_local_section">ローカル保存</string>
+    <string name="saved_missav_section">MissAV 保存</string>
+    <string name="video_tags_label">タグ</string>
+    <string name="video_meta_publisher">レーベル</string>
+    <string name="video_meta_quality">画質</string>
+    <string name="video_meta_release_date">公開日</string>
+    <string name="video_meta_views">視聴回数</string>
+    <string name="video_meta_source">ソース</string>
+    <string name="video_filter_genre">ジャンル</string>
+    <string name="video_filter_sort">並び替え</string>
+    <string name="video_filter_duration">再生時間</string>
+    <string name="video_duration_all">すべて</string>
+    <string name="video_duration_min_plus">%1$d分以上</string>
+    <string name="video_duration_range">0〜%1$d分</string>
+    <string name="hanime1_genre_all">すべて</string>
+    <string name="hanime1_genre_hentai">裏番</string>
+    <string name="hanime1_genre_short">ショート</string>
+    <string name="hanime1_genre_2d">2Dアニメ</string>
+    <string name="hanime1_genre_ai">AI生成</string>
+    <string name="hanime1_genre_preview">新作予告</string>
+    <string name="hanime1_sort_latest_release">最新リリース</string>
+    <string name="hanime1_sort_latest_upload">最新アップロード</string>
+    <string name="hanime1_sort_daily_rank">日間ランキング</string>
+    <string name="hanime1_sort_weekly_rank">週間ランキング</string>
+    <string name="hanime1_sort_monthly_rank">月間ランキング</string>
+    <string name="hanime1_sort_views">視聴回数</string>
+    <string name="hanime1_sort_likes">高評価順</string>
+    <string name="hanime1_sort_longest">長い順</string>
+    <string name="hanime1_sort_watching">視聴中</string>
 
     <!-- 履歴 -->
     <string name="history_title">履歴</string>

@@ -38,6 +38,7 @@ import app.missu.R
 import app.missu.data.model.PlaylistSummary
 import app.missu.data.store.HistoryEntry
 import app.missu.data.store.ListHistoryEntry
+import app.missu.data.store.VideoFavoriteEntry
 import app.missu.ui.common.UiMessage
 import app.missu.ui.components.ExpressiveTabBar
 import app.missu.ui.components.GroupSurface
@@ -54,6 +55,7 @@ import app.missu.ui.list.ToolbarRadioGroup
 fun VideoLibraryScreen(
     entries: List<HistoryEntry>,
     listEntries: List<ListHistoryEntry>,
+    localFavorites: List<VideoFavoriteEntry>,
     savedState: SavedUiState,
     playlistsState: PlaylistsUiState,
     createMessage: UiMessage?,
@@ -64,6 +66,7 @@ fun VideoLibraryScreen(
     continuousReminderMinutes: Int,
     signedIn: Boolean,
     onOpen: (id: String, thumbnail: String?) -> Unit,
+    onOpenLocalFavorite: (VideoFavoriteEntry) -> Unit,
     onOpenHistory: (HistoryEntry) -> Unit,
     onOpenList: (ListHistoryEntry) -> Unit,
     onToggleListPin: (ListHistoryEntry) -> Unit,
@@ -229,6 +232,8 @@ fun VideoLibraryScreen(
                 onRetry = onSavedRetry,
                 onLoadMore = onSavedLoadMore,
                 onOpen = onOpen,
+                localFavorites = localFavorites,
+                onOpenLocalFavorite = onOpenLocalFavorite,
             )
             1 -> VideoHistory(entries = entries, onOpen = onOpenHistory)
             2 -> ListHistory(

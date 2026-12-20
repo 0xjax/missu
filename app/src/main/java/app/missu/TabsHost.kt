@@ -89,6 +89,7 @@ import app.missu.data.store.NovelFavoriteStore
 import app.missu.data.store.NovelHistoryStore
 import app.missu.data.store.SearchHistoryStore
 import app.missu.data.store.UsageStatsStore
+import app.missu.data.store.VideoFavoriteStore
 import app.missu.ui.account.MyHomeScreen
 import app.missu.ui.components.ContentLibraryButton
 import app.missu.ui.components.LocalAdaptiveLayout
@@ -158,6 +159,7 @@ internal fun TabsHost(
     novelHistoryStore: NovelHistoryStore,
     comicFavoriteStore: ComicFavoriteStore,
     comicHistoryStore: ComicHistoryStore,
+    videoFavoriteStore: VideoFavoriteStore,
     videoHistoryStore: HistoryStore,
     usageStats: UsageStatsStore,
     settingsState: AppSettingsState,
@@ -308,12 +310,13 @@ internal fun TabsHost(
                             val novelFavs by novelFavoriteStore.entries.collectAsStateWithLifecycle()
                             val comicFavs by comicFavoriteStore.entries.collectAsStateWithLifecycle()
                             val litFavs by literatureStore.favorites.collectAsStateWithLifecycle()
+                            val videoFavs by videoFavoriteStore.entries.collectAsStateWithLifecycle()
                             val novelHist by novelHistoryStore.entries.collectAsStateWithLifecycle()
                             val comicHist by comicHistoryStore.entries.collectAsStateWithLifecycle()
                             val litHist by literatureHistoryStore.entries.collectAsStateWithLifecycle()
                             val usageDays by usageStats.days.collectAsStateWithLifecycle()
                             val videoHistCount = remember(current) { videoHistoryStore.recent().size }
-                            val favoritesCount = novelFavs.size + comicFavs.size + litFavs.size
+                            val favoritesCount = novelFavs.size + comicFavs.size + litFavs.size + videoFavs.size
                             val historyCount = novelHist.size + comicHist.size + litHist.size + videoHistCount
 
                             if (adaptive.useTwoPane) {
@@ -376,6 +379,7 @@ internal fun TabsHost(
                                                         novelHistoryStore = novelHistoryStore,
                                                         comicFavoriteStore = comicFavoriteStore,
                                                         comicHistoryStore = comicHistoryStore,
+                                                        videoFavoriteStore = videoFavoriteStore,
                                                         historyStore = videoHistoryStore,
                                                         onOpen = { navController.navigate(it) },
                                                         onBack = null,

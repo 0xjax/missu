@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.missu.data.store.SearchHistory
 import app.missu.data.store.VideoSourceStore
+import app.missu.data.video.VideoCardAspect
 import app.missu.data.video.VideoCardItem
 import app.missu.data.video.VideoCategory
 import app.missu.data.video.VideoFilterGroup
@@ -28,6 +29,7 @@ sealed interface VideoSourceListUiState {
         val items: List<VideoCardItem>,
         val nextPage: Int?,
         val more: LoadMoreState = LoadMoreState.Idle,
+        val cardAspect: VideoCardAspect = VideoCardAspect.LANDSCAPE_16_9,
     ) : VideoSourceListUiState
 }
 
@@ -110,8 +112,8 @@ class VideoCategoryViewModel(
     }
 
     fun setBrowseFilter(group: String, option: String) {
-        if (browseSelection[group] == option) return
-        browseSelection = browseSelection + (group to option)
+        if (browseSelection[group].orEmpty() == option) return
+        browseSelection = if (option.isEmpty()) browseSelection - group else browseSelection + (group to option)
         store.setFilters(_source.value, browseSelection)
         _browseFilters.value = _browseFilters.value.map {
             if (it.id == group) it.copy(selected = option) else it
@@ -288,7 +290,11 @@ class VideoCategoryViewModel(
             items
         }
         return when {
-            merged.isNotEmpty() -> VideoSourceListUiState.Content(merged, nextPage)
+            merged.isNotEmpty() -> VideoSourceListUiState.Content(
+                items = merged,
+                nextPage = nextPage,
+                cardAspect = cardAspect,
+            )
             keepPreviousOnEmpty && previous != null -> previous
             else -> VideoSourceListUiState.Empty
         }
