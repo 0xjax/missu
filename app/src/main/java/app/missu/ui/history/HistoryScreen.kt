@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -57,6 +58,8 @@ import app.missu.data.store.HistoryEntry
 import app.missu.data.store.ListHistoryEntry
 import app.missu.data.video.VideoSource
 import app.missu.ui.components.AdaptiveWidths
+import app.missu.ui.components.CategoryBarItem
+import app.missu.ui.components.CategoryFilterBar
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.LocalAdaptiveLayout
 import app.missu.ui.components.LocalVideoListColumns
@@ -85,28 +88,62 @@ internal fun VideoHistory(
             subtitle = stringResource(R.string.history_empty_subtitle),
         )
     } else {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val adaptive = LocalAdaptiveLayout.current
-            val columns = adaptiveVideoColumns(maxWidth, LocalVideoListColumns.current)
-            LazyVerticalGrid(
-                state = state,
-                modifier = Modifier.fillMaxSize(),
-                columns = GridCells.Fixed(columns),
-                contentPadding = PaddingValues(
-                    start = adaptive.horizontalPadding,
-                    end = adaptive.horizontalPadding,
-                    top = 8.dp,
-                    bottom = 32.dp,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                items(items = entries, key = { "${it.sourceId}:${it.id}" }) { entry ->
-                    HistoryCard(
-                        entry = entry,
-                        singleColumn = columns == 1,
-                        onClick = { onOpen(entry) },
-                    )
+        val availableSources = remember(entries) {
+            buildList {
+                val seen = hashSetOf<String>()
+                entries.forEach { entry ->
+                    if (seen.add(entry.sourceId)) {
+                        val label = VideoSource.fromId(entry.sourceId)?.displayName ?: entry.sourceId
+                        add(entry.sourceId to label)
+                    }
+                }
+            }
+        }
+        var selectedSourceId by rememberSaveable { mutableStateOf("") }
+        val activeSourceId = selectedSourceId.takeIf { id ->
+            id.isNotEmpty() && availableSources.any { it.first == id }
+        }.orEmpty()
+        val filtered = remember(entries, activeSourceId) {
+            if (activeSourceId.isEmpty()) entries else entries.filter { it.sourceId == activeSourceId }
+        }
+        Column(Modifier.fillMaxSize()) {
+            if (availableSources.size > 1) {
+                val allLabel = stringResource(R.string.list_filter_all)
+                val barItems = remember(availableSources, allLabel) {
+                    listOf(CategoryBarItem("", allLabel)) +
+                        availableSources.map { (id, label) -> CategoryBarItem(id, label) }
+                }
+                CategoryFilterBar(
+                    items = barItems,
+                    selectedId = activeSourceId,
+                    onSelect = { selectedSourceId = it },
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
+                )
+            }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val adaptive = LocalAdaptiveLayout.current
+                val columns = adaptiveVideoColumns(maxWidth, LocalVideoListColumns.current)
+                LazyVerticalGrid(
+                    state = state,
+                    modifier = Modifier.fillMaxSize(),
+                    columns = GridCells.Fixed(columns),
+                    contentPadding = PaddingValues(
+                        start = adaptive.horizontalPadding,
+                        end = adaptive.horizontalPadding,
+                        top = 8.dp,
+                        bottom = 32.dp,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    items(items = filtered, key = { "${it.sourceId}:${it.id}" }) { entry ->
+                        HistoryCard(
+                            entry = entry,
+                            singleColumn = columns == 1,
+                            onClick = { onOpen(entry) },
+                        )
+                    }
                 }
             }
         }

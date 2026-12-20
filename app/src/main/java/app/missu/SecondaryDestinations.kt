@@ -717,10 +717,12 @@ internal fun NavGraphBuilder.secondaryDestinations(
         val query = Uri.decode(entry.arguments?.getString("query").orEmpty())
         val isTag = entry.arguments?.getBoolean("tag") ?: false
         val source = VideoSource.fromId(sourceId) ?: VideoSource.HANIME1
+        val context = LocalContext.current
+        val videoSourceStore = remember { VideoSourceStore(context.applicationContext) }
         val searchViewModel: VideoSourceTagSearchViewModel = viewModel(
             key = "video-source-search-$sourceId-$isTag-$query",
             factory = missuViewModelFactory {
-                VideoSourceTagSearchViewModel(videoRepository, source, query, isTag)
+                VideoSourceTagSearchViewModel(videoRepository, videoSourceStore, source, query, isTag)
             },
         )
         val searchState by searchViewModel.state.collectAsStateWithLifecycle()
@@ -1663,6 +1665,8 @@ internal fun UnifiedLibraryRouteContent(
                         current?.paragraph ?: 0,
                     ),
                     updatedAt = favorite.updatedAt,
+                    sourceId = favorite.source.id,
+                    sourceLabel = favorite.source.displayName,
                 ),
             )
         }
@@ -1686,6 +1690,8 @@ internal fun UnifiedLibraryRouteContent(
                         current?.page ?: 0,
                     ),
                     updatedAt = favorite.updatedAt,
+                    sourceId = favorite.source.id,
+                    sourceLabel = favorite.source.displayName,
                 ),
             )
         }
@@ -1722,19 +1728,27 @@ internal fun UnifiedLibraryRouteContent(
                         favorite.duration,
                     ),
                     updatedAt = favorite.updatedAt,
+                    sourceId = favorite.source.id,
+                    sourceLabel = favorite.source.displayName,
                 ),
             )
         }
         (savedState as? SavedUiState.Content)?.videos?.forEach { video ->
+            val missavSubtitle = listOfNotNull(
+                VideoSource.MISSAV.displayName,
+                video.duration?.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
             add(
                 LibraryItem(
                     key = "video-favorite:${video.id}",
                     media = LibraryMedia.VIDEOS,
                     title = video.title,
-                    subtitle = video.duration.orEmpty(),
+                    subtitle = missavSubtitle,
                     imageUrl = video.thumbnailUrl,
                     route = videoRoute(video.id, video.thumbnailUrl),
                     updatedAt = 0L,
+                    sourceId = VideoSource.MISSAV.id,
+                    sourceLabel = VideoSource.MISSAV.displayName,
                 ),
             )
         }
@@ -1757,6 +1771,8 @@ internal fun UnifiedLibraryRouteContent(
                         item.paragraph,
                     ),
                     updatedAt = item.updatedAt,
+                    sourceId = item.source.id,
+                    sourceLabel = item.source.displayName,
                 ),
             )
         }
@@ -1777,6 +1793,8 @@ internal fun UnifiedLibraryRouteContent(
                         item.page,
                     ),
                     updatedAt = item.updatedAt,
+                    sourceId = item.source.id,
+                    sourceLabel = item.source.displayName,
                 ),
             )
         }
@@ -1812,6 +1830,8 @@ internal fun UnifiedLibraryRouteContent(
                     referer = videoSource?.takeIf { it != VideoSource.MISSAV }?.baseUrl,
                     route = itemRoute,
                     updatedAt = item.updatedAt,
+                    sourceId = item.sourceId,
+                    sourceLabel = sourceLabel ?: item.sourceId,
                 ),
             )
         }

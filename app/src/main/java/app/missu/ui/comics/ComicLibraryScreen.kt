@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -25,6 +26,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -34,6 +37,8 @@ import app.missu.R
 import app.missu.data.comic.ComicSummary
 import app.missu.data.store.ComicFavoriteEntry
 import app.missu.data.store.ComicHistoryEntry
+import app.missu.ui.components.CategoryBarItem
+import app.missu.ui.components.CategoryFilterBar
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ExpressiveTabBar
 import app.missu.ui.components.LocalAdaptiveLayout
@@ -117,53 +122,88 @@ fun ComicLibraryScreen(
                 subtitle = stringResource(R.string.comic_history_empty_subtitle),
             )
             else -> {
+                val availableSources = remember(tab, favorites, entries) {
+                    buildList {
+                        if (tab == 0) {
+                            favorites.forEach { if (it.source !in this) add(it.source) }
+                        } else {
+                            entries.forEach { if (it.source !in this) add(it.source) }
+                        }
+                    }
+                }
+                var selectedSourceId by rememberSaveable(tab) { mutableStateOf("") }
+                val activeSourceId = selectedSourceId.takeIf { id ->
+                    id.isNotEmpty() && availableSources.any { it.id == id }
+                }.orEmpty()
+                val filteredFavorites = remember(favorites, activeSourceId) {
+                    if (activeSourceId.isEmpty()) favorites else favorites.filter { it.source.id == activeSourceId }
+                }
+                val filteredEntries = remember(entries, activeSourceId) {
+                    if (activeSourceId.isEmpty()) entries else entries.filter { it.source.id == activeSourceId }
+                }
                 val preferred = comicColumns.coerceIn(1, 3)
                 val isEditorial = preferred == 1
-                BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val adaptive = LocalAdaptiveLayout.current
-                    val columns = adaptivePosterColumns(maxWidth, preferred)
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(columns),
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = adaptive.horizontalPadding,
-                            end = adaptive.horizontalPadding,
-                            top = 12.dp,
-                            bottom = 32.dp,
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (isEditorial) 12.dp else 16.dp),
-                    ) {
-                        if (tab == 0) {
-                            items(favorites, key = { "${it.source.id}:${it.mangaId}" }) { entry ->
-                                val summary = ComicSummary(
-                                    id = entry.mangaId,
-                                    title = entry.title,
-                                    cover = entry.cover,
-                                    subtitle = entry.source.displayName,
-                                )
-                                if (isEditorial) {
-                                    ComicEditorialCard(comic = summary, onClick = { onOpenFavorite(entry) })
-                                } else {
-                                    ComicGridCard(comic = summary, onClick = { onOpenFavorite(entry) })
+                Column(Modifier.fillMaxSize()) {
+                    if (availableSources.size > 1) {
+                        val allLabel = stringResource(R.string.list_filter_all)
+                        val barItems = remember(availableSources, allLabel) {
+                            listOf(CategoryBarItem("", allLabel)) +
+                                availableSources.map { CategoryBarItem(it.id, it.displayName) }
+                        }
+                        CategoryFilterBar(
+                            items = barItems,
+                            selectedId = activeSourceId,
+                            onSelect = { selectedSourceId = it },
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
+                        )
+                    }
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                        val adaptive = LocalAdaptiveLayout.current
+                        val columns = adaptivePosterColumns(maxWidth, preferred)
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(columns),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = adaptive.horizontalPadding,
+                                end = adaptive.horizontalPadding,
+                                top = 12.dp,
+                                bottom = 32.dp,
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (isEditorial) 12.dp else 16.dp),
+                        ) {
+                            if (tab == 0) {
+                                items(filteredFavorites, key = { "${it.source.id}:${it.mangaId}" }) { entry ->
+                                    val summary = ComicSummary(
+                                        id = entry.mangaId,
+                                        title = entry.title,
+                                        cover = entry.cover,
+                                        subtitle = entry.source.displayName,
+                                    )
+                                    if (isEditorial) {
+                                        ComicEditorialCard(comic = summary, onClick = { onOpenFavorite(entry) })
+                                    } else {
+                                        ComicGridCard(comic = summary, onClick = { onOpenFavorite(entry) })
+                                    }
                                 }
-                            }
-                        } else {
-                            items(entries, key = { "${it.source.id}:${it.mangaId}" }) { entry ->
-                                val summary = ComicSummary(
-                                    id = entry.mangaId,
-                                    title = entry.title,
-                                    cover = entry.cover,
-                                    subtitle = listOf(
-                                        entry.source.displayName,
-                                        entry.chapterTitle,
-                                        stringResource(R.string.comic_history_page, entry.page + 1),
-                                    ).joinToString(" · "),
-                                )
-                                if (isEditorial) {
-                                    ComicEditorialCard(comic = summary, onClick = { onOpen(entry) })
-                                } else {
-                                    ComicGridCard(comic = summary, onClick = { onOpen(entry) })
+                            } else {
+                                items(filteredEntries, key = { "${it.source.id}:${it.mangaId}" }) { entry ->
+                                    val summary = ComicSummary(
+                                        id = entry.mangaId,
+                                        title = entry.title,
+                                        cover = entry.cover,
+                                        subtitle = listOf(
+                                            entry.source.displayName,
+                                            entry.chapterTitle,
+                                            stringResource(R.string.comic_history_page, entry.page + 1),
+                                        ).joinToString(" · "),
+                                    )
+                                    if (isEditorial) {
+                                        ComicEditorialCard(comic = summary, onClick = { onOpen(entry) })
+                                    } else {
+                                        ComicGridCard(comic = summary, onClick = { onOpen(entry) })
+                                    }
                                 }
                             }
                         }

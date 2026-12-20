@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,8 +46,11 @@ import androidx.compose.ui.unit.dp
 import app.missu.R
 import app.missu.data.api.SourceConfig
 import app.missu.data.store.VideoFavoriteEntry
+import app.missu.data.video.VideoSource
 import app.missu.ui.common.LoadMoreState
 import app.missu.ui.common.text
+import app.missu.ui.components.CategoryBarItem
+import app.missu.ui.components.CategoryFilterBar
 import app.missu.ui.components.CoverShimmerPlaceholder
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ErrorHint
@@ -80,76 +84,120 @@ fun SavedContent(
 ) {
     if (localFavorites.isNotEmpty()) {
         val remoteContent = state as? SavedUiState.Content
+        val hasRemote = remoteContent != null && remoteContent.videos.isNotEmpty()
+        val availableSources = remember(localFavorites, hasRemote) {
+            buildList {
+                localFavorites.forEach { entry ->
+                    if (entry.source !in this) add(entry.source)
+                }
+                if (hasRemote && VideoSource.MISSAV !in this) {
+                    add(VideoSource.MISSAV)
+                }
+            }
+        }
+        var selectedSourceId by rememberSaveable { mutableStateOf("") }
+        val activeSourceId = selectedSourceId.takeIf { id ->
+            id.isNotEmpty() && availableSources.any { it.id == id }
+        }.orEmpty()
+        val showLocal = activeSourceId != VideoSource.MISSAV.id
+        val showRemote = hasRemote && (activeSourceId.isEmpty() || activeSourceId == VideoSource.MISSAV.id)
+        val filteredLocal = remember(localFavorites, activeSourceId, showLocal) {
+            if (!showLocal) {
+                emptyList()
+            } else if (activeSourceId.isEmpty()) {
+                localFavorites
+            } else {
+                localFavorites.filter { it.source.id == activeSourceId }
+            }
+        }
         val gridState = rememberLazyGridState()
-        if (remoteContent != null) {
+        if (showRemote && remoteContent != null) {
             LoadMoreOnScroll(
                 state = gridState,
                 enabled = remoteContent.more == LoadMoreState.Idle,
                 onLoadMore = onLoadMore,
             )
         }
-        BoxWithConstraints(modifier.fillMaxSize()) {
-            val adaptive = LocalAdaptiveLayout.current
-            val columns = adaptiveVideoColumns(maxWidth, LocalVideoListColumns.current)
-            val showSections = remoteContent != null && remoteContent.videos.isNotEmpty()
-            LazyVerticalGrid(
-                state = gridState,
-                modifier = Modifier.fillMaxSize(),
-                columns = GridCells.Fixed(columns),
-                contentPadding = PaddingValues(
-                    start = adaptive.horizontalPadding,
-                    end = adaptive.horizontalPadding,
-                    top = 12.dp,
-                    bottom = 32.dp,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                if (showSections) {
-                    item(key = "section-local", span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            text = stringResource(R.string.saved_local_section),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+        Column(modifier.fillMaxSize()) {
+            if (availableSources.size > 1) {
+                val allLabel = stringResource(R.string.list_filter_all)
+                val barItems = remember(availableSources, allLabel) {
+                    listOf(CategoryBarItem("", allLabel)) +
+                        availableSources.map { CategoryBarItem(it.id, it.displayName) }
                 }
-                items(
-                    items = localFavorites,
-                    key = { "local:${it.source.id}:${it.videoId}" },
-                ) { entry ->
-                    LocalVideoFavoriteCard(
-                        entry = entry,
-                        singleColumn = columns == 1,
-                        onClick = { onOpenLocalFavorite(entry) },
-                    )
-                }
-                if (remoteContent != null && remoteContent.videos.isNotEmpty()) {
-                    item(key = "section-missav", span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            text = stringResource(R.string.saved_missav_section),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
+                CategoryFilterBar(
+                    items = barItems,
+                    selectedId = activeSourceId,
+                    onSelect = { selectedSourceId = it },
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
+                )
+            }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val adaptive = LocalAdaptiveLayout.current
+                val columns = adaptiveVideoColumns(maxWidth, LocalVideoListColumns.current)
+                val showSections = activeSourceId.isEmpty() && filteredLocal.isNotEmpty() && showRemote
+                LazyVerticalGrid(
+                    state = gridState,
+                    modifier = Modifier.fillMaxSize(),
+                    columns = GridCells.Fixed(columns),
+                    contentPadding = PaddingValues(
+                        start = adaptive.horizontalPadding,
+                        end = adaptive.horizontalPadding,
+                        top = 12.dp,
+                        bottom = 32.dp,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    if (showSections) {
+                        item(key = "section-local", span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                text = stringResource(R.string.saved_local_section),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                     items(
-                        items = remoteContent.videos,
-                        key = { "missav:${it.id}${it.pageUrl}" },
-                    ) { video ->
-                        VideoGridCard(
-                            video = video,
+                        items = filteredLocal,
+                        key = { "local:${it.source.id}:${it.videoId}" },
+                    ) { entry ->
+                        LocalVideoFavoriteCard(
+                            entry = entry,
                             singleColumn = columns == 1,
-                            onClick = { onOpen(video.id, video.thumbnailUrl) },
+                            onClick = { onOpenLocalFavorite(entry) },
                         )
                     }
-                    item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
-                        LoadMoreFooter(
-                            nextPage = remoteContent.nextPage,
-                            state = remoteContent.more,
-                            onRetry = onLoadMore,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                    if (showRemote && remoteContent != null) {
+                        if (showSections) {
+                            item(key = "section-missav", span = { GridItemSpan(maxLineSpan) }) {
+                                Text(
+                                    text = stringResource(R.string.saved_missav_section),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 8.dp),
+                                )
+                            }
+                        }
+                        items(
+                            items = remoteContent.videos,
+                            key = { "missav:${it.id}${it.pageUrl}" },
+                        ) { video ->
+                            VideoGridCard(
+                                video = video,
+                                singleColumn = columns == 1,
+                                onClick = { onOpen(video.id, video.thumbnailUrl) },
+                            )
+                        }
+                        item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
+                            LoadMoreFooter(
+                                nextPage = remoteContent.nextPage,
+                                state = remoteContent.more,
+                                onRetry = onLoadMore,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
             }

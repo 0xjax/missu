@@ -6,7 +6,14 @@ import app.missu.data.video.VideoCategory
 import app.missu.data.video.VideoSource
 import org.json.JSONObject
 
-/** 按影片 L2 定位大类记住上次选中的 L3 内容源，并按源记住上次浏览筛选口径。 */
+/** 按源持久化筛选口径的作用域：主浏览、标签二级页、关键词/发布方搜索各自成组，互不覆盖。 */
+enum class VideoFilterScope {
+    BROWSE,
+    TAG,
+    SEARCH,
+}
+
+/** 按影片 L2 定位大类记住上次选中的 L3 内容源，并按源与作用域记住上次筛选口径。 */
 class VideoSourceStore(context: Context) {
     private val prefs = context.getSharedPreferences("missu:video_sources", Context.MODE_PRIVATE)
 
@@ -24,8 +31,11 @@ class VideoSourceStore(context: Context) {
         prefs.edit { putString(key(category), source.id) }
     }
 
-    fun filtersFor(source: VideoSource): Map<String, String> {
-        val raw = prefs.getString(filterKey(source), null) ?: return emptyMap()
+    fun filtersFor(
+        source: VideoSource,
+        scope: VideoFilterScope = VideoFilterScope.BROWSE,
+    ): Map<String, String> {
+        val raw = prefs.getString(filterKey(source, scope), null) ?: return emptyMap()
         return runCatching {
             val json = JSONObject(raw)
             buildMap {
@@ -39,18 +49,26 @@ class VideoSourceStore(context: Context) {
         }.getOrDefault(emptyMap())
     }
 
-    fun setFilters(source: VideoSource, filters: Map<String, String>) {
+    fun setFilters(
+        source: VideoSource,
+        filters: Map<String, String>,
+        scope: VideoFilterScope = VideoFilterScope.BROWSE,
+    ) {
         if (filters.isEmpty()) {
-            prefs.edit { remove(filterKey(source)) }
+            prefs.edit { remove(filterKey(source, scope)) }
             return
         }
         val json = JSONObject().apply {
             filters.forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) put(k, v) }
         }
-        prefs.edit { putString(filterKey(source), json.toString()) }
+        prefs.edit { putString(filterKey(source, scope), json.toString()) }
     }
 
     private fun key(category: VideoCategory): String = "source_${category.id}"
 
-    private fun filterKey(source: VideoSource): String = "filters_${source.id}"
+    private fun filterKey(source: VideoSource, scope: VideoFilterScope): String = when (scope) {
+        VideoFilterScope.BROWSE -> "filters_${source.id}"
+        VideoFilterScope.TAG -> "filters_tag_${source.id}"
+        VideoFilterScope.SEARCH -> "filters_search_${source.id}"
+    }
 }

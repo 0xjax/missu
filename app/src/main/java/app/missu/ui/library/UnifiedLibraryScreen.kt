@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.dp
 import app.missu.R
 import app.missu.data.api.SourceConfig
 import app.missu.ui.common.text
+import app.missu.ui.components.CategoryBarItem
+import app.missu.ui.components.CategoryFilterBar
 import app.missu.ui.components.CoverShimmerPlaceholder
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ErrorHint
@@ -96,6 +98,8 @@ data class LibraryItem(
     val referer: String? = null,
     val route: String,
     val updatedAt: Long,
+    val sourceId: String? = null,
+    val sourceLabel: String? = null,
 )
 
 @Composable
@@ -113,9 +117,30 @@ fun UnifiedLibraryScreen(
     var selectedTab by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
     LaunchedEffect(initialTab) { selectedTab = initialTab.coerceIn(0, 1) }
     var media by rememberSaveable { mutableStateOf(LibraryMedia.ALL) }
+    var selectedSourceId by rememberSaveable(selectedTab, media) { mutableStateOf("") }
     LaunchedEffect(selectedTab, media) {
         if (selectedTab == 0 && media in setOf(LibraryMedia.ALL, LibraryMedia.VIDEOS)) onRequestVideo()
     }
+    val currentSourceItems = if (selectedTab == 0) favorites else history
+    val availableSources = remember(currentSourceItems, media) {
+        if (media == LibraryMedia.ALL) {
+            emptyList()
+        } else {
+            buildList {
+                val seen = hashSetOf<String>()
+                currentSourceItems.forEach { item ->
+                    val id = item.sourceId
+                    val label = item.sourceLabel
+                    if (item.media == media && !id.isNullOrBlank() && !label.isNullOrBlank() && seen.add(id)) {
+                        add(id to label)
+                    }
+                }
+            }
+        }
+    }
+    val activeSourceId = selectedSourceId.takeIf { id ->
+        id.isNotEmpty() && availableSources.any { it.first == id }
+    }.orEmpty()
     Column(modifier.fillMaxSize()) {
         PageTopBar(title = stringResource(R.string.library_title), onBack = onBack)
         ExpressiveTabBar(
@@ -168,18 +193,34 @@ fun UnifiedLibraryScreen(
                 }
             }
         }
+        if (availableSources.size > 1) {
+            val allLabel = stringResource(R.string.list_filter_all)
+            val barItems = remember(availableSources, allLabel) {
+                listOf(CategoryBarItem("", allLabel)) +
+                    availableSources.map { (id, label) -> CategoryBarItem(id, label) }
+            }
+            CategoryFilterBar(
+                items = barItems,
+                selectedId = activeSourceId,
+                onSelect = { selectedSourceId = it },
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+        }
         AnimatedContent(
-            targetState = selectedTab to media,
+            targetState = Triple(selectedTab, media, activeSourceId),
             modifier = Modifier.weight(1f).fillMaxWidth(),
             transitionSpec = {
                 (fadeIn(tween(210, delayMillis = 70)) + scaleIn(tween(210, delayMillis = 70), initialScale = 0.98f))
                     .togetherWith(fadeOut(tween(70)))
             },
             label = "unified-library-content",
-        ) { (tab, filter) ->
+        ) { (tab, filter, sourceFilter) ->
             val sourceItems = if (tab == 0) favorites else history
-            val items = sourceItems.filter { filter == LibraryMedia.ALL || it.media == filter }
-                .sortedByDescending { it.updatedAt }
+            val items = sourceItems.filter {
+                (filter == LibraryMedia.ALL || it.media == filter) &&
+                    (sourceFilter.isEmpty() || it.sourceId == sourceFilter)
+            }.sortedByDescending { it.updatedAt }
             when {
                 items.isEmpty() && tab == 0 && filter in setOf(LibraryMedia.ALL, LibraryMedia.VIDEOS) &&
                     videoState is SavedUiState.Loading -> LoadingHint()

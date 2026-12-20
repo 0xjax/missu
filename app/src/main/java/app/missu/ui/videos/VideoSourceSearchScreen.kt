@@ -9,6 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.missu.data.store.VideoFilterScope
+import app.missu.data.store.VideoSourceStore
 import app.missu.data.video.VideoCardItem
 import app.missu.data.video.VideoFilterGroup
 import app.missu.data.video.VideoRepository
@@ -23,19 +25,22 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** 多源影片详情页点标签/发布方进入的二级单源搜索状态，返回即回到原详情页，筛选态仅限当前页。 */
+/** 多源影片详情页点标签/发布方进入的二级单源搜索状态，按标签组/搜索组各自记忆筛选偏好。 */
 class VideoSourceTagSearchViewModel(
     private val repository: VideoRepository,
+    private val store: VideoSourceStore,
     private val source: VideoSource,
     private val query: String,
     private val isTag: Boolean = false,
 ) : ViewModel() {
+    private val scope = if (isTag) VideoFilterScope.TAG else VideoFilterScope.SEARCH
+
     private val _state = MutableStateFlow<VideoSourceListUiState>(VideoSourceListUiState.Loading)
     val state: StateFlow<VideoSourceListUiState> = _state.asStateFlow()
 
     private val _filters = MutableStateFlow<List<VideoFilterGroup>>(emptyList())
     val filters: StateFlow<List<VideoFilterGroup>> = _filters.asStateFlow()
-    private var selection: Map<String, String> = emptyMap()
+    private var selection: Map<String, String> = store.filtersFor(source, scope)
 
     private var job: Job? = null
 
@@ -50,6 +55,7 @@ class VideoSourceTagSearchViewModel(
     fun setFilter(group: String, option: String) {
         if (selection[group].orEmpty() == option) return
         selection = if (option.isEmpty()) selection - group else selection + (group to option)
+        store.setFilters(source, selection, scope)
         _filters.value = _filters.value.map {
             if (it.id == group) it.copy(selected = option) else it
         }

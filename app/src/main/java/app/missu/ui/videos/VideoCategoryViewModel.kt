@@ -3,6 +3,7 @@ package app.missu.ui.videos
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.missu.data.store.SearchHistory
+import app.missu.data.store.VideoFilterScope
 import app.missu.data.store.VideoSourceStore
 import app.missu.data.video.VideoCardAspect
 import app.missu.data.video.VideoCardItem
@@ -64,7 +65,7 @@ class VideoCategoryViewModel(
 
     private val _searchFilters = MutableStateFlow<List<VideoFilterGroup>>(emptyList())
     val searchFilters: StateFlow<List<VideoFilterGroup>> = _searchFilters.asStateFlow()
-    private var searchSelection: Map<String, String> = emptyMap()
+    private var searchSelection = store.filtersFor(_source.value, VideoFilterScope.SEARCH)
 
     private val _aggregateSearchState = MutableStateFlow<Map<VideoSource, VideoSourceListUiState>>(emptyMap())
     val aggregateSearchState: StateFlow<Map<VideoSource, VideoSourceListUiState>> = _aggregateSearchState.asStateFlow()
@@ -106,6 +107,7 @@ class VideoCategoryViewModel(
         store.setSource(category, value)
         _source.value = value
         browseSelection = store.filtersFor(value)
+        searchSelection = store.filtersFor(value, VideoFilterScope.SEARCH)
         _browseFilters.value = emptyList()
         _refreshing.value = false
         _listState.value = VideoSourceListUiState.Loading
@@ -129,8 +131,8 @@ class VideoCategoryViewModel(
     fun search(query: String) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return
+        searchSelection = store.filtersFor(_source.value, VideoFilterScope.SEARCH)
         if (trimmed != _keyword.value) {
-            searchSelection = emptyMap()
             _searchFilters.value = emptyList()
         }
         _keyword.value = trimmed
@@ -141,6 +143,7 @@ class VideoCategoryViewModel(
         val query = _keyword.value.takeIf { it.isNotBlank() } ?: return
         if (searchSelection[group].orEmpty() == option) return
         searchSelection = if (option.isEmpty()) searchSelection - group else searchSelection + (group to option)
+        store.setFilters(_source.value, searchSelection, VideoFilterScope.SEARCH)
         _searchFilters.value = _searchFilters.value.map {
             if (it.id == group) it.copy(selected = option) else it
         }
@@ -160,7 +163,7 @@ class VideoCategoryViewModel(
         _source.value = value
         browseSelection = store.filtersFor(value)
         _browseFilters.value = emptyList()
-        searchSelection = emptyMap()
+        searchSelection = store.filtersFor(value, VideoFilterScope.SEARCH)
         _searchFilters.value = emptyList()
         _listState.value = VideoSourceListUiState.Loading
         _searchScope.value = VideoSearchScope.CURRENT
@@ -203,7 +206,6 @@ class VideoCategoryViewModel(
         _keyword.value = ""
         _searchState.value = VideoSourceListUiState.Empty
         _searchFilters.value = emptyList()
-        searchSelection = emptyMap()
         _aggregateSearchState.value = emptyMap()
         _searchScope.value = VideoSearchScope.CURRENT
     }
