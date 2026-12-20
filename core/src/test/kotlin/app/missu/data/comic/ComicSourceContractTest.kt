@@ -103,7 +103,7 @@ class ComicSourceContractTest {
             ),
         )
 
-        assertEquals("d3e.kTyKBv8R58A6rMWV", token)
+        assertEquals("s3e.XUTzBBU4yhc6PkNP", token)
     }
 
     @Test
@@ -112,6 +112,7 @@ class ComicSourceContractTest {
             Triple("comix-apicore-x58.js", "x58", "PY6noHo3255nSLZMNLZQjiiKzcgA8mzzpo8brkCcswc="),
             Triple("comix-apicore-current.js", "bqr", "GrHlf7LP+MszDnF2Tkg2RQflDesqKfIHAJfmRUgrH4k="),
             Triple("comix-secure-d3e.js", "d3e", "8HhLpF0umzyYB1n8cshXLYcTartOt3TR5HaboqO9yBQ="),
+            Triple("comix-secure-s3e.js", "s3e", "wSaeweMYWHY1ng6i7zZqBlV4zslpIYTzPPC/LL8UYXA="),
         ).forEach { (fixture, keyId, prefix) ->
             val source = checkNotNull(javaClass.getResource("/$fixture")).readText()
             val material = ComixMaterialParser.parse(source)
@@ -169,7 +170,7 @@ class ComicSourceContractTest {
 
     @Test
     fun comixDecryptsRealChapterPages() = runBlocking {
-        // 历史抓包 fixture 由 bqr 材料加密；同时验证历史真实包解密与当前 d3e 材料的 ComixApi 端到端链路。
+        // 历史抓包 fixture 由 bqr 材料加密；同时验证历史真实包解密与当前 s3e 材料的 ComixApi 端到端链路。
         val legacyMaterial = ComixMaterialParser.parse(
             checkNotNull(javaClass.getResource("/comix-apicore-current.js")).readText(),
         )
@@ -190,7 +191,7 @@ class ComicSourceContractTest {
     @Test
     fun comixRefreshesRetiredKeyFromSecureScript() = runBlocking {
         val saved = ComixCrypto.currentMaterial()
-        val secureScript = checkNotNull(javaClass.getResource("/comix-secure-d3e.js")).readText()
+        val secureScript = checkNotNull(javaClass.getResource("/comix-secure-s3e.js")).readText()
         val requestedUrls = mutableListOf<String>()
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val url = chain.request().url.toString()
@@ -199,9 +200,9 @@ class ComicSourceContractTest {
                 url == "https://comix.li/" -> Triple(
                     200,
                     "text/html; charset=utf-8",
-                    "<link rel=\"modulepreload\" href=\"/assets/build/tq0jd3/dist/secure-tq0jd3-C69qSB8r.js\">",
+                    "<link rel=\"modulepreload\" href=\"/assets/build/35595e3de3c9808fc1aa70/dist/secure-tqblsl-CmiwFvGp.js\">",
                 )
-                url == "https://comix.li/assets/build/tq0jd3/dist/secure-tq0jd3-C69qSB8r.js" -> Triple(
+                url == "https://comix.li/assets/build/35595e3de3c9808fc1aa70/dist/secure-tqblsl-CmiwFvGp.js" -> Triple(
                     200,
                     "application/javascript; charset=utf-8",
                     secureScript,
@@ -211,7 +212,7 @@ class ComicSourceContractTest {
                     if (token.startsWith("old.")) {
                         Triple(403, "application/json", """{"message":"Invalid token.","code":"key_retired"}""")
                     } else {
-                        assertEquals("d3e.kTyKBv8R58A6rMWV", token)
+                        assertEquals("s3e.XUTzBBU4yhc6PkNP", token)
                         Triple(200, "application/json", COMIX_LIST)
                     }
                 }
@@ -231,7 +232,7 @@ class ComicSourceContractTest {
             val page = api.getComics(ComicFeed.POPULAR, 1)
 
             assertEquals("9nej6", page.items.single().id)
-            assertEquals("d3e", ComixCrypto.currentMaterial().keyId)
+            assertEquals("s3e", ComixCrypto.currentMaterial().keyId)
             assertEquals(4, requestedUrls.size)
         } finally {
             ComixCrypto.setMaterialForTest(saved)

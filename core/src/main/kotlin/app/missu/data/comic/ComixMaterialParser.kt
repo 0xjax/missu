@@ -56,22 +56,59 @@ internal object ComixMaterialParser {
         }
         require(captured.isNotEmpty()) { "Missing Comix material captures" }
 
+        val intConstants = parseSecureIntConstants(source)
+        val eCall = extractVmCall(eBody) ?: error("Missing Comix vm entry call")
+        val (vmFn, eArgs) = eCall
+
         var cVar: String? = null
+        var cArgs: List<String>? = null
         val aCandidates = linkedSetOf<String>()
         for (cand in captured) {
-            val cMatch = Regex(
-                "function\\s+${Regex.escape(cand)}\\s*\\([^)]*\\)\\s*\\{\\s*return\\s+$JS_ID\\([^\\[]*\\[($JS_ID(?:,$JS_ID)*)]",
-            ).find(source)
-            if (cMatch != null) {
+            val cHeader = Regex("function\\s+${Regex.escape(cand)}\\s*\\([^)]*\\)\\s*\\{").find(source)
+                ?: continue
+            val (cBody, _) = balancedBlock(source, cHeader.range.last, '{', '}')
+            val arrayCaptures = CAPTURE_ARRAY.findAll(cBody)
+                .flatMap { m -> m.groupValues[1].split(',').asSequence().map(String::trim) }
+                .filter { it.isNotEmpty() && it !in excluded }
+                .toList()
+            val cCall = extractVmCall(cBody)
+            if (arrayCaptures.isNotEmpty() && cCall?.first == vmFn) {
                 cVar = cand
-                cMatch.groupValues[1].split(',').forEach { aCandidates.add(it.trim()) }
+                cArgs = cCall.second
+                aCandidates.addAll(arrayCaptures)
             }
         }
         aCandidates.addAll(captured)
         val aValues = parseSecureChunkValues(source, fPos, aCandidates)
-        val bFuncIndices = captured.filter { it != cVar }.mapNotNull { cand ->
-            Regex("(?:var |let |const |,)\\s*${Regex.escape(cand)}\\s*=\\s*\\(\\(\\)=>\\s*$JS_ID\\(\\[],void 0,void 0,this,(\\d+),")
-                .find(source)?.groupValues?.get(1)?.toIntOrNull()
+        val funcIdxSlots = if (cArgs != null && cArgs.size == eArgs.size) {
+            eArgs.indices.filter { idx ->
+                val ev = eArgs[idx].toIntOrNull()
+                val cv = cArgs[idx].toIntOrNull()
+                ev != null && cv != null && ev != cv
+            }
+        } else {
+            emptyList()
+        }
+        val bFuncIndices = linkedSetOf<Int>()
+        for (cand in captured) {
+            if (cand == cVar) continue
+            val callMatch = Regex(
+                "(?:var |let |const |,)\\s*${Regex.escape(cand)}\\s*=\\s*\\(\\(\\)=>\\s*${Regex.escape(vmFn)}\\(",
+            ).find(source) ?: continue
+            val (argsBlock, _) = balancedBlock(source, callMatch.range.last, '(', ')')
+            val bArgs = splitTopLevelArgs(argsBlock.substring(1, argsBlock.length - 1))
+            if (funcIdxSlots.isNotEmpty()) {
+                funcIdxSlots.forEach { slot ->
+                    bArgs.getOrNull(slot)?.toIntOrNull()?.let { bFuncIndices.add(it) }
+                }
+            } else {
+                bArgs.forEachIndexed { idx, arg ->
+                    val v = arg.toIntOrNull()
+                    if (v != null && bArgs.getOrNull(idx) != eArgs.getOrNull(idx)) {
+                        bFuncIndices.add(v)
+                    }
+                }
+            }
         }
         require(bFuncIndices.isNotEmpty()) { "Missing Comix chunk definition bytecode index" }
 
@@ -83,10 +120,11 @@ internal object ComixMaterialParser {
         val xorKey = computeSecureXorKey(source, dtDecode, mc[mnIndex])
 
         val readerSpec = parseSecureReaderSpec(source)
-        val doTags = parseSecureDoTags(source, readerSpec)
-        val dkLayout = parseSecureDkLayout(source, readerSpec)
+        val doTags = parseSecureDoTags(source, readerSpec, intConstants)
+        val dkLayout = parseSecureDkLayout(source, readerSpec, intConstants)
 
         for (funcIdx in bFuncIndices) {
+            if (funcIdx !in mc.indices) continue
             val raw = dtDecode(mc[funcIdx])
             for (i in raw.indices) {
                 raw[i] = (raw[i].toInt() xor xorKey[i % xorKey.length].code).toByte()
@@ -117,7 +155,7 @@ internal object ComixMaterialParser {
             val assignAt = Regex("$escaped(?:\\.($JS_ID)|\\[[\"']($JS_ID)[\"']])=")
             val firstAssignPattern = Regex("(?:;|,)\\s*$escaped(?:\\.$JS_ID|\\[[\"']$JS_ID[\"']])=")
             for (decl in declPattern.findAll(prefix)) {
-                val windowEnd = minOf(fPos, decl.range.last + 300)
+                val windowEnd = minOf(fPos, decl.range.last + 600)
                 val firstAssign = firstAssignPattern.find(source.substring(0, windowEnd), decl.range.last + 1)
                     ?: continue
                 val values = mutableMapOf<String, Any>()
@@ -194,7 +232,7 @@ internal object ComixMaterialParser {
     private fun parseSecureBytecodeTable(source: String, decodeVmm: (Int) -> String): List<String> {
         val mnMatch = SECURE_MN_INIT.find(source) ?: error("Missing Comix bytecode table ref")
         val mcName = mnMatch.groupValues[2]
-        val mcArr = Regex("(?:var|let|const)\\s+${Regex.escape(mcName)}\\s*=\\s*\\[")
+        val mcArr = Regex("(?:(?:var|let|const)\\s+|,)${Regex.escape(mcName)}\\s*=\\s*\\[")
             .find(source) ?: error("Missing Comix bytecode table")
         val (mcText, _) = balancedBlock(source, mcArr.range.last, '[', ']')
         val items = mutableListOf<String>()
@@ -258,19 +296,24 @@ internal object ComixMaterialParser {
         mnEncoded: String,
     ): String {
         val dfMatch = SECURE_DF.find(source) ?: error("Missing Comix seed helper")
+        val dfName = dfMatch.groupValues[1]
         var dc = dfMatch.groupValues[3].toLong().toInt()
         val c1 = dfMatch.groupValues[5].toLong().toInt()
         val sh1 = dfMatch.groupValues[6].toInt()
         val sh2 = dfMatch.groupValues[7].toInt()
-        val c2 = dfMatch.groupValues[8].toLong().toInt()
-        val sh3 = dfMatch.groupValues[9].toInt()
+        val c2 = dfMatch.groupValues[8].ifEmpty { dfMatch.groupValues[9] }.toLong().toInt()
+        val sh3 = dfMatch.groupValues[10].toInt()
         dc = (dc xor (dc ushr sh1)) * c1
         dc = (dc xor (dc ushr sh2)) * c2
         dc = dc xor (dc ushr sh3)
         val dy = dc.toUInt().toString(16).padStart(8, '0')
 
-        val navTail = source.substring(dfMatch.range.first, minOf(source.length, dfMatch.range.first + 800))
-        val navProp = SECURE_NAV_PROP.find(navTail)?.groupValues?.get(1)
+        // NOTE: 混淆器会随机重排函数声明顺序，navigator 探测片段不一定紧邻 seed 函数，优先按 seed 调用点定位再回落全文件。
+        val dfHexCall = Regex("(?:\"00000000\"|'00000000')\\+${Regex.escape(dfName)}\\(\\)\\.toString\\(16\\)\\)\\.slice\\(-8\\)")
+        val navProp = dfHexCall.findAll(source).firstNotNullOfOrNull { call ->
+            val tail = source.substring(call.range.last + 1, minOf(source.length, call.range.last + 500))
+            SECURE_NAV_PROP.find(tail)?.groupValues?.get(1)
+        } ?: SECURE_NAV_PROP.find(source)?.groupValues?.get(1)
         val da = when (navProp) {
             "appCodeName" -> "Mozilla"
             "product" -> "Gecko"
@@ -279,7 +322,7 @@ internal object ComixMaterialParser {
         }
         val dlStr = dy + da
 
-        val vmmxAssign = SECURE_VMMX_ASSIGN.find(source, dfMatch.range.last)
+        val vmmxAssign = SECURE_VMMX_ASSIGN.find(source)
             ?: error("Missing Comix vmmx assignment")
         val vmmxBlock = source.substring(maxOf(0, vmmxAssign.range.first - 600), vmmxAssign.range.last + 1)
         val roundsMatch = SECURE_VMMX_ROUNDS.find(vmmxBlock) ?: error("Missing Comix vmmx rounds")
@@ -310,27 +353,43 @@ internal object ComixMaterialParser {
 
     private fun parseSecureReaderSpec(source: String): SecureReaderSpec {
         val dzMatch = SECURE_DZ_CTOR.find(source) ?: error("Missing Comix reader class")
-        val dzBlock = source.substring(dzMatch.range.first, minOf(source.length, dzMatch.range.first + 3500))
-        val mU8 = Regex("\\.($JS_ID)=function\\(\\)\\{let $JS_ID=this\\.$JS_ID\\[this\\.$JS_ID\\+\\+]")
-            .find(dzBlock)?.groupValues?.get(1) ?: error("Missing Comix reader u8")
-        val mU16 = Regex("\\.($JS_ID)=function\\(\\)\\{return this\\.$JS_ID\\(\\)\\|this\\.$JS_ID\\(\\)<<8\\}")
-            .find(dzBlock)?.groupValues?.get(1) ?: error("Missing Comix reader u16")
-        val mI32 = Regex("\\.($JS_ID)=function\\(\\)\\{return this\\.$JS_ID\\(\\)\\|this\\.$JS_ID\\(\\)<<16\\}")
-            .find(dzBlock)?.groupValues?.get(1) ?: error("Missing Comix reader i32")
-        val mU32 = Regex("\\.($JS_ID)=function\\(\\)\\{return this\\.$JS_ID\\(\\)>>>0\\}")
-            .find(dzBlock)?.groupValues?.get(1) ?: error("Missing Comix reader u32")
-        val mF64 = Regex("\\.($JS_ID)=function\\(\\)\\{return function\\([^)]*\\)\\{[^}]*4503599627370496")
-            .find(dzBlock)?.groupValues?.get(1) ?: error("Missing Comix reader f64")
-        val mVar = Regex("\\.($JS_ID)=function\\($JS_ID\\)\\{[^}]*127&$JS_ID\\)<<$JS_ID,$JS_ID\\+=7")
-            .find(dzBlock)?.groupValues?.get(1) ?: error("Missing Comix reader varint")
-        val mStr = Regex("\\.($JS_ID)=function\\(\\)\\{let $JS_ID=this\\.$JS_ID\\(\\),$JS_ID=this\\.$JS_ID,$JS_ID=this\\.$JS_ID,$JS_ID=$JS_ID\\+$JS_ID;if\\($JS_ID>$JS_ID\\.length\\)throw")
-            .find(dzBlock)?.groupValues?.get(1) ?: error("Missing Comix reader str")
-        val xorStrM = Regex("\\.($JS_ID)=function\\($JS_ID,$JS_ID\\)\\{[^}]*\\^(\\d+)\\*$JS_ID\\)>>>0\\|\\|1")
-            .find(dzBlock) ?: error("Missing Comix reader xorStr")
-        val mXorStr = xorStrM.groupValues[1]
-        val strMul = xorStrM.groupValues[2].toLong().toInt()
-        val xshTail = dzBlock.substring(xorStrM.range.first, minOf(dzBlock.length, xorStrM.range.first + 450))
-        val xshM = SECURE_XOR_SHIFTS.find(xshTail) ?: error("Missing Comix reader xor shifts")
+        val dzName = dzMatch.groupValues[1]
+        val protoPattern = Regex("\\b${Regex.escape(dzName)}\\.prototype\\.($JS_ID)\\s*=\\s*function\\s*\\([^)]*\\)\\s*\\{")
+        val methods = linkedMapOf<String, String>()
+        protoPattern.findAll(source).forEach { match ->
+            val name = match.groupValues[1]
+            val (body, _) = balancedBlock(source, match.range.last, '{', '}')
+            methods[name] = body
+        }
+        val mU8 = methods.entries.firstOrNull { (_, body) ->
+            READER_U8_BODY.containsMatchIn(body)
+        }?.key ?: error("Missing Comix reader u8")
+        val mU16 = methods.entries.firstOrNull { (_, body) ->
+            READER_U16_BODY.containsMatchIn(body)
+        }?.key ?: error("Missing Comix reader u16")
+        val mI32 = methods.entries.firstOrNull { (_, body) ->
+            READER_I32_BODY.containsMatchIn(body)
+        }?.key ?: error("Missing Comix reader i32")
+        val mU32 = methods.entries.firstOrNull { (_, body) ->
+            READER_U32_BODY.containsMatchIn(body)
+        }?.key ?: error("Missing Comix reader u32")
+        val mF64 = methods.entries.firstOrNull { (_, body) ->
+            body.contains("4503599627370496")
+        }?.key ?: error("Missing Comix reader f64")
+        val mVar = methods.entries.firstOrNull { (_, body) ->
+            READER_VAR_BODY.containsMatchIn(body)
+        }?.key ?: error("Missing Comix reader varint")
+        val mStr = methods.entries.firstOrNull { (_, body) ->
+            READER_STR_BODY.containsMatchIn(body) && !body.contains(">>>0||1")
+        }?.key ?: error("Missing Comix reader str")
+        val xorEntry = methods.entries.firstOrNull { (_, body) ->
+            READER_XOR_STR_MUL.containsMatchIn(body)
+        } ?: error("Missing Comix reader xorStr")
+        val mXorStr = xorEntry.key
+        val xorMulMatch = READER_XOR_STR_MUL.find(xorEntry.value)
+            ?: error("Missing Comix reader xorStr multiplier")
+        val strMul = xorMulMatch.groupValues[1].ifEmpty { xorMulMatch.groupValues[2] }.toLong().toInt()
+        val xshM = SECURE_XOR_SHIFTS.find(xorEntry.value) ?: error("Missing Comix reader xor shifts")
         return SecureReaderSpec(
             mU8 = mU8,
             mU16 = mU16,
@@ -350,14 +409,19 @@ internal object ComixMaterialParser {
         )
     }
 
-    private fun parseSecureDoTags(source: String, spec: SecureReaderSpec): Map<Int, DoTag> {
+    private fun parseSecureDoTags(
+        source: String,
+        spec: SecureReaderSpec,
+        intConstants: Map<String, Long>,
+    ): Map<Int, DoTag> {
         val doMatch = Regex("function\\s+$JS_ID\\s*\\($JS_ID,$JS_ID,$JS_ID\\)\\s*\\{\\s*switch\\($JS_ID\\.${Regex.escape(spec.mU8)}\\(\\)\\)\\s*\\{")
             .find(source) ?: error("Missing Comix constant decoder")
         val (switchBody, _) = balancedBlock(source, doMatch.range.last, '{', '}')
         val cases = CASE_LABEL.findAll(switchBody).toList()
         val tags = mutableMapOf<Int, DoTag>()
         for (i in cases.indices) {
-            val tag = cases[i].groupValues[1].toInt()
+            val tag = resolveIntToken(cases[i].groupValues[1], intConstants)
+                ?: error("Unresolved Comix constant tag: ${cases[i].groupValues[1]}")
             val start = cases[i].range.last + 1
             val end = if (i + 1 < cases.size) cases[i + 1].range.first else switchBody.length - 1
             val rawBody = switchBody.substring(start, end)
@@ -384,21 +448,32 @@ internal object ComixMaterialParser {
         return tags
     }
 
-    private fun parseSecureDkLayout(source: String, spec: SecureReaderSpec): SecureDkLayout {
-        val dkStart = Regex("function\\s+$JS_ID\\s*\\($JS_ID,$JS_ID\\)\\s*\\{let $JS_ID;if\\([^)]*\\)$JS_ID=$JS_ID;else\\{")
+    private fun parseSecureDkLayout(
+        source: String,
+        spec: SecureReaderSpec,
+        intConstants: Map<String, Long>,
+    ): SecureDkLayout {
+        val dkStart = Regex("function\\s+$JS_ID\\s*\\($JS_ID,$JS_ID\\)\\s*\\{(?:let|var)\\s+($JS_ID);if\\([^)]*\\)\\1=$JS_ID;else\\{")
             .find(source) ?: error("Missing Comix bytecode parser")
+        val readerVar = Regex.escape(dkStart.groupValues[1])
         val bracePos = source.indexOf('{', dkStart.range.first)
         val (dkBody, _) = balancedBlock(source, bracePos, '{', '}')
 
-        val duMatch = Regex("let\\s+($JS_ID)=(\\d+)\\^$JS_ID\\.${Regex.escape(spec.mU32)}\\(\\)")
-            .find(dkBody) ?: error("Missing Comix header flags")
+        val duMatch = Regex(
+            "(?:let|var)\\s+($JS_ID)=(?:(\\d+)\\^$readerVar\\.${Regex.escape(spec.mU32)}\\(\\)|$readerVar\\.${Regex.escape(spec.mU32)}\\(\\)\\^(\\d+))" +
+                ",($JS_ID)=$readerVar\\.${Regex.escape(spec.mVar)}\\(\\)" +
+                ",($JS_ID)=$readerVar\\.${Regex.escape(spec.mVar)}\\(\\)",
+        ).find(dkBody) ?: error("Missing Comix header flags")
         val duVar = duMatch.groupValues[1]
-        val duXor = duMatch.groupValues[2].toLong().toInt()
-        val deVar = Regex("($JS_ID)=\\{\"__proto__\":null,\"2\":0,\"1\":0,\"0\":void 0\\}")
+        val duXor = duMatch.groupValues[2].ifEmpty { duMatch.groupValues[3] }.toLong().toInt()
+        val dlVar = duMatch.groupValues[4]
+        val dxVar = duMatch.groupValues[5]
+        val deVar = Regex("($JS_ID)=\\{\"__proto__\":null,(?:\"[012]\":(?:0|void 0),?){3}\\}")
             .find(dkBody)?.groupValues?.get(1) ?: error("Missing Comix header state")
-        val t5Raw = Regex("let\\s+$JS_ID=$JS_ID\\.${Regex.escape(spec.mVar)}\\(\\),$JS_ID=($JS_ID\\[[^\\]]+])\\|\\|0")
-            .find(dkBody)?.groupValues?.get(1) ?: error("Missing Comix string seed slot")
-        val t5Norm = normalizeXorSlot(t5Raw)
+        val t4T5Match = Regex("(?:let|var)\\s+($JS_ID)=$readerVar\\.${Regex.escape(spec.mVar)}\\(\\),$JS_ID=($JS_ID\\[[^\\]]+])\\|\\|0")
+            .find(dkBody) ?: error("Missing Comix string seed slot")
+        val t4Var = t4T5Match.groupValues[1]
+        val t5Key = canonicalSlotKey(t4T5Match.groupValues[2])
 
         val hdrStart = dkBody.indexOf("$deVar=").takeIf { it >= 0 }
             ?: error("Missing Comix header section")
@@ -406,33 +481,76 @@ internal object ComixMaterialParser {
             ?: error("Missing Comix header end")
         val hdrSrc = dkBody.substring(hdrStart, hdrEnd)
         val escapedDu = Regex.escape(duVar)
+        val bitCheck = "(?:($INT_OR_ID)&$escapedDu|$escapedDu&($INT_OR_ID))"
         val ops = mutableListOf<HeaderReadOp>()
-        Regex("(\\d+)&$escapedDu\\)\\{let $JS_ID=$JS_ID\\.${Regex.escape(spec.mVar)}\\(\\)")
+        Regex("$bitCheck\\)\\{(?:let|var)\\s+$JS_ID=$readerVar\\.${Regex.escape(spec.mVar)}\\(\\)")
             .findAll(hdrSrc).forEach { m ->
-                ops.add(HeaderReadOp(m.range.first, m.groupValues[1].toLong().toInt(), isMap = true))
+                val rawBit = m.groupValues[1].ifEmpty { m.groupValues[2] }
+                val bit = resolveIntToken(rawBit, intConstants)
+                    ?: error("Unresolved Comix header map bit: $rawBit")
+                ops.add(HeaderReadOp(m.range.first, bit, isMap = true))
             }
-        Regex("(\\d+)&$escapedDu&&\\(([^=]+)=$JS_ID\\.($JS_ID)\\(\\)\\)")
+        Regex("$bitCheck&&\\(([^=]+)=$readerVar\\.($JS_ID)\\(\\)\\)")
             .findAll(hdrSrc).forEach { m ->
+                val rawBit = m.groupValues[1].ifEmpty { m.groupValues[2] }
+                val bit = resolveIntToken(rawBit, intConstants)
+                    ?: error("Unresolved Comix header field bit: $rawBit")
                 ops.add(
                     HeaderReadOp(
                         pos = m.range.first,
-                        bit = m.groupValues[1].toLong().toInt(),
+                        bit = bit,
                         isMap = false,
-                        lhs = m.groupValues[2],
-                        method = m.groupValues[3],
+                        lhs = m.groupValues[3],
+                        method = m.groupValues[4],
                     ),
                 )
             }
         ops.sortBy { it.pos }
 
-        val t9Bit = Regex("!!\\((\\d+)&$escapedDu\\)").find(dkBody)?.groupValues?.get(1)?.toLong()?.toInt()
-            ?: error("Missing Comix instruction mode flag")
+        val t8T9Match = Regex(
+            "(?:let|var)\\s+($JS_ID)=$readerVar\\.${Regex.escape(spec.mVar)}\\(\\),($JS_ID)=!!\\($bitCheck\\)",
+        ).find(dkBody) ?: error("Missing Comix instruction mode flag")
+        val t8Var = t8T9Match.groupValues[1]
+        val t9Var = t8T9Match.groupValues[2]
+        val t9RawBit = t8T9Match.groupValues[3].ifEmpty { t8T9Match.groupValues[4] }
+        val t9Bit = resolveIntToken(t9RawBit, intConstants)
+            ?: error("Unresolved Comix instruction mode bit: $t9RawBit")
         val t6Name = Regex("function\\s+($JS_ID)\\($JS_ID\\)\\{return $JS_ID\\.${Regex.escape(spec.mVar)}\\(1\\)-1\\|0\\}")
             .find(dkBody)?.groupValues?.get(1) ?: error("Missing Comix operand reader")
-        val t7Name = Regex("function\\s+($JS_ID)\\($JS_ID\\)\\{let $JS_ID=$JS_ID\\.${Regex.escape(spec.mU8)}\\(\\);return $JS_ID<248")
+        val t7Name = Regex("function\\s+($JS_ID)\\($JS_ID\\)\\{(?:let|var)\\s+$JS_ID=$JS_ID\\.${Regex.escape(spec.mU8)}\\(\\);return $JS_ID<248")
             .find(dkBody)?.groupValues?.get(1) ?: error("Missing Comix opcode reader")
-        val swMatch = Regex("switch\\(\\((\\d+)\\*$JS_ID\\^(\\d+)\\*$JS_ID\\^(\\d+)\\*$JS_ID\\^(\\d+)\\*$JS_ID\\)>>>0&3\\)\\{")
+
+        val t9IfMatch = Regex("if\\(${Regex.escape(t9Var)}\\)\\{").find(dkBody)
+            ?: error("Missing Comix compact instruction branch")
+        val (t9IfBody, _) = balancedBlock(dkBody, t9IfMatch.range.last, '{', '}')
+        val t9ForPos = t9IfBody.indexOf("for(").takeIf { it >= 0 }
+            ?: error("Missing Comix compact instruction loop")
+        val t9ForBrace = t9IfBody.indexOf('{', t9ForPos).takeIf { it >= 0 }
+            ?: error("Missing Comix compact instruction loop body")
+        val (t9LoopBody, _) = balancedBlock(t9IfBody, t9ForBrace, '{', '}')
+        val t9Order = listOf(
+            T9ReadOp.SKIP_LEB7 to t9LoopBody.indexOf(">=128"),
+            T9ReadOp.T6 to t9LoopBody.indexOf("$t6Name("),
+            T9ReadOp.T7 to t9LoopBody.indexOf("$t7Name("),
+        ).also { pairs ->
+            require(pairs.all { it.second >= 0 }) { "Missing Comix compact instruction reader op" }
+        }.sortedBy { it.second }.map { it.first }
+
+        val swMatch = Regex("switch\\(\\(([^)]+)\\)>>>0&3\\)\\{")
             .find(dkBody) ?: error("Missing Comix instruction order switch")
+        val coeffs = mutableMapOf<String, Int>()
+        SWITCH_TERM.findAll(swMatch.groupValues[1]).forEach { m ->
+            if (m.groupValues[1].isNotEmpty()) {
+                coeffs[m.groupValues[2]] = m.groupValues[1].toLong().toInt()
+            } else {
+                coeffs[m.groupValues[3]] = m.groupValues[4].toLong().toInt()
+            }
+        }
+        val cDl = coeffs[dlVar] ?: error("Missing Comix switch coeff for dl")
+        val cDx = coeffs[dxVar] ?: error("Missing Comix switch coeff for dx")
+        val cT8 = coeffs[t8Var] ?: error("Missing Comix switch coeff for t8")
+        val cT4 = coeffs[t4Var] ?: error("Missing Comix switch coeff for t4")
+
         val (swBody, _) = balancedBlock(dkBody, swMatch.range.last, '{', '}')
         val branches = mutableMapOf<Int, InsnOrder>()
         val branchMatches = BRANCH_LABEL.findAll(swBody).toList()
@@ -454,13 +572,14 @@ internal object ComixMaterialParser {
         return SecureDkLayout(
             duXor = duXor,
             deVar = deVar,
-            t5Norm = t5Norm,
+            t5Key = t5Key,
             headerOps = ops,
             t9Bit = t9Bit,
-            cDl = swMatch.groupValues[1].toLong().toInt(),
-            cDx = swMatch.groupValues[2].toLong().toInt(),
-            cT8 = swMatch.groupValues[3].toLong().toInt(),
-            cT4 = swMatch.groupValues[4].toLong().toInt(),
+            t9Order = t9Order,
+            cDl = cDl,
+            cDx = cDx,
+            cT8 = cT8,
+            cT4 = cT4,
             branches = branches,
         )
     }
@@ -490,10 +609,11 @@ internal object ComixMaterialParser {
                 }
             } else {
                 val value = if (op.method == spec.mVar) reader.varInt(unsigned = false) else reader.u32()
+                val compactLhs = op.lhs.replace(WHITESPACE, "")
                 when {
-                    op.lhs == "${layout.deVar}[1]" -> de1 = value
-                    op.lhs == "${layout.deVar}[2]" -> de2 = value
-                    normalizeXorSlot(op.lhs) == layout.t5Norm -> t5 = value
+                    compactLhs == "${layout.deVar}[1]" -> de1 = value
+                    compactLhs == "${layout.deVar}[2]" -> de2 = value
+                    canonicalSlotKey(op.lhs) == layout.t5Key -> t5 = value
                 }
             }
         }
@@ -532,9 +652,13 @@ internal object ComixMaterialParser {
         val args = IntArray(t8)
         if ((du and layout.t9Bit) != 0) {
             for (i in 0 until t8) {
-                reader.skipLeb7()
-                args[i] = reader.t6()
-                reader.t7()
+                for (step in layout.t9Order) {
+                    when (step) {
+                        T9ReadOp.SKIP_LEB7 -> reader.skipLeb7()
+                        T9ReadOp.T6 -> args[i] = reader.t6()
+                        T9ReadOp.T7 -> reader.t7()
+                    }
+                }
             }
         } else {
             val selector = ((layout.cDl * dl) xor (layout.cDx * dx) xor (layout.cT8 * t8) xor (layout.cT4 * t4)) and 3
@@ -766,8 +890,96 @@ internal object ComixMaterialParser {
         error("Unclosed Comix data block")
     }
 
-    private fun normalizeXorSlot(expr: String): String =
-        expr.replace(Regex("\\s+"), "").replace(SLOT_SWAP, "$2^$1")
+    private fun parseSecureIntConstants(source: String): Map<String, Long> {
+        val values = mutableMapOf<String, Long?>()
+        SECURE_INT_DECL.findAll(source).forEach { m ->
+            val name = m.groupValues[1]
+            val parsed = parseIntLiteral(m.groupValues[2]) ?: return@forEach
+            val existing = values[name]
+            when {
+                !values.containsKey(name) -> values[name] = parsed
+                existing != null && existing != parsed -> values[name] = null
+            }
+        }
+        return buildMap {
+            values.forEach { (k, v) -> if (v != null) put(k, v) }
+        }
+    }
+
+    private fun parseIntLiteral(token: String): Long? = when {
+        token.startsWith("0x", ignoreCase = true) -> token.substring(2).toLongOrNull(16)
+        else -> token.toLongOrNull()
+    }
+
+    private fun resolveIntToken(token: String, intConstants: Map<String, Long>): Int? =
+        (parseIntLiteral(token) ?: intConstants[token])?.toInt()
+
+    private fun extractVmCall(body: String): Pair<String, List<String>>? {
+        val match = VM_RETURN_CALL.find(body) ?: return null
+        val (argsBlock, _) = balancedBlock(body, match.range.last, '(', ')')
+        return match.groupValues[1] to splitTopLevelArgs(argsBlock.substring(1, argsBlock.length - 1))
+    }
+
+    private fun splitTopLevelArgs(argsText: String): List<String> {
+        val result = mutableListOf<String>()
+        var depthParen = 0
+        var depthBrace = 0
+        var depthBracket = 0
+        var start = 0
+        var i = 0
+        while (i < argsText.length) {
+            when (argsText[i]) {
+                '"', '\'' -> i = readJsString(argsText, i).second
+                '(' -> {
+                    depthParen += 1
+                    i += 1
+                }
+                ')' -> {
+                    depthParen -= 1
+                    i += 1
+                }
+                '{' -> {
+                    depthBrace += 1
+                    i += 1
+                }
+                '}' -> {
+                    depthBrace -= 1
+                    i += 1
+                }
+                '[' -> {
+                    depthBracket += 1
+                    i += 1
+                }
+                ']' -> {
+                    depthBracket -= 1
+                    i += 1
+                }
+                ',' -> {
+                    if (depthParen == 0 && depthBrace == 0 && depthBracket == 0) {
+                        result.add(argsText.substring(start, i).trim())
+                        start = i + 1
+                    }
+                    i += 1
+                }
+                else -> i += 1
+            }
+        }
+        if (start <= argsText.length) {
+            val tail = argsText.substring(start).trim()
+            if (tail.isNotEmpty() || result.isNotEmpty()) result.add(tail)
+        }
+        return result
+    }
+
+    private fun canonicalSlotKey(expr: String): String {
+        val open = expr.indexOf('[')
+        val close = expr.lastIndexOf(']')
+        if (open < 0 || close <= open) return expr.replace(WHITESPACE, "")
+        val arrayName = expr.substring(0, open).trim()
+        val inner = expr.substring(open + 1, close)
+        val tokens = SLOT_TOKEN.findAll(inner).map { it.value }.sorted().joinToString(",")
+        return "$arrayName[$tokens]"
+    }
 
     private fun u32le(bytes: ByteArray, offset: Int): Int {
         fun b(i: Int): Int = if (i < bytes.size) bytes[i].toInt() and 0xff else 0
@@ -983,15 +1195,22 @@ internal object ComixMaterialParser {
     private data class SecureDkLayout(
         val duXor: Int,
         val deVar: String,
-        val t5Norm: String,
+        val t5Key: String,
         val headerOps: List<HeaderReadOp>,
         val t9Bit: Int,
+        val t9Order: List<T9ReadOp>,
         val cDl: Int,
         val cDx: Int,
         val cT8: Int,
         val cT4: Int,
         val branches: Map<Int, InsnOrder>,
     )
+
+    private enum class T9ReadOp {
+        SKIP_LEB7,
+        T6,
+        T7,
+    }
 
     private data class DecodedFunction(
         val pool: List<Any?>,
@@ -1028,6 +1247,7 @@ internal object ComixMaterialParser {
     private const val CUSTOM_ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/="
     private const val STANDARD_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/="
     private const val JS_ID = "[\\w\$]+"
+    private const val INT_OR_ID = "(?:0x[0-9a-fA-F]+|\\d+|$JS_ID)"
     private val REQUIRED_DEFINITION_KEYS = listOf("id", "start", "mask", "enc")
     private val PRELUDE = Regex("^const \\w+=(\\w+);!function\\(\\)\\{const \\w+=\\w+,\\w+=(\\w+)\\(\\);")
     private val ROTATION = Regex("if\\((\\d+)===([\\s\\S]*)\\)break")
@@ -1045,14 +1265,16 @@ internal object ComixMaterialParser {
     private val CAPTURE_VALUE = Regex("\"value\"\\s*:\\s*($JS_ID)")
     private val CAPTURE_RETURN = Regex("return\\s+($JS_ID)\\s*\\}")
     private val CAPTURE_ARRAY = Regex(":\\s*\\[($JS_ID(?:,$JS_ID)*)]")
-    private val SECURE_VMM_GETTER = Regex("function\\s+($JS_ID)\\(($JS_ID),$JS_ID\\)\\{return\\s+\\2-=(\\d+),($JS_ID)\\(\\)\\[\\2]\\}")
-    private val SECURE_MN_INIT = Regex("(?:var|let|const)\\s+($JS_ID)=($JS_ID)\\[(\\d+)];\\2\\[\\3]=null;")
+    private val VM_RETURN_CALL = Regex("return\\s+($JS_ID)\\s*\\(")
+    private val SECURE_INT_DECL = Regex("(?:^|[;,{\\s]|(?:var|let|const)\\s+)($JS_ID)=(0x[0-9a-fA-F]+|\\d+)(?=[,;})\\s])")
+    private val SECURE_VMM_GETTER = Regex("function\\s+($JS_ID)\\(($JS_ID),$JS_ID\\)\\{return\\s+(?:\\2-=|\\2=\\2-)(\\d+),($JS_ID)\\(\\)\\[\\2]\\}")
+    private val SECURE_MN_INIT = Regex("(?:(?:var|let|const)\\s+|,)($JS_ID)=($JS_ID)\\[(\\d+)][,;]\\2\\[\\3]=null")
     private val CALL_ARG_INT = Regex("\\((\\d+)\\)")
-    private val SECURE_CUSTOM_B64 = Regex("for\\(var\\s+$JS_ID=\"([^\"]{64})\",$JS_ID=new\\s+$JS_ID\\(128\\)")
+    private val SECURE_CUSTOM_B64 = Regex("for\\((?:var|let|const)\\s+$JS_ID=[\"']([^\"']{64})[\"'],$JS_ID=new\\s+$JS_ID\\(128\\)")
     private val SECURE_DF = Regex(
         "function\\s+($JS_ID)\\(\\)\\{(?:var|let|const)\\s+($JS_ID)=(\\d+),($JS_ID)=(\\d+);" +
-            "return\\s+\\2=\\(\\(\\2\\^=\\2>>>(\\d+)\\)\\*\\(65535&\\4\\)\\+\\(\\2\\*\\(\\4>>>16\\)<<16\\)\\|0\\)>>>0," +
-            "\\2=\\(\\(\\2\\^=\\2>>>(\\d+)\\)\\*\\(65535&\\(\\4=(\\d+)\\)\\)\\+\\(\\2\\*\\(\\4>>>16\\)<<16\\)\\|0\\)>>>0," +
+            "return\\s+\\2=\\(\\(\\2\\^=\\2>>>(\\d+)\\)\\*(?:65535&\\4|\\4&65535)\\+\\(\\2\\*\\(\\4>>>16\\)<<16\\)\\|0\\)>>>0," +
+            "\\2=\\(\\(\\2\\^=\\2>>>(\\d+)\\)\\*(?:65535&\\(\\4=(\\d+)\\)|\\(\\4=(\\d+)\\)&65535)\\+\\(\\2\\*\\(\\4>>>16\\)<<16\\)\\|0\\)>>>0," +
             "\\(\\2\\^=\\2>>>(\\d+)\\)>>>0\\}",
     )
     private val SECURE_NAV_PROP = Regex("navigator\\.(\\w+)")
@@ -1060,10 +1282,19 @@ internal object ComixMaterialParser {
     private val SECURE_VMMX_ROUNDS = Regex("=(\\d+)\\+\\(\\(\\([\\s\\S]*?>>>0\\)%(\\d+)")
     private val SECURE_VMMX_SHIFTS = Regex("($JS_ID)\\^=\\1(<<|>>>)(\\d+),\\1\\^=\\1(<<|>>>)(\\d+),\\1\\^=\\1(<<|>>>)(\\d+)")
     private val SECURE_DZ_CTOR = Regex("function\\s+($JS_ID)\\($JS_ID\\)\\{this\\.($JS_ID)=$JS_ID,this\\.($JS_ID)=0\\}")
+    private val READER_U8_BODY = Regex("this\\.$JS_ID\\[this\\.$JS_ID\\+\\+]")
+    private val READER_U16_BODY = Regex("return\\s+this\\.$JS_ID\\(\\)\\|this\\.$JS_ID\\(\\)<<8\\}")
+    private val READER_I32_BODY = Regex("return\\s+this\\.$JS_ID\\(\\)\\|this\\.$JS_ID\\(\\)<<16\\}")
+    private val READER_U32_BODY = Regex("return\\s+this\\.$JS_ID\\(\\)>>>0\\}")
+    private val READER_VAR_BODY = Regex("127&$JS_ID\\)<<$JS_ID,$JS_ID\\+=7")
+    private val READER_STR_BODY = Regex("(?:let|var)\\s+$JS_ID=this\\.$JS_ID\\(\\),$JS_ID=this\\.$JS_ID,$JS_ID=this\\.$JS_ID,$JS_ID=$JS_ID\\+$JS_ID;if\\($JS_ID>$JS_ID\\.length\\)throw")
+    private val READER_XOR_STR_MUL = Regex("(?:\\^(\\d+)\\*$JS_ID|(\\d+)\\*$JS_ID\\^$JS_ID)\\)>>>0\\|\\|1")
     private val SECURE_XOR_SHIFTS = Regex("($JS_ID)\\^\\1(<<|>>>)(\\d+)\\)>>>0\\)\\^\\1(<<|>>>)(\\d+)\\)>>>0\\)\\^\\1(<<|>>>)(\\d+)")
-    private val CASE_LABEL = Regex("case\\s+(\\d+):")
+    private val CASE_LABEL = Regex("case\\s+($INT_OR_ID):")
     private val RETURN_NULL = Regex("return\\s+null\\b")
     private val BRANCH_LABEL = Regex("(?:case\\s+(\\d+)|default):")
+    private val SWITCH_TERM = Regex("(\\d+)\\*($JS_ID)|($JS_ID)\\*(\\d+)")
     private val FOR_LOOP = Regex("for\\(")
-    private val SLOT_SWAP = Regex("($JS_ID)\\^(\\d+\\*$JS_ID)")
+    private val SLOT_TOKEN = Regex("[\\w\$]+")
+    private val WHITESPACE = Regex("\\s+")
 }
