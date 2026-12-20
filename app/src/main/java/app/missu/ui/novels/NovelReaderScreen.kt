@@ -99,6 +99,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
@@ -132,6 +136,7 @@ import app.missu.data.store.ReaderOrientation
 import app.missu.ui.common.text
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ErrorHint
+import app.missu.ui.components.HardwareKeyHandler
 import app.missu.ui.components.LoadingHint
 import app.missu.ui.components.MissuBottomSheet
 import app.missu.ui.components.PageStateTransition
@@ -279,9 +284,76 @@ fun NovelReaderScreen(
         immersiveSystemBars = !controlsVisible && activeSheet == NovelReaderSheet.NONE && content != null,
     )
 
-    LaunchedEffect(content?.chapter?.id, prefs.volumeKeyTurn) {
-        if (prefs.volumeKeyTurn) {
+    LaunchedEffect(content?.chapter?.id, activeSheet, wordLookup == null) {
+        if (activeSheet == NovelReaderSheet.NONE) {
             runCatching { focusRequester.requestFocus() }
+        }
+    }
+
+    HardwareKeyHandler(enabled = activeSheet == NovelReaderSheet.NONE) { event ->
+        if (event.action != KeyEvent.ACTION_DOWN) return@HardwareKeyHandler false
+        if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return@HardwareKeyHandler false
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_ESCAPE -> when {
+                wordLookup != null -> {
+                    dismissLookup()
+                    true
+                }
+                controlsVisible -> {
+                    controlsVisible = false
+                    true
+                }
+                else -> false
+            }
+
+            KeyEvent.KEYCODE_VOLUME_DOWN -> if (prefs.volumeKeyTurn) {
+                pageTurnAction?.invoke(1)
+                true
+            } else {
+                false
+            }
+
+            KeyEvent.KEYCODE_VOLUME_UP -> if (prefs.volumeKeyTurn) {
+                pageTurnAction?.invoke(-1)
+                true
+            } else {
+                false
+            }
+
+            KeyEvent.KEYCODE_SPACE -> {
+                pageTurnAction?.invoke(if (event.isShiftPressed) -1 else 1)
+                true
+            }
+
+            KeyEvent.KEYCODE_PAGE_DOWN,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                pageTurnAction?.invoke(1)
+                true
+            }
+
+            KeyEvent.KEYCODE_PAGE_UP,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                pageTurnAction?.invoke(-1)
+                true
+            }
+
+            KeyEvent.KEYCODE_LEFT_BRACKET -> {
+                if (event.repeatCount == 0) {
+                    content?.previousChapter?.let { onOpenChapter(it, false) }
+                }
+                true
+            }
+
+            KeyEvent.KEYCODE_RIGHT_BRACKET -> {
+                if (event.repeatCount == 0) {
+                    content?.nextChapter?.let { onOpenChapter(it, false) }
+                }
+                true
+            }
+
+            else -> false
         }
     }
 
@@ -316,22 +388,7 @@ fun NovelReaderScreen(
             .background(palette.background)
             .onSizeChanged { containerHeightPx = it.height }
             .focusRequester(focusRequester)
-            .focusable()
-            .onPreviewKeyEvent { event ->
-                if (!prefs.volumeKeyTurn || activeSheet != NovelReaderSheet.NONE) return@onPreviewKeyEvent false
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                when (event.nativeKeyEvent.keyCode) {
-                    KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                        pageTurnAction?.invoke(1)
-                        true
-                    }
-                    KeyEvent.KEYCODE_VOLUME_UP -> {
-                        pageTurnAction?.invoke(-1)
-                        true
-                    }
-                    else -> false
-                }
-            },
+            .focusable(),
     ) {
         PageStateTransition(state = state, modifier = Modifier.fillMaxSize()) { current ->
             when (current) {

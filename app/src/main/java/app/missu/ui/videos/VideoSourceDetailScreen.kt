@@ -151,6 +151,7 @@ fun VideoSourceDetailScreen(
     val heroId = "${source.id}:$videoId"
     val titleKey = "${source.id}:${content?.detail?.id ?: videoId}"
     var seekControlsOpen by rememberSaveable(heroId) { mutableStateOf(false) }
+    BackHandler(enabled = !fullscreen && seekControlsOpen) { seekControlsOpen = false }
     // NOTE: 卡片封面优先于详情封面，确保容器转场期间画面连续且直接命中 Coil 内存缓存。
     val poster = fallbackCover ?: content?.detail?.coverUrl
     val posterReferer = content?.detail?.coverReferer ?: source.baseUrl
@@ -382,6 +383,26 @@ fun VideoSourceDetailScreen(
         }
 
         val currentDetailId = content?.detail?.id ?: videoId
+        val episodes = content?.detail?.episodes.orEmpty()
+        val activeEpisodeIndex = episodes.indexOfFirst { it.id == content?.activeEpisode?.id }
+        val prevEpisodeAction: (() -> String?)? = if (episodes.size > 1 && activeEpisodeIndex > 0) {
+            {
+                val target = episodes[activeEpisodeIndex - 1]
+                onSelectEpisode(target)
+                target.title
+            }
+        } else {
+            null
+        }
+        val nextEpisodeAction: (() -> String?)? = if (episodes.size > 1 && activeEpisodeIndex in 0 until episodes.lastIndex) {
+            {
+                val target = episodes[activeEpisodeIndex + 1]
+                onSelectEpisode(target)
+                target.title
+            }
+        } else {
+            null
+        }
         VideoPlayerHero(
             loaded = content != null,
             playbackUrl = playback?.url,
@@ -398,6 +419,10 @@ fun VideoSourceDetailScreen(
             onDurationAvailable = onDurationAvailable,
             onPlayerAvailable = { player = it },
             onToggleFullscreen = { fullscreen = !fullscreen },
+            isFavorite = isFavorite,
+            onToggleFavorite = if (content != null) onToggleFavorite else null,
+            onPreviousEpisode = prevEpisodeAction,
+            onNextEpisode = nextEpisodeAction,
             dragProgress = dragProgress,
             playerWidth = if (useTwoPanePlayer) twoPanePlayerWidth else null,
             heroShape = if (useTwoPanePlayer) RoundedCornerShape(16.dp) else RectangleShape,

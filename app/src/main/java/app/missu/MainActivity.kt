@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -107,12 +108,17 @@ import app.missu.ui.challenge.ChallengeState
 import app.missu.ui.comics.LocalComicGridColumns
 import app.missu.ui.novels.LocalNovelGridColumns
 import app.missu.ui.components.AdaptiveLayout
+import app.missu.ui.components.HardwareKeyDispatcher
+import app.missu.ui.components.HardwareKeyHandler
+import app.missu.ui.components.KeyboardShortcutsSheet
 import app.missu.ui.components.LocalAdaptiveLayout
+import app.missu.ui.components.LocalHardwareKeyDispatcher
 import app.missu.ui.components.LocalNavigationRailVisible
 import app.missu.ui.components.LocalSharedTransitionScope
 import app.missu.ui.components.LocalVideoFullscreenReporter
 import app.missu.ui.components.LocalVideoListColumns
 import app.missu.ui.components.PaneDivider
+import app.missu.ui.components.ShortcutScope
 import app.missu.ui.home.HomeIntroContent
 import app.missu.ui.reminder.ContinuousUsageReminder
 import app.missu.ui.reminder.ContinuousUsageReminderViewModel
@@ -134,12 +140,35 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private val hardwareKeyDispatcher = HardwareKeyDispatcher()
+    private var canHandleEscapeBack: () -> Boolean = { false }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // 窗口底色必须在第一帧之前就跟上主题，之后由 MissuTheme 持续同步。
         applyWindowBackground()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { MissuRoot() }
+        setContent {
+            MissuRoot(
+                hardwareKeyDispatcher = hardwareKeyDispatcher,
+                onRegisterEscapeBackGuard = { guard -> canHandleEscapeBack = guard },
+            )
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (hardwareKeyDispatcher.dispatch(event)) return true
+        if (super.dispatchKeyEvent(event)) return true
+        // Android 不会把主窗口的 KEYCODE_ESCAPE 自动转为返回；未被页面或输入法消费时路由给 OnBackPressedDispatcher。
+        if (event.action == KeyEvent.ACTION_DOWN &&
+            event.keyCode == KeyEvent.KEYCODE_ESCAPE &&
+            event.repeatCount == 0 &&
+            canHandleEscapeBack()
+        ) {
+            onBackPressedDispatcher.onBackPressed()
+            return true
+        }
+        return false
     }
 
     private fun applyWindowBackground() {
@@ -157,7 +186,10 @@ class MainActivity : ComponentActivity() {
 
 /** 主题、语言和全局浮层的唯一持有者。 */
 @Composable
-private fun MissuRoot() {
+private fun MissuRoot(
+    hardwareKeyDispatcher: HardwareKeyDispatcher,
+    onRegisterEscapeBackGuard: (() -> Boolean) -> Unit,
+) {
     val context = LocalContext.current
     val settings = remember { SettingsStore(context.applicationContext) }
     val previewState = remember { VideoPreviewState() }
@@ -245,6 +277,8 @@ private fun MissuRoot() {
                     val windowAdaptive = AdaptiveLayout.from(maxWidth, maxHeight)
                     CompositionLocalProvider(
                         LocalSharedTransitionScope provides this@SharedTransitionLayout,
+                        LocalHardwareKeyDispatcher provides hardwareKeyDispatcher,
+                        LocalAdaptiveLayout provides windowAdaptive,
                         LocalContext provides localizedContext,
                         LocalConfiguration provides localizedContext.resources.configuration,
                         LocalResources provides localizedContext.resources,
@@ -256,6 +290,7 @@ private fun MissuRoot() {
                     ) {
                         MissuApp(
                             windowAdaptive = windowAdaptive,
+                            onRegisterEscapeBackGuard = onRegisterEscapeBackGuard,
                             settings = settings,
                             challengeState = challengeState,
                             appLanguage = appLanguage,
@@ -316,6 +351,7 @@ private fun MissuRoot() {
 @Composable
 private fun MissuApp(
     windowAdaptive: AdaptiveLayout,
+    onRegisterEscapeBackGuard: (() -> Boolean) -> Unit,
     settings: SettingsStore,
     challengeState: ChallengeState,
     themeMode: ThemeMode,
@@ -494,11 +530,37 @@ private fun MissuApp(
     val reminderState by reminderViewModel.state.collectAsStateWithLifecycle()
     var tabReselectVersion by remember { mutableIntStateOf(0) }
     var videoFullscreen by remember { mutableStateOf(false) }
+    var globalShortcutsOpen by remember { mutableStateOf(false) }
     LaunchedEffect(currentRoute) {
         if (!isVideoDetailRoute(currentRoute)) videoFullscreen = false
     }
+    val backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    DisposableEffect(navController, backDispatcher) {
+        onRegisterEscapeBackGuard {
+            backDispatcher?.hasEnabledCallbacks() == true || navController.previousBackStackEntry != null
+        }
+        onDispose { onRegisterEscapeBackGuard { false } }
+    }
     val isImmersiveRoute = currentRoute?.startsWith("novel/reader") == true ||
         currentRoute?.startsWith("comic/reader") == true
+    val isInlineTextFormRoute = currentRoute == "login" ||
+        currentRoute?.startsWith("playlist/edit/") == true ||
+        currentRoute?.startsWith("novel/detail") == true
+    HardwareKeyHandler(enabled = !isInlineTextFormRoute) { event ->
+        if (event.action == KeyEvent.ACTION_DOWN &&
+            event.keyCode == KeyEvent.KEYCODE_SLASH &&
+            event.isShiftPressed &&
+            !event.isCtrlPressed &&
+            !event.isAltPressed &&
+            !event.isMetaPressed &&
+            event.repeatCount == 0
+        ) {
+            globalShortcutsOpen = !globalShortcutsOpen
+            true
+        } else {
+            false
+        }
+    }
     val showNavigationRail = windowAdaptive.useNavigationRail && !isImmersiveRoute && !videoFullscreen
     val selectedRailRoute = topLevelRouteFor(currentRoute, tabRoute)
 
@@ -644,6 +706,17 @@ private fun MissuApp(
                 tabRoute = "home"
             },
         )
+        if (globalShortcutsOpen) {
+            val shortcutScope = when {
+                isVideoDetailRoute(currentRoute) -> ShortcutScope.PLAYER
+                isImmersiveRoute -> ShortcutScope.READER
+                else -> ShortcutScope.ALL
+            }
+            KeyboardShortcutsSheet(
+                scope = shortcutScope,
+                onDismiss = { globalShortcutsOpen = false },
+            )
+        }
     }
 }
 

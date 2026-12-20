@@ -345,6 +345,10 @@
     <string name="player_show_seek_controls">シーク操作を表示</string>
     <string name="player_hide_seek_controls">シーク操作を閉じる</string>
     <string name="player_quality">画質</string>
+    <string name="player_muted">ミュート</string>
+    <string name="player_unmuted">ミュート解除</string>
+    <string name="player_saved_hint">保存しました</string>
+    <string name="player_unsaved_hint">保存を解除しました</string>
     <string name="player_speed">再生速度</string>
     <string name="player_aspect">画面</string>
     <string name="player_aspect_fit">フィット</string>
@@ -443,6 +447,27 @@
     <string name="settings_autoplay">自動再生</string>
     <string name="settings_language_system">端末の設定に合わせる</string>
     <string name="settings_language_note">アプリの表示言語と、サイトから取得するコンテンツの言語をまとめて切り替えます。未対応の言語では表示が英語になり、コンテンツは端末の言語のままになります。</string>
+    <string name="settings_keyboard_shortcuts">キーボードショートカット</string>
+    <string name="settings_keyboard_shortcuts_note">外部キーボード操作ガイド（再生・閲覧中に ? で表示）</string>
+    <string name="shortcuts_section_player">動画再生</string>
+    <string name="shortcuts_section_reader">小説・漫画ビューア</string>
+    <string name="shortcut_play_pause">再生 / 一時停止</string>
+    <string name="shortcut_seek_10s">10秒 戻す / 送る</string>
+    <string name="shortcut_seek_1m">1分 戻す / 送る</string>
+    <string name="shortcut_volume">音量調整</string>
+    <string name="shortcut_fullscreen">全画面切替</string>
+    <string name="shortcut_mute">ミュート切替</string>
+    <string name="shortcut_speed">再生速度 変更</string>
+    <string name="shortcut_percent">0%〜90% へジャンプ</string>
+    <string name="shortcut_favorite">お気に入り切替</string>
+    <string name="shortcut_episodes">前の話 / 次の話</string>
+    <string name="shortcut_search">検索を開く（一覧）</string>
+    <string name="shortcut_esc_player">パネルを閉じる / 全画面終了</string>
+    <string name="shortcut_reader_next">次のページ</string>
+    <string name="shortcut_reader_prev">前のページ</string>
+    <string name="shortcut_reader_chapters">前の話 / 次の話</string>
+    <string name="shortcut_reader_esc">メニュー非表示 / 終了</string>
+    <string name="shortcut_help">このガイドを表示</string>
 
     <!-- 探索トップ -->
     <string name="explore_subtitle">一覧や表紙は開いたときだけ読み込みます。</string>

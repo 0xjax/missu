@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,10 +26,12 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -39,7 +42,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +66,7 @@ import app.missu.data.store.ThemeMode
 import app.missu.ui.components.AdaptiveWidths
 import app.missu.ui.components.GroupDivider
 import app.missu.ui.components.GroupSurface
+import app.missu.ui.components.KeyboardShortcutsSheet
 import app.missu.ui.components.PageTopBar
 import app.missu.ui.theme.resolveColorScheme
 import app.missu.ui.theme.swatchColor
@@ -85,6 +91,8 @@ fun SettingsScreen(
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    var shortcutsOpen by remember { mutableStateOf(false) }
+
     Column(modifier.fillMaxSize()) {
         PageTopBar(title = stringResource(R.string.settings_title), onBack = onBack)
 
@@ -218,9 +226,48 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 24.dp),
             )
+
+            SectionLabel(stringResource(R.string.settings_keyboard_shortcuts))
+
+            GroupSurface(modifier = Modifier.padding(horizontal = 16.dp)) {
+                ListItem(
+                    modifier = Modifier.clickable { shortcutsOpen = true },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Outlined.Keyboard,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    supportingContent = {
+                        Text(
+                            text = stringResource(R.string.settings_keyboard_shortcuts_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    trailingContent = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_keyboard_shortcuts),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+            }
             Spacer(Modifier.height(32.dp))
             }
         }
+    }
+
+    if (shortcutsOpen) {
+        KeyboardShortcutsSheet(onDismiss = { shortcutsOpen = false })
     }
 }
 

@@ -2,6 +2,7 @@
 
 package app.missu.ui.search
 
+import android.view.KeyEvent
 import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -92,6 +93,7 @@ import app.missu.ui.common.LoadMoreState
 import app.missu.ui.common.text
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ErrorHint
+import app.missu.ui.components.HardwareKeyHandler
 import app.missu.ui.components.LoadMoreFooter
 import app.missu.ui.components.LoadMoreOnScroll
 import app.missu.ui.components.LoadingHint
@@ -264,6 +266,24 @@ internal fun SearchHostShell(
         enabled = searchBarState.targetValue == SearchBarValue.Expanded || (onExit == null && searching),
     ) {
         back()
+    }
+
+    HardwareKeyHandler(
+        enabled = onExit == null && !expansionVisible && searchBarState.targetValue == SearchBarValue.Collapsed,
+    ) { event ->
+        if (event.action == KeyEvent.ACTION_DOWN &&
+            event.keyCode == KeyEvent.KEYCODE_SLASH &&
+            !event.isShiftPressed &&
+            !event.isCtrlPressed &&
+            !event.isAltPressed &&
+            !event.isMetaPressed &&
+            event.repeatCount == 0
+        ) {
+            openSearch()
+            true
+        } else {
+            false
+        }
     }
 
     LaunchedEffect(dismissSignal) {

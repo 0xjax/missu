@@ -150,6 +150,8 @@ fun PlayerOverlay(
     modifier: Modifier = Modifier,
     /** 双击 seek 的提示（带符号的秒数，如 -20 / +10）；为空表示不显示。 */
     seekHintSeconds: Int? = null,
+    /** 键盘快捷操作状态提示（如倍速、静音）；仅在无 seek 提示时展示。 */
+    statusHint: String? = null,
 ) {
     // 内嵌进度条常显，所以控件隐藏后仍要更新；全屏才随控件停止轮询。
     // 状态只在时间文本与进度条内部读取，避免每 200ms 重组整个控件层。
@@ -340,15 +342,20 @@ fun PlayerOverlay(
             }
         }
 
-        // 双击 seek 的提示：控件隐藏时也要看得见，所以放在 AnimatedVisibility 之外。
+        // 双击 / 键盘提示：控件隐藏时也要看得见，所以放在 AnimatedVisibility 之外。
         val hint = seekHintSeconds
-        if (hint != null) {
+        val hintText = when {
+            hint != null -> stringResource(
+                R.string.player_seek_hint,
+                if (hint > 0) "+" else "-",
+                kotlin.math.abs(hint),
+            )
+            !statusHint.isNullOrBlank() -> statusHint
+            else -> null
+        }
+        if (hintText != null) {
             Text(
-                text = stringResource(
-                    R.string.player_seek_hint,
-                    if (hint > 0) "+" else "-",
-                    kotlin.math.abs(hint),
-                ),
+                text = hintText,
                 color = Color.White,
                 fontSize = 14.sp,
                 modifier = Modifier
@@ -908,10 +915,10 @@ private val PlayerSheetMaxWidth = 360.dp
 private val PlayerSheetHeight = 240.dp
 
 
-private fun formatSpeed(speed: Float): String =
+internal fun formatSpeed(speed: Float): String =
     if (speed == speed.toInt().toFloat()) "${speed.toInt()}.0x" else "${speed}x"
 
-private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+internal val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 
 /** 一组单选胶囊（不带标签）。宽度由调用方给，换行由 `FlowRow` 负责。 */
 @Composable

@@ -102,6 +102,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
@@ -127,6 +131,7 @@ import app.missu.ui.common.text
 import app.missu.ui.components.AdaptiveWidths
 import app.missu.ui.components.EmptyHint
 import app.missu.ui.components.ErrorHint
+import app.missu.ui.components.HardwareKeyHandler
 import app.missu.ui.components.LoadingHint
 import app.missu.ui.components.MissuBottomSheet
 import app.missu.ui.components.PageStateTransition
@@ -196,9 +201,77 @@ fun ComicReaderScreen(
         immersiveSystemBars = !controlsVisible && activeSheet == ComicReaderSheet.NONE && content != null,
     )
 
-    LaunchedEffect(content?.chapter?.id, prefs.volumeKeyTurn) {
-        if (prefs.volumeKeyTurn) {
+    LaunchedEffect(content?.chapter?.id, activeSheet) {
+        if (activeSheet == ComicReaderSheet.NONE) {
             runCatching { focusRequester.requestFocus() }
+        }
+    }
+
+    HardwareKeyHandler(enabled = activeSheet == ComicReaderSheet.NONE) { event ->
+        if (event.action != KeyEvent.ACTION_DOWN) return@HardwareKeyHandler false
+        if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return@HardwareKeyHandler false
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_DOWN -> if (prefs.volumeKeyTurn) {
+                stepPageAction?.invoke(1)
+                true
+            } else {
+                false
+            }
+
+            KeyEvent.KEYCODE_VOLUME_UP -> if (prefs.volumeKeyTurn) {
+                stepPageAction?.invoke(-1)
+                true
+            } else {
+                false
+            }
+
+            KeyEvent.KEYCODE_SPACE -> {
+                stepPageAction?.invoke(if (event.isShiftPressed) -1 else 1)
+                true
+            }
+
+            KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                stepPageAction?.invoke(1)
+                true
+            }
+
+            KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_DPAD_UP -> {
+                stepPageAction?.invoke(-1)
+                true
+            }
+
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                stepPageAction?.invoke(if (prefs.mode == ComicReadMode.RTL) -1 else 1)
+                true
+            }
+
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                stepPageAction?.invoke(if (prefs.mode == ComicReadMode.RTL) 1 else -1)
+                true
+            }
+
+            KeyEvent.KEYCODE_LEFT_BRACKET -> {
+                if (event.repeatCount == 0) {
+                    content?.previousChapter?.let(onOpenChapter)
+                }
+                true
+            }
+
+            KeyEvent.KEYCODE_RIGHT_BRACKET -> {
+                if (event.repeatCount == 0) {
+                    content?.nextChapter?.let(onOpenChapter)
+                }
+                true
+            }
+
+            KeyEvent.KEYCODE_ESCAPE -> if (controlsVisible) {
+                controlsVisible = false
+                true
+            } else {
+                false
+            }
+
+            else -> false
         }
     }
 
@@ -227,22 +300,7 @@ fun ComicReaderScreen(
             .fillMaxSize()
             .background(canvasBackground)
             .focusRequester(focusRequester)
-            .focusable()
-            .onPreviewKeyEvent { event ->
-                if (!prefs.volumeKeyTurn || activeSheet != ComicReaderSheet.NONE) return@onPreviewKeyEvent false
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                when (event.nativeKeyEvent.keyCode) {
-                    KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                        stepPageAction?.invoke(1)
-                        true
-                    }
-                    KeyEvent.KEYCODE_VOLUME_UP -> {
-                        stepPageAction?.invoke(-1)
-                        true
-                    }
-                    else -> false
-                }
-            },
+            .focusable(),
     ) {
         PageStateTransition(state = state, modifier = Modifier.fillMaxSize()) { current ->
             when (current) {

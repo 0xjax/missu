@@ -156,6 +156,7 @@ fun DetailScreen(
     var player by remember { mutableStateOf<Player?>(null) }
     // 每部影片默认收起；旋转或全屏往返仍保留用户当前选择。
     var seekControlsOpen by rememberSaveable(videoId.ifEmpty { detail?.id.orEmpty() }) { mutableStateOf(false) }
+    BackHandler(enabled = !fullscreen && seekControlsOpen) { seekControlsOpen = false }
     // NOTE: 卡片带过来的那张优先，而不是详情页的 og:image。理由有两个：它和卡片上看到的
     // 是同一张（容器长到位时画面不会变），而且它已经在 Coil 的内存缓存里（不会从纯色淡入）。
     val poster = posterUrl ?: detail?.thumbnailUrl
@@ -361,6 +362,7 @@ fun DetailScreen(
             onPositionReport = onPositionReport,
             onPlayerAvailable = { player = it },
             onToggleFullscreen = { fullscreen = !fullscreen },
+            onToggleSaved = onToggleSaved,
             dragProgress = dragProgress,
             playerWidth = if (useTwoPanePlayer) twoPanePlayerWidth else null,
             heroShape = if (useTwoPanePlayer) RoundedCornerShape(16.dp) else androidx.compose.ui.graphics.RectangleShape,

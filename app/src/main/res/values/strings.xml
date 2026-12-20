@@ -351,6 +351,10 @@
     <string name="player_show_seek_controls">Show seek controls</string>
     <string name="player_hide_seek_controls">Hide seek controls</string>
     <string name="player_quality">Quality</string>
+    <string name="player_muted">Muted</string>
+    <string name="player_unmuted">Unmuted</string>
+    <string name="player_saved_hint">Saved</string>
+    <string name="player_unsaved_hint">Removed from saved</string>
     <string name="player_speed">Playback speed</string>
     <string name="player_aspect">Picture</string>
     <string name="player_aspect_fit">Fit</string>
@@ -450,6 +454,27 @@
     <string name="settings_autoplay">Autoplay</string>
     <string name="settings_language_system">Follow system</string>
     <string name="settings_language_note">Sets both the app language and the language of the content fetched from the site. For a system language the app has not been translated into yet, the interface falls back to English.</string>
+    <string name="settings_keyboard_shortcuts">Keyboard shortcuts</string>
+    <string name="settings_keyboard_shortcuts_note">Playback &amp; reading controls for external keyboards (press ? anytime)</string>
+    <string name="shortcuts_section_player">Video playback</string>
+    <string name="shortcuts_section_reader">Novels &amp; comics</string>
+    <string name="shortcut_play_pause">Play / Pause</string>
+    <string name="shortcut_seek_10s">Seek ±10s</string>
+    <string name="shortcut_seek_1m">Seek ±1 min</string>
+    <string name="shortcut_volume">Adjust volume</string>
+    <string name="shortcut_fullscreen">Toggle fullscreen</string>
+    <string name="shortcut_mute">Mute / Unmute</string>
+    <string name="shortcut_speed">Playback speed</string>
+    <string name="shortcut_percent">Jump to 0%–90%</string>
+    <string name="shortcut_favorite">Save / Unsave</string>
+    <string name="shortcut_episodes">Previous / Next episode</string>
+    <string name="shortcut_search">Focus search (browse)</string>
+    <string name="shortcut_esc_player">Close panel / Exit fullscreen</string>
+    <string name="shortcut_reader_next">Next page</string>
+    <string name="shortcut_reader_prev">Previous page</string>
+    <string name="shortcut_reader_chapters">Previous / Next chapter</string>
+    <string name="shortcut_reader_esc">Hide overlay / Exit reader</string>
+    <string name="shortcut_help">Show this guide</string>
 
 
     <!-- 探索整合入口页 -->

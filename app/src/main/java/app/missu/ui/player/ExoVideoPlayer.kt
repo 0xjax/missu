@@ -1,6 +1,9 @@
 package app.missu.ui.player
 
+import android.content.Context
+import android.media.AudioManager
 import android.util.Log
+import android.view.KeyEvent
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -32,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -46,12 +50,15 @@ import androidx.media3.ui.compose.material3.PlayerDefaults
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.missu.R
 import app.missu.data.api.LocalAppDependencies
 import app.missu.data.api.SourceConfig
 import app.missu.data.model.SeekPreviewSpec
 import app.missu.data.store.SettingsStore
 import app.missu.data.video.VideoQualityOption
+import app.missu.ui.components.HardwareKeyHandler
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -114,6 +121,10 @@ fun ExoVideoPlayer(
     onPositionReport: ((Long) -> Unit)? = null,
     onDurationAvailable: ((Long) -> Unit)? = null,
     onPlayerAvailable: (Player?) -> Unit = {},
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
+    onPreviousEpisode: (() -> String?)? = null,
+    onNextEpisode: (() -> String?)? = null,
     // NOTE: 第一帧真正出画。上层（详情页）要靠它决定什么时候撤掉封面：
     // 在它之前容器里必须一直有画面，否则"长大到位"的封面会凭空消失一下。
     onFirstFrameRendered: () -> Unit = {},
@@ -140,8 +151,16 @@ fun ExoVideoPlayer(
     var fillScreen by remember { mutableStateOf(settings.fillScreen()) }
     val initialSpeed = remember { settings.playbackSpeed() }
     var speed by remember { mutableFloatStateOf(initialSpeed) }
+    var muted by remember { mutableStateOf(false) }
     // NOTE: 播放器设置面板由播放器持有，控件自动隐藏时也不会跟着销毁。
     var settingsOpen by remember { mutableStateOf(false) }
+    val audioManager = remember(context) {
+        context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    }
+    val mutedLabel = stringResource(R.string.player_muted)
+    val unmutedLabel = stringResource(R.string.player_unmuted)
+    val savedLabel = stringResource(R.string.player_saved_hint)
+    val unsavedLabel = stringResource(R.string.player_unsaved_hint)
     // NOTE: 控件只在第一帧出画之后才允许出现。加载中就把进度条和播放键摆出来，
     // 等于在"还没有东西可控"的时候先给一堆控件——那正是详情页打开时最脏的一帧。
     var ready by remember(url) { mutableStateOf(false) }
@@ -280,9 +299,35 @@ fun ExoVideoPlayer(
     // 内累加（提示显示累计值）。单击要延后 350ms 才显隐控件——否则每次双击都会顺带把控件切一次。
     val scope = rememberCoroutineScope()
     var seekHintSeconds by remember { mutableStateOf<Int?>(null) }
+    var statusHint by remember { mutableStateOf<String?>(null) }
     val tapState = remember { TapState() }
     var toggleJob by remember { mutableStateOf<Job?>(null) }
     var hintJob by remember { mutableStateOf<Job?>(null) }
+    var statusHintJob by remember { mutableStateOf<Job?>(null) }
+
+    fun showStatusHint(text: String) {
+        statusHint = text
+        statusHintJob?.cancel()
+        statusHintJob = scope.launch {
+            delay(900L)
+            statusHint = null
+        }
+    }
+
+    fun seekByDeltaSeconds(deltaSeconds: Int) {
+        val now = System.currentTimeMillis()
+        seekingUntil = now + SEEK_SETTLE_MS
+        val target = (player.currentPosition + deltaSeconds * 1_000L).coerceAtLeast(0L)
+        player.seekTo(target)
+        tapState.seekTotal = 0
+        tapState.seekDirection = 0
+        seekHintSeconds = deltaSeconds
+        hintJob?.cancel()
+        hintJob = scope.launch {
+            delay(SEEK_HINT_MS)
+            seekHintSeconds = null
+        }
+    }
 
     fun seekStep(direction: Int) {
         val now = System.currentTimeMillis()
@@ -316,6 +361,177 @@ fun ExoVideoPlayer(
         settings.setPlaybackSpeed(value)
         settingsOpen = false
     }
+
+    fun stepSpeed(delta: Int) {
+        val currentHundredths = (speed * 100f).roundToInt()
+        val currentIndex = SPEEDS.indexOfFirst { (it * 100f).roundToInt() == currentHundredths }
+            .takeIf { it >= 0 } ?: SPEEDS.indexOf(1f)
+        val nextIndex = (currentIndex + delta).coerceIn(0, SPEEDS.lastIndex)
+        val next = SPEEDS[nextIndex]
+        applySpeed(next)
+        showStatusHint(formatSpeed(next))
+    }
+
+    fun togglePlayPause() {
+        if (player.playbackState == Player.STATE_ENDED) {
+            player.seekTo(0L)
+            player.play()
+        } else if (player.isPlaying) {
+            player.pause()
+            controlsVisible = true
+        } else {
+            player.play()
+        }
+    }
+
+    fun toggleMute() {
+        muted = !muted
+        player.volume = if (muted) 0f else 1f
+        showStatusHint(if (muted) mutedLabel else unmutedLabel)
+    }
+
+    fun handleKeyEvent(event: KeyEvent): Boolean {
+        if (!active || event.action != KeyEvent.ACTION_DOWN) return false
+        if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return false
+        return when (event.keyCode) {
+            KeyEvent.KEYCODE_SPACE,
+            KeyEvent.KEYCODE_K,
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                if (event.repeatCount == 0) togglePlayPause()
+                true
+            }
+
+            KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                if (event.repeatCount == 0) player.play()
+                true
+            }
+
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                if (event.repeatCount == 0) {
+                    player.pause()
+                    controlsVisible = true
+                }
+                true
+            }
+
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_J -> {
+                if (event.isShiftPressed) seekByDeltaSeconds(-60) else seekStep(-1)
+                true
+            }
+
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_L -> {
+                if (event.isShiftPressed) seekByDeltaSeconds(60) else seekStep(1)
+                true
+            }
+
+            KeyEvent.KEYCODE_LEFT_BRACKET -> {
+                seekByDeltaSeconds(-60)
+                true
+            }
+
+            KeyEvent.KEYCODE_RIGHT_BRACKET -> {
+                seekByDeltaSeconds(60)
+                true
+            }
+
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                audioManager?.adjustStreamVolume(
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.ADJUST_RAISE,
+                    AudioManager.FLAG_SHOW_UI,
+                )
+                true
+            }
+
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                audioManager?.adjustStreamVolume(
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.ADJUST_LOWER,
+                    AudioManager.FLAG_SHOW_UI,
+                )
+                true
+            }
+
+            KeyEvent.KEYCODE_F -> {
+                if (event.repeatCount == 0) onToggleFullscreen()
+                true
+            }
+
+            KeyEvent.KEYCODE_ESCAPE -> {
+                if (isFullscreen) {
+                    onToggleFullscreen()
+                    true
+                } else {
+                    false
+                }
+            }
+
+            KeyEvent.KEYCODE_M -> {
+                if (event.repeatCount == 0) toggleMute()
+                true
+            }
+
+            KeyEvent.KEYCODE_S -> if (!event.isShiftPressed && onToggleFavorite != null) {
+                if (event.repeatCount == 0) {
+                    val nextFavorite = !isFavorite
+                    onToggleFavorite()
+                    showStatusHint(if (nextFavorite) savedLabel else unsavedLabel)
+                }
+                true
+            } else {
+                false
+            }
+
+            KeyEvent.KEYCODE_N -> if (event.isShiftPressed && onNextEpisode != null) {
+                if (event.repeatCount == 0) {
+                    onNextEpisode()?.let(::showStatusHint)
+                }
+                true
+            } else {
+                false
+            }
+
+            KeyEvent.KEYCODE_P -> if (event.isShiftPressed && onPreviousEpisode != null) {
+                if (event.repeatCount == 0) {
+                    onPreviousEpisode()?.let(::showStatusHint)
+                }
+                true
+            } else {
+                false
+            }
+
+            KeyEvent.KEYCODE_COMMA -> if (event.isShiftPressed) {
+                if (event.repeatCount == 0) stepSpeed(-1)
+                true
+            } else {
+                false
+            }
+
+            KeyEvent.KEYCODE_PERIOD -> if (event.isShiftPressed) {
+                if (event.repeatCount == 0) stepSpeed(1)
+                true
+            } else {
+                false
+            }
+
+            in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> if (!event.isShiftPressed) {
+                val durationMs = player.duration
+                if (durationMs != C.TIME_UNSET && durationMs > 0L) {
+                    val digit = event.keyCode - KeyEvent.KEYCODE_0
+                    player.seekTo(durationMs * digit / 10L)
+                    showStatusHint("${digit * 10}%")
+                }
+                true
+            } else {
+                false
+            }
+
+            else -> false
+        }
+    }
+
+    // 注册在 Activity 分发层，避免 scrcpy 鼠标点击页面按钮后焦点离开视频框导致按 Space 误点按钮。
+    HardwareKeyHandler(enabled = active && !settingsOpen, onKeyEvent = ::handleKeyEvent)
 
     fun handleTap(x: Float, width: Float) {
         // NOTE: 设置菜单开着时，点画面只是关菜单（YouTube 的行为），不要顺手把控件也切一次。
@@ -392,6 +608,7 @@ fun ExoVideoPlayer(
                 }
             },
             seekHintSeconds = seekHintSeconds,
+            statusHint = statusHint,
         )
 
         // 设置面板放在控件层之外：控件被自动隐藏时它仍然存在。

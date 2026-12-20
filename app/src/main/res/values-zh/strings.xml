@@ -345,6 +345,10 @@
     <string name="player_show_seek_controls">打开进度调节</string>
     <string name="player_hide_seek_controls">收起进度调节</string>
     <string name="player_quality">画质</string>
+    <string name="player_muted">已静音</string>
+    <string name="player_unmuted">已取消静音</string>
+    <string name="player_saved_hint">已收藏</string>
+    <string name="player_unsaved_hint">已取消收藏</string>
     <string name="player_speed">倍速</string>
     <string name="player_aspect">画面</string>
     <string name="player_aspect_fit">适应</string>
@@ -443,6 +447,27 @@
     <string name="settings_autoplay">自动播放</string>
     <string name="settings_language_system">跟随系统</string>
     <string name="settings_language_note">同时决定界面语言与从站点取回的内容语言。「跟随系统」时，界面会回退到英文（该语言尚未翻译），内容仍按系统语言取。</string>
+    <string name="settings_keyboard_shortcuts">键盘快捷键</string>
+    <string name="settings_keyboard_shortcuts_note">外接键盘与投屏操作指南（播放或阅读时按 ? 随时呼出）</string>
+    <string name="shortcuts_section_player">视频播放</string>
+    <string name="shortcuts_section_reader">小说与漫画阅读</string>
+    <string name="shortcut_play_pause">播放 / 暂停</string>
+    <string name="shortcut_seek_10s">快退 / 快进 10 秒</string>
+    <string name="shortcut_seek_1m">快退 / 快进 1 分钟</string>
+    <string name="shortcut_volume">调节媒体音量</string>
+    <string name="shortcut_fullscreen">进入 / 退出全屏</string>
+    <string name="shortcut_mute">静音 / 取消静音</string>
+    <string name="shortcut_speed">降低 / 提高倍速</string>
+    <string name="shortcut_percent">跳转至 0%–90% 进度</string>
+    <string name="shortcut_favorite">收藏 / 取消收藏</string>
+    <string name="shortcut_episodes">上一集 / 下一集</string>
+    <string name="shortcut_search">浏览页呼出搜索</string>
+    <string name="shortcut_esc_player">关抽屉 / 退全屏 / 返回</string>
+    <string name="shortcut_reader_next">下一页 / 下一屏</string>
+    <string name="shortcut_reader_prev">上一页 / 上一屏</string>
+    <string name="shortcut_reader_chapters">上一章 / 下一章</string>
+    <string name="shortcut_reader_esc">收起菜单 / 退出阅读</string>
+    <string name="shortcut_help">打开 / 关闭快捷键指南</string>
 
     <!-- 探索整合入口页 -->
     <string name="explore_subtitle">内容源与封面只在你主动进入后加载。</string>
