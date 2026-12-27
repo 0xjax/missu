@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="18 18 72 72">
+  <defs>
+    <clipPath id="squircle">
+      <rect x="18" y="18" width="72" height="72" rx="16" ry="16"/>
+    </clipPath>
+    <linearGradient id="bg-grad" gradientUnits="userSpaceOnUse" x1="18" y1="16" x2="90" y2="92">
+      <stop offset="0%" stop-color="#22181C"/>
+      <stop offset="54%" stop-color="#140F12"/>
+      <stop offset="100%" stop-color="#0A0809"/>
+    </linearGradient>
+    <radialGradient id="bg-glow" gradientUnits="userSpaceOnUse" cx="58" cy="46" r="38">
+      <stop offset="0%" stop-color="#DA5C7C" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#DA5C7C" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lens-crimson" gradientUnits="userSpaceOnUse" x1="33" y1="75" x2="59" y2="49">
+      <stop offset="0%" stop-color="#7C1A38"/>
+      <stop offset="52%" stop-color="#C23D5F"/>
+      <stop offset="100%" stop-color="#E66A88"/>
+    </linearGradient>
+    <linearGradient id="lens-white" gradientUnits="userSpaceOnUse" x1="47" y1="59" x2="75" y2="31">
+      <stop offset="0%" stop-color="#DAC2CB"/>
+      <stop offset="52%" stop-color="#F3E5EA"/>
+      <stop offset="100%" stop-color="#FFFDFD"/>
+    </linearGradient>
+    <linearGradient id="lens-overlap" gradientUnits="userSpaceOnUse" x1="47" y1="59" x2="59" y2="49">
+      <stop offset="0%" stop-color="#F39CB2"/>
+      <stop offset="100%" stop-color="#FFDCE5"/>
+    </linearGradient>
+    <clipPath id="clip-crimson">
+      <rect x="33" y="49" width="26" height="26" rx="9.5" ry="9.5"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#squircle)">
+    <rect x="0" y="0" width="108" height="108" fill="url(#bg-grad)"/>
+    <rect x="0" y="0" width="108" height="108" fill="url(#bg-glow)"/>
+    <rect x="33" y="49" width="26" height="26" rx="9.5" ry="9.5" fill="url(#lens-crimson)"/>
+    <rect x="47" y="31" width="28" height="28" rx="10.5" ry="10.5" fill="url(#lens-white)"/>
+    <g clip-path="url(#clip-crimson)">
+      <rect x="47" y="31" width="28" height="28" rx="10.5" ry="10.5" fill="url(#lens-overlap)"/>
+    </g>
+    <rect x="18.3" y="18.3" width="71.4" height="71.4" rx="15.7" ry="15.7" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="0.6"/>
+  </g>
+</svg>

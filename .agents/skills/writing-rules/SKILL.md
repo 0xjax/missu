@@ -1,41 +1,52 @@
 ---
 name: writing-rules
-description: Use when changing AGENTS.md or CLAUDE.md shims
+description: Use when creating/editing AGENTS.md or SKILL.md files
 ---
 
 # Writing Rules
 
-Rules inject into every conversation. Every token is a tax. Goal: **fewest tokens, maximum behavioral change.**
+`AGENTS.md` injects into every conversation. Skills load on demand, with descriptions shaping trigger selection. Every token is a tax. Goal: **smallest sufficient context for reliable behavior.**
 
 ## Iron Rules
 
-1. **Default delete** — can't justify keeping it? Delete it
-2. **Constraints only, never knowledge** — if the model already knows it, it's waste
-3. **Every line must change behavior** — remove a line; if AI acts the same, the line was dead weight
-4. **Explanations are tax** — `NEVER Exa fetch` > `NEVER use Exa fetch because it's a paid API`; constraint > justification
-5. **Merge over split** — two lines about one thing → one line; two files about one thing → one file
+1. **Default delete** — remove duplicated, stale, or unjustified low-impact text; retire high-impact rules only for an equivalent guard or evidence the risk is no longer decision-relevant
+2. **Constraints over knowledge** — omit what the model already knows; context stays only when it changes how the constraint applies
+3. **Every line must earn its context** — provide a unique constraint, decision, or navigation aid
+4. **Explanations are tax** — default to bare constraints; keep minimal mechanism or intent when needed to judge applicability or variants; delete history, generic motivation, and restatements
+5. **Merge by scope** — merge only the same audience and trigger; split bulky references for on-demand loading
 6. **Self-describing things don't repeat** — skill/tool already documents itself; rule states only the constraint it adds
 7. **Naming follows scope** — content evolved past the filename? Rename
+
+## Skills
+
+- **Invocation**: automatic triggers need narrow descriptions; explicit-only target skills set `disableModelInvocation: true`, which applies to the whole skill, never a section.
+- **Scope**: project skills must be project-specific or frequently used; general low-frequency capabilities stay where they are used.
+- **Porting**: preserve source behavior and invocation semantics; correct upstream errors instead of copying them.
+- **References**: bundle required scripts and references; never leave dangling skill or file links.
+- **Overlap**: extend an existing skill instead of creating a competing trigger for the same task.
+- **Verification**: check scripts and references; run external commands. Pin versions only for known issues or explicit reproducibility requirements.
 
 ## Compression Arsenal
 
 - **Terminology over description**: `RFC 2119` not "MUST means required"; `Conventional Commits` not "commit messages should have feat:/fix: prefixes"
-- **`→` for mappings**: `cat → Read`, `WebFetch fails → agent-browser`
-- **Negative-space**: "NEVER X" > "do Y instead"
+- **Language**: default to concise, precise English with consistent terminology; allow other languages for trigger phrases or clearer domain terms; NEVER maintain bilingual duplicates.
+- **`→` for mappings**: `cat → Read`, `FetchURL fails → agent-browser`
+- **Negative-space**: use "NEVER X" for simple prohibitions; add the required action, stop, or recovery path when it is not obvious
 - **Parallel bullets**: one bullet, comma-separated directives
 
 ## Quality Gate
 
-> **Delete this line. Does AI behavior change?**
-> - No → permanently delete
-> - Yes → keep, but compress further
+> **Delete this line. What behavior, navigation, or risk control is lost?**
+> - None → permanently delete
+> - A real loss → keep only the minimum effective text
 
 ## Good vs Bad
 
 <good-example>
-- **WebFetch** (default): SSG/SSR, docs, static content
-- **Exa search**: web search, preferred for finding information; NEVER Exa fetch
-- WebFetch fails (403/empty/SPA) → agent-browser
+- **FetchURL** (default): known URLs, docs, static content
+- **WebSearch**: discovery; never a substitute for a required primary source
+- FetchURL fails (403/empty/SPA) → agent-browser
+- Vite API mock: isolate business requests, not source modules → exact `<origin>/api/...`; bare `**/api/*` also matches `/src/api/*`
 </good-example>
 
 <bad-example>
@@ -43,14 +54,13 @@ Rules inject into every conversation. Every token is a tax. Goal: **fewest token
 
 ## Tool Selection
 
-- **WebFetch** (default): SSG/SSR, docs, static content
-- **Exa search**: web search, preferred for finding information
+- **FetchURL** (default): known URLs, docs, static content
+- **WebSearch**: discovery and source finding
 - **agent-browser**: CSR SPA, interaction (click/fill/scroll), visual verification
-- NEVER use Exa fetch — paid API; use WebFetch for full page content
 
 ## Fallback Chain
 
-WebFetch fails (403/empty/SPA) → agent-browser snapshot → curl (last resort)
+FetchURL fails (403/empty/SPA) → agent-browser snapshot → curl (last resort)
 </bad-example>
 
 ## Anti-Patterns
@@ -59,11 +69,11 @@ Each violates an Iron Rule — self-check before finalizing:
 
 | Anti-pattern | Violates | Fix |
 |---|---|---|
-| Explains *why* | #4 | Drop motivation; state constraint only |
+| History, generic motivation, or restated explanation | #4 | Keep only causal detail that changes application |
 | Repeats tool/skill description | #6 | Only state what the rule *adds* |
 | States model-known facts | #2 | Delete — knowledge ≠ constraint |
 | `##` subsections in short files | — | Flat bullets only |
 | Heading + <6 lines body | — | Drop the heading |
 | "A; B" where B restates A | #5 | Keep A only |
-| Overlapping files | #5 | Merge into one file |
+| Overlapping files | #5 | Merge within the same scope; split on-demand references |
 | Hypothetical edge cases | #3 | If no real scenario triggers it, delete |

@@ -5,7 +5,8 @@
     "literature:sample": "bun scripts/sample-literature.ts",
     "literature:build": "bun scripts/build-literature.ts",
     "articles:build": "bun scripts/build-articles.ts",
-    "theme:build": "bun scripts/gen-theme.ts"
+    "theme:build": "bun scripts/gen-theme.ts",
+    "i18n:build": "bun scripts/gen-i18n.ts"
   },
   "devDependencies": {
     "opencc-js": "1.4.2"

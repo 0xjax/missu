@@ -149,7 +149,7 @@ try {
         "install" { & $android --no-metrics install :app@debug @deviceArgs --use-delta-install=true -- @gradleArgs }
         "run"     { & $android --no-metrics run :app@debug @deviceArgs --use-delta-install=true -- @gradleArgs }
         "release" { & $android --no-metrics build :app@release -- @gradleArgs }
-        "check"   { & $android --no-metrics build :app@debug -- :core:test :app:testDebugUnitTest :app:lintDebug @gradleArgs }
+        "check"   { & $android --no-metrics build :app@debug -- :app:testDebugUnitTest :app:lintDebug @gradleArgs }
         "analyze" {
             & $android --no-metrics build :app@debug -- @gradleArgs
             if ($LASTEXITCODE -ne 0) { throw "Android CLI 构建退出码 $LASTEXITCODE" }

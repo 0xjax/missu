@@ -1,0 +1,11 @@
+{
+  "name": "Missu",
+  "slug": "missu",
+  "identifier": "app.missu",
+  "version": "4.0.0-beta.1",
+  "icon": "resources/icon.png",
+  "out": "build",
+  "windows": {
+    "displayName": "Missu"
+  }
+}
