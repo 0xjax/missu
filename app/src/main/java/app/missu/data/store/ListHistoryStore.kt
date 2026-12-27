@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import app.missu.data.api.SourceConfig
 import app.missu.data.api.VideoListOptions
 import app.missu.data.model.VideoListQuery
+import app.missu.data.sync.SyncMetaStore
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -19,7 +20,8 @@ data class ListHistoryEntry(
 /** 本地列表入口：置顶项始终保留，另按完整口径最多保存 20 条最近记录。 */
 class ListHistoryStore(context: Context) {
 
-    private val prefs = context.getSharedPreferences("missu:list-history", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences("missu:list-history", Context.MODE_PRIVATE)
 
     fun recent(): List<ListHistoryEntry> = readAll().sortedWith(historyOrder)
 
@@ -41,7 +43,13 @@ class ListHistoryStore(context: Context) {
         )
     }
 
-    fun clear() = prefs.edit { remove(KEY) }
+    fun clear() {
+        val keys = readAll().map { e ->
+            "list:${normalizedPath(e.query.path)}|${e.query.sort?.name.orEmpty()}|${e.query.filter?.name.orEmpty()}"
+        }
+        prefs.edit { remove(KEY) }
+        SyncMetaStore.recordTombstones(appContext, keys)
+    }
 
     private fun readAll(): List<ListHistoryEntry> {
         val raw = prefs.getString(KEY, null) ?: return emptyList()

@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import app.missu.data.comic.ComicDetail
 import app.missu.data.comic.ComicImage
 import app.missu.data.comic.ComicSource
+import app.missu.data.sync.SyncMetaStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,7 +21,8 @@ data class ComicFavoriteEntry(
 )
 
 class ComicFavoriteStore(context: Context) {
-    private val preferences = context.getSharedPreferences("missu:comic-favorites", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val preferences = appContext.getSharedPreferences("missu:comic-favorites", Context.MODE_PRIVATE)
     private val _entries = MutableStateFlow(readAll())
     val entries: StateFlow<List<ComicFavoriteEntry>> = _entries.asStateFlow()
 
@@ -30,6 +32,7 @@ class ComicFavoriteStore(context: Context) {
     fun toggle(source: ComicSource, detail: ComicDetail) {
         if (contains(source, detail.id)) {
             write(_entries.value.filterNot { it.source == source && it.mangaId == detail.id })
+            SyncMetaStore.recordTombstone(appContext, "cfav:${source.id}:${detail.id}")
             return
         }
         val entry = ComicFavoriteEntry(

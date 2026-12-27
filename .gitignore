@@ -33,6 +33,16 @@ logs/
 *.local.json
 .worktrees/
 
+# Windows x64 MyGo 桌面端与 Go 桥接产物
+desktop/build/
+desktop/.mygo/
+desktop/Missu.exe
+desktop/data/
+app/libs/missu-core*.aar
+app/libs/missu-core*-sources.jar
+app/src/main/jniLibs/*/libmissucore.so
+go.work.sum
+
 # 环境变量
 .env*
 !.env.example

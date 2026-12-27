@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import app.missu.data.comic.ComicImage
 import app.missu.data.comic.ComicSource
+import app.missu.data.sync.SyncMetaStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,7 +23,8 @@ data class ComicHistoryEntry(
 )
 
 class ComicHistoryStore(context: Context) {
-    private val preferences = context.getSharedPreferences("missu:comic-history", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val preferences = appContext.getSharedPreferences("missu:comic-history", Context.MODE_PRIVATE)
     private val _entries = MutableStateFlow(readAll())
     val entries: StateFlow<List<ComicHistoryEntry>> = _entries.asStateFlow()
 
@@ -52,8 +54,10 @@ class ComicHistoryStore(context: Context) {
     }
 
     fun clear() {
+        val keys = _entries.value.map { "chist:${it.source.id}:${it.mangaId}" }
         preferences.edit { remove(KEY) }
         _entries.value = emptyList()
+        SyncMetaStore.recordTombstones(appContext, keys)
     }
 
     private fun readAll(): List<ComicHistoryEntry> {

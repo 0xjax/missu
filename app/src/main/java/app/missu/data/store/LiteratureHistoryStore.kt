@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import app.missu.data.literature.LiteraryKind
 import app.missu.data.literature.LiteraryWork
+import app.missu.data.sync.SyncMetaStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,7 +20,8 @@ data class LiteratureHistoryEntry(
 )
 
 class LiteratureHistoryStore(context: Context) {
-    private val preferences = context.getSharedPreferences("missu:literature-history", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val preferences = appContext.getSharedPreferences("missu:literature-history", Context.MODE_PRIVATE)
     private val _entries = MutableStateFlow(readAll())
     val entries: StateFlow<List<LiteratureHistoryEntry>> = _entries.asStateFlow()
 
@@ -36,8 +38,10 @@ class LiteratureHistoryStore(context: Context) {
     }
 
     fun clear() {
+        val keys = _entries.value.map { "lhist:${it.id}" }
         preferences.edit { remove(KEY) }
         _entries.value = emptyList()
+        SyncMetaStore.recordTombstones(appContext, keys)
     }
 
     private fun readAll(): List<LiteratureHistoryEntry> {

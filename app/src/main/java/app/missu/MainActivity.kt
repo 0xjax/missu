@@ -9,6 +9,9 @@ import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.graphics.drawable.toDrawable
@@ -96,11 +99,16 @@ import app.missu.data.store.ProfileStore
 import app.missu.data.store.ReaderPreferencesStore
 import app.missu.data.store.SearchHistoryStore
 import app.missu.data.store.SettingsStore
+import app.missu.data.store.StartupTab
 import app.missu.data.store.ThemeMode
 import app.missu.data.store.UsageCategory
 import app.missu.data.store.VideoFavoriteStore
 import app.missu.data.store.contentLanguage
 import app.missu.data.store.uiLocale
+import app.missu.data.sync.AndroidBackupBridge
+import app.missu.data.sync.DataSyncHost
+import app.missu.data.sync.LanSyncClient
+import app.missu.data.sync.LocalDataSyncHost
 import app.missu.ui.account.AuthViewModel
 import app.missu.ui.challenge.ChallengeDiagnostics
 import app.missu.ui.challenge.ChallengeOverlayHost
@@ -156,6 +164,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @android.annotation.SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (hardwareKeyDispatcher.dispatch(event)) return true
         if (super.dispatchKeyEvent(event)) return true
@@ -223,11 +232,24 @@ private fun MissuRoot(
     var themeMode by remember { mutableStateOf(settings.themeMode()) }
     var colorSource by remember { mutableStateOf(settings.colorSource()) }
     var pureBlack by remember { mutableStateOf(settings.pureBlack()) }
+    var startupTab by remember { mutableStateOf(settings.startupTab()) }
     var singleColumnVideos by remember { mutableStateOf(settings.singleColumnVideos()) }
     var comicColumns by remember { mutableStateOf(settings.comicColumns()) }
     var novelColumns by remember { mutableStateOf(settings.novelColumns()) }
     var continuousReminderEnabled by remember { mutableStateOf(settings.continuousReminderEnabled()) }
     var continuousReminderMinutes by remember { mutableStateOf(settings.continuousReminderMinutes()) }
+    fun refreshSettingsFromStore() {
+        appLanguage = settings.appLanguage()
+        themeMode = settings.themeMode()
+        colorSource = settings.colorSource()
+        pureBlack = settings.pureBlack()
+        startupTab = settings.startupTab()
+        singleColumnVideos = settings.singleColumnVideos()
+        comicColumns = settings.comicColumns()
+        novelColumns = settings.novelColumns()
+        continuousReminderEnabled = settings.continuousReminderEnabled()
+        continuousReminderMinutes = settings.continuousReminderMinutes()
+    }
     val darkTheme = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
@@ -270,24 +292,34 @@ private fun MissuRoot(
         }
     }
 
+    // NOTE: createConfigurationContext 返回的 ContextImpl 不再包装 ComponentActivity，
+    // 覆写 LocalContext 之前先保留 Activity 宿主，避免下游 rememberLauncherForActivityResult 闪退。
+    val hostActivity = LocalActivity.current
+    val activityResultRegistryOwner = LocalActivityResultRegistryOwner.current
+    val onBackPressedDispatcherOwner = LocalOnBackPressedDispatcherOwner.current
+
     MissuTheme(darkTheme = darkTheme, colorSource = colorSource, pureBlack = pureBlack) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             SharedTransitionLayout {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val windowAdaptive = AdaptiveLayout.from(maxWidth, maxHeight)
-                    CompositionLocalProvider(
-                        LocalSharedTransitionScope provides this@SharedTransitionLayout,
-                        LocalHardwareKeyDispatcher provides hardwareKeyDispatcher,
-                        LocalAdaptiveLayout provides windowAdaptive,
-                        LocalContext provides localizedContext,
-                        LocalConfiguration provides localizedContext.resources.configuration,
-                        LocalResources provides localizedContext.resources,
-                        LocalVideoPreview provides previewState,
-                        LocalAppDependencies provides dependencies,
-                        LocalVideoListColumns provides if (singleColumnVideos) 1 else 2,
-                        LocalComicGridColumns provides comicColumns,
-                        LocalNovelGridColumns provides novelColumns,
-                    ) {
+                    val providers = buildList {
+                        add(LocalSharedTransitionScope provides this@SharedTransitionLayout)
+                        add(LocalHardwareKeyDispatcher provides hardwareKeyDispatcher)
+                        add(LocalAdaptiveLayout provides windowAdaptive)
+                        add(LocalContext provides localizedContext)
+                        add(LocalConfiguration provides localizedContext.resources.configuration)
+                        add(LocalResources provides localizedContext.resources)
+                        hostActivity?.let { add(LocalActivity provides it) }
+                        activityResultRegistryOwner?.let { add(LocalActivityResultRegistryOwner provides it) }
+                        onBackPressedDispatcherOwner?.let { add(LocalOnBackPressedDispatcherOwner provides it) }
+                        add(LocalVideoPreview provides previewState)
+                        add(LocalAppDependencies provides dependencies)
+                        add(LocalVideoListColumns provides if (singleColumnVideos) 1 else 2)
+                        add(LocalComicGridColumns provides comicColumns)
+                        add(LocalNovelGridColumns provides novelColumns)
+                    }.toTypedArray()
+                    CompositionLocalProvider(*providers) {
                         MissuApp(
                             windowAdaptive = windowAdaptive,
                             onRegisterEscapeBackGuard = onRegisterEscapeBackGuard,
@@ -297,6 +329,7 @@ private fun MissuRoot(
                             themeMode = themeMode,
                             colorSource = colorSource,
                             pureBlack = pureBlack,
+                            startupTab = startupTab,
                             singleColumnVideos = singleColumnVideos,
                             comicColumns = comicColumns,
                             novelColumns = novelColumns,
@@ -318,6 +351,11 @@ private fun MissuRoot(
                                 settings.setPureBlack(enabled)
                                 pureBlack = enabled
                             },
+                            onStartupTabChange = { tab ->
+                                settings.setStartupTab(tab)
+                                startupTab = tab
+                            },
+                            onRefreshSettings = ::refreshSettingsFromStore,
                             onSingleColumnVideosChange = { enabled ->
                                 settings.setSingleColumnVideos(enabled)
                                 singleColumnVideos = enabled
@@ -357,6 +395,7 @@ private fun MissuApp(
     themeMode: ThemeMode,
     colorSource: ColorSource,
     pureBlack: Boolean,
+    startupTab: StartupTab,
     singleColumnVideos: Boolean,
     comicColumns: Int,
     novelColumns: Int,
@@ -365,6 +404,8 @@ private fun MissuApp(
     onThemeModeChange: (ThemeMode) -> Unit,
     onColorSourceChange: (ColorSource) -> Unit,
     onPureBlackChange: (Boolean) -> Unit,
+    onStartupTabChange: (StartupTab) -> Unit,
+    onRefreshSettings: () -> Unit,
     onSingleColumnVideosChange: (Boolean) -> Unit,
     onComicColumnsChange: (Int) -> Unit,
     onNovelColumnsChange: (Int) -> Unit,
@@ -375,7 +416,15 @@ private fun MissuApp(
 ) {
     val navController = rememberNavController()
     var buttonPopId by remember { mutableStateOf<String?>(null) }
-    var tabRoute by rememberSaveable { mutableStateOf("home") }
+    var tabRoute by rememberSaveable {
+        mutableStateOf(
+            when (startupTab) {
+                StartupTab.EXPLORE -> "explore"
+                StartupTab.HOME -> "home"
+            },
+        )
+    }
+    var syncGeneration by remember { mutableIntStateOf(0) }
     val dependencies = LocalAppDependencies.current
     val api = dependencies.api
     val literatureRepository = dependencies.literatureRepository
@@ -444,15 +493,32 @@ private fun MissuApp(
     val novelSearchHistory = remember {
         SearchHistoryStore(context.applicationContext, "missu:novel-search-history")
     }
-    val comicHistoryStore = remember { ComicHistoryStore(context.applicationContext) }
+    val comicHistoryStore = remember(syncGeneration) { ComicHistoryStore(context.applicationContext) }
     val readerPreferencesStore = remember { ReaderPreferencesStore(context.applicationContext) }
-    val comicFavoriteStore = remember { ComicFavoriteStore(context.applicationContext) }
-    val novelHistoryStore = remember { NovelHistoryStore(context.applicationContext) }
-    val novelFavoriteStore = remember { NovelFavoriteStore(context.applicationContext) }
-    val videoFavoriteStore = remember { VideoFavoriteStore(context.applicationContext) }
-    val literatureHistoryStore = remember { LiteratureHistoryStore(context.applicationContext) }
+    val comicFavoriteStore = remember(syncGeneration) { ComicFavoriteStore(context.applicationContext) }
+    val novelHistoryStore = remember(syncGeneration) { NovelHistoryStore(context.applicationContext) }
+    val novelFavoriteStore = remember(syncGeneration) { NovelFavoriteStore(context.applicationContext) }
+    val videoFavoriteStore = remember(syncGeneration) { VideoFavoriteStore(context.applicationContext) }
+    val literatureHistoryStore = remember(syncGeneration) { LiteratureHistoryStore(context.applicationContext) }
     val listSortStore = remember { ListSortStore(context.applicationContext) }
-    val literatureStore = remember { LiteratureStore(context.applicationContext) }
+    val literatureStore = remember(syncGeneration) { LiteratureStore(context.applicationContext) }
+    val backupBridge = remember(context.applicationContext) { AndroidBackupBridge(context.applicationContext) }
+    val lanClient = remember(context.applicationContext, dependencies.goCore) {
+        LanSyncClient(context.applicationContext, dependencies.goCore)
+    }
+    val dataSyncHost = remember(startupTab, backupBridge, lanClient, dependencies.usageStats) {
+        DataSyncHost(
+            startupTab = startupTab,
+            onStartupTabChange = onStartupTabChange,
+            bridge = backupBridge,
+            lanClient = lanClient,
+            onBeforeExport = { dependencies.usageStats.checkpoint() },
+            onSyncApplied = {
+                onRefreshSettings()
+                syncGeneration++
+            },
+        )
+    }
     val backStackEntry = navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry.value?.destination?.route
     val reminderViewModel: ContinuousUsageReminderViewModel = viewModel()
@@ -594,6 +660,7 @@ private fun MissuApp(
                     LocalAdaptiveLayout provides contentAdaptive,
                     LocalNavigationRailVisible provides showNavigationRail,
                     LocalVideoFullscreenReporter provides { videoFullscreen = it },
+                    LocalDataSyncHost provides dataSyncHost,
                 ) {
                     NavHost(
                         navController = navController,

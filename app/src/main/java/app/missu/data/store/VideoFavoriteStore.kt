@@ -2,6 +2,7 @@ package app.missu.data.store
 
 import android.content.Context
 import androidx.core.content.edit
+import app.missu.data.sync.SyncMetaStore
 import app.missu.data.video.VideoSource
 import app.missu.data.video.VideoSourceDetail
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +27,8 @@ data class VideoFavoriteEntry(
  * NOTE: 按 `(source, videoId)` 唯一标识，不跨源合并；与 `NovelFavoriteStore` / `ComicFavoriteStore` 保持同构。
  */
 class VideoFavoriteStore(context: Context) {
-    private val preferences = context.getSharedPreferences("missu:video-favorites", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val preferences = appContext.getSharedPreferences("missu:video-favorites", Context.MODE_PRIVATE)
     private val _entries = MutableStateFlow(readAll())
     val entries: StateFlow<List<VideoFavoriteEntry>> = _entries.asStateFlow()
 
@@ -41,6 +43,7 @@ class VideoFavoriteStore(context: Context) {
     ) {
         if (contains(source, detail.id)) {
             write(_entries.value.filterNot { it.source == source && it.videoId == detail.id })
+            SyncMetaStore.recordTombstone(appContext, "vfav:${source.id}:${detail.id}")
             return
         }
         val entry = VideoFavoriteEntry(

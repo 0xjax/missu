@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import app.missu.data.novel.NovelDetail
 import app.missu.data.novel.NovelImage
 import app.missu.data.novel.NovelSource
+import app.missu.data.sync.SyncMetaStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,7 +21,8 @@ data class NovelFavoriteEntry(
 )
 
 class NovelFavoriteStore(context: Context) {
-    private val preferences = context.getSharedPreferences("missu:novel-favorites", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val preferences = appContext.getSharedPreferences("missu:novel-favorites", Context.MODE_PRIVATE)
     private val _entries = MutableStateFlow(readAll())
     val entries: StateFlow<List<NovelFavoriteEntry>> = _entries.asStateFlow()
 
@@ -30,6 +32,7 @@ class NovelFavoriteStore(context: Context) {
     fun toggle(source: NovelSource, detail: NovelDetail) {
         if (contains(source, detail.id)) {
             write(_entries.value.filterNot { it.source == source && it.novelId == detail.id })
+            SyncMetaStore.recordTombstone(appContext, "nfav:${source.id}:${detail.id}")
             return
         }
         val entry = NovelFavoriteEntry(

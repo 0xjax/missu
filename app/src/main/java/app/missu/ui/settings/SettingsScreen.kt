@@ -29,8 +29,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material3.Icon
@@ -62,7 +65,9 @@ import androidx.compose.ui.unit.dp
 import app.missu.R
 import app.missu.data.store.AppLanguage
 import app.missu.data.store.ColorSource
+import app.missu.data.store.StartupTab
 import app.missu.data.store.ThemeMode
+import app.missu.data.sync.LocalDataSyncHost
 import app.missu.ui.components.AdaptiveWidths
 import app.missu.ui.components.GroupDivider
 import app.missu.ui.components.GroupSurface
@@ -70,6 +75,8 @@ import app.missu.ui.components.KeyboardShortcutsSheet
 import app.missu.ui.components.PageTopBar
 import app.missu.ui.theme.resolveColorScheme
 import app.missu.ui.theme.swatchColor
+import java.text.DateFormat
+import java.util.Date
 
 /**
  * 全局设置页：外观与内容语言。内容专属设置位于对应内容库。
@@ -88,10 +95,16 @@ fun SettingsScreen(
     onThemeModeChange: (ThemeMode) -> Unit,
     onColorSourceChange: (ColorSource) -> Unit,
     onPureBlackChange: (Boolean) -> Unit,
+    startupTab: StartupTab? = null,
+    onStartupTabChange: ((StartupTab) -> Unit)? = null,
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val dataSyncHost = LocalDataSyncHost.current
+    val resolvedStartupTab = startupTab ?: dataSyncHost?.startupTab ?: StartupTab.HOME
+    val resolvedOnStartupTabChange = onStartupTabChange ?: dataSyncHost?.onStartupTabChange ?: {}
     var shortcutsOpen by remember { mutableStateOf(false) }
+    var dataSyncOpen by remember { mutableStateOf(false) }
 
     Column(modifier.fillMaxSize()) {
         PageTopBar(title = stringResource(R.string.settings_title), onBack = onBack)
@@ -227,6 +240,106 @@ fun SettingsScreen(
                 modifier = Modifier.padding(horizontal = 24.dp),
             )
 
+            SectionLabel(stringResource(R.string.settings_startup_tab))
+
+            GroupSurface(modifier = Modifier.padding(horizontal = 16.dp)) {
+                StartupTab.entries.forEachIndexed { index, option ->
+                    if (index > 0) GroupDivider(start = 56.dp)
+                    val selected = option == resolvedStartupTab
+                    ListItem(
+                        modifier = Modifier.selectable(
+                            selected = selected,
+                            role = Role.RadioButton,
+                            onClick = { resolvedOnStartupTabChange(option) },
+                        ),
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        leadingContent = {
+                            Icon(
+                                imageVector = when (option) {
+                                    StartupTab.HOME -> Icons.Outlined.Home
+                                    StartupTab.EXPLORE -> Icons.Outlined.Explore
+                                },
+                                contentDescription = null,
+                                tint = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        },
+                        trailingContent = { RadioButton(selected = selected, onClick = null) },
+                    ) {
+                        Text(
+                            text = stringResource(
+                                when (option) {
+                                    StartupTab.HOME -> R.string.nav_home
+                                    StartupTab.EXPLORE -> R.string.nav_explore
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = stringResource(R.string.settings_startup_tab_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
+
+            if (dataSyncHost != null) {
+                SectionLabel(stringResource(R.string.settings_data_sync))
+
+                val pairedHost = remember(dataSyncOpen) { dataSyncHost.lanClient.pairedHost() }
+                val syncSubtitle = when {
+                    pairedHost != null && pairedHost.lastSyncAt > 0L -> {
+                        val formattedTime = remember(pairedHost.lastSyncAt) {
+                            DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                                .format(Date(pairedHost.lastSyncAt))
+                        }
+                        stringResource(R.string.sync_lan_subtitle_paired_time, pairedHost.hostName, formattedTime)
+                    }
+                    pairedHost != null -> stringResource(R.string.sync_lan_subtitle_paired, pairedHost.hostName)
+                    else -> stringResource(R.string.settings_data_sync_note)
+                }
+
+                GroupSurface(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    ListItem(
+                        modifier = Modifier.clickable { dataSyncOpen = true },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        leadingContent = {
+                            Icon(
+                                imageVector = Icons.Outlined.CloudSync,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                        supportingContent = {
+                            Text(
+                                text = syncSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                        trailingContent = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_data_sync),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                }
+            }
+
             SectionLabel(stringResource(R.string.settings_keyboard_shortcuts))
 
             GroupSurface(modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -268,6 +381,13 @@ fun SettingsScreen(
 
     if (shortcutsOpen) {
         KeyboardShortcutsSheet(onDismiss = { shortcutsOpen = false })
+    }
+
+    if (dataSyncOpen && dataSyncHost != null) {
+        DataSyncSheet(
+            host = dataSyncHost,
+            onDismiss = { dataSyncOpen = false },
+        )
     }
 }
 

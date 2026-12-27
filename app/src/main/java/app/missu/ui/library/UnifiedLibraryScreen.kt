@@ -30,6 +30,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.items as staggeredItems
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -72,6 +75,7 @@ import app.missu.ui.components.LoadingHint
 import app.missu.ui.components.LocalAdaptiveLayout
 import app.missu.ui.components.PageTopBar
 import app.missu.ui.components.adaptivePosterColumns
+import app.missu.ui.components.adaptiveVideoColumns
 import app.missu.ui.components.coverRim
 import app.missu.ui.components.pressScale
 import app.missu.ui.saved.SavedUiState
@@ -232,25 +236,52 @@ fun UnifiedLibraryScreen(
                 )
                 else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                     val adaptive = LocalAdaptiveLayout.current
-                    val columns = adaptivePosterColumns(maxWidth, 3)
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(columns),
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = adaptive.horizontalPadding,
-                            end = adaptive.horizontalPadding,
-                            top = 4.dp,
-                            bottom = 32.dp,
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        items(items, key = { it.key }) { item ->
-                            LibraryCard(
-                                item = item,
-                                showMediaBadge = filter == LibraryMedia.ALL,
-                                onClick = { onOpen(item.route) },
-                            )
+                    val videoGridMode = filter == LibraryMedia.VIDEOS || items.all { it.media == LibraryMedia.VIDEOS }
+                    val hasMixedVideos = !videoGridMode && items.any { it.media == LibraryMedia.VIDEOS }
+                    val contentPadding = PaddingValues(
+                        start = adaptive.horizontalPadding,
+                        end = adaptive.horizontalPadding,
+                        top = 4.dp,
+                        bottom = 32.dp,
+                    )
+                    if (hasMixedVideos) {
+                        // 全部页签混排影片（16:9）与阅读类（2:3）时采用瀑布网格，避免影片被裁成竖屏或行间留白
+                        val columns = adaptivePosterColumns(maxWidth, 3)
+                        LazyVerticalStaggeredGrid(
+                            columns = StaggeredGridCells.Fixed(columns),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = contentPadding,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalItemSpacing = 16.dp,
+                        ) {
+                            staggeredItems(items, key = { it.key }) { item ->
+                                LibraryCard(
+                                    item = item,
+                                    showMediaBadge = filter == LibraryMedia.ALL,
+                                    onClick = { onOpen(item.route) },
+                                )
+                            }
+                        }
+                    } else {
+                        val columns = if (videoGridMode) {
+                            adaptiveVideoColumns(maxWidth, 2)
+                        } else {
+                            adaptivePosterColumns(maxWidth, 3)
+                        }
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(columns),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = contentPadding,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            items(items, key = { it.key }) { item ->
+                                LibraryCard(
+                                    item = item,
+                                    showMediaBadge = filter == LibraryMedia.ALL,
+                                    onClick = { onOpen(item.route) },
+                                )
+                            }
                         }
                     }
                 }
@@ -275,6 +306,7 @@ private fun LibraryCard(
     var loaded by remember(item.imageUrl) { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
     val shape = MaterialTheme.shapes.medium
+    val coverAspect = if (item.media == LibraryMedia.VIDEOS) 16f / 9f else 2f / 3f
     Column(
         Modifier
             .fillMaxWidth()
@@ -284,7 +316,7 @@ private fun LibraryCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(2f / 3f)
+                .aspectRatio(coverAspect)
                 .clip(shape)
                 .coverRim(shape)
                 .background(MaterialTheme.colorScheme.surfaceContainer),

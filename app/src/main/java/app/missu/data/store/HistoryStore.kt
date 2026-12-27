@@ -2,6 +2,7 @@ package app.missu.data.store
 
 import android.content.Context
 import androidx.core.content.edit
+import app.missu.data.sync.SyncMetaStore
 import app.missu.data.video.VideoSource
 import org.json.JSONArray
 import org.json.JSONObject
@@ -26,7 +27,8 @@ data class HistoryEntry(
  */
 class HistoryStore(context: Context) {
 
-    private val prefs = context.getSharedPreferences("missu:history", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences("missu:history", Context.MODE_PRIVATE)
 
     fun get(id: String, sourceId: String = VideoSource.MISSAV.id): HistoryEntry? =
         readAll().firstOrNull { it.id == id && it.sourceId == sourceId }
@@ -40,7 +42,11 @@ class HistoryStore(context: Context) {
         writeAll(next)
     }
 
-    fun clear() = prefs.edit { remove(KEY) }
+    fun clear() {
+        val keys = readAll().map { "vhist:${it.sourceId.ifBlank { VideoSource.MISSAV.id }}:${it.id}" }
+        prefs.edit { remove(KEY) }
+        SyncMetaStore.recordTombstones(appContext, keys)
+    }
 
     private fun readAll(): List<HistoryEntry> {
         val raw = prefs.getString(KEY, null) ?: return emptyList()

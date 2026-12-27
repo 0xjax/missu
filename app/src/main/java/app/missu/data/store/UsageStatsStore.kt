@@ -3,6 +3,7 @@ package app.missu.data.store
 import android.content.Context
 import android.os.SystemClock
 import androidx.core.content.edit
+import app.missu.data.sync.SyncMetaStore
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,7 +48,8 @@ class UsageStatsStore internal constructor(
     private val currentDate: () -> LocalDate = { LocalDate.now() },
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
 ) {
-    private val preferences = context.getSharedPreferences("missu:usage-stats", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val preferences = appContext.getSharedPreferences("missu:usage-stats", Context.MODE_PRIVATE)
     private val _days = MutableStateFlow(readDays())
     val days: StateFlow<List<UsageDay>> = _days.asStateFlow()
 
@@ -81,6 +83,7 @@ class UsageStatsStore internal constructor(
         preferences.edit {
             preferences.all.keys.filter { it.startsWith(DAY_PREFIX) }.forEach(::remove)
         }
+        SyncMetaStore.clearUsageByDevice(appContext)
         _days.value = emptyList()
         if (sessionStartedAt != null) sessionStartedAt = elapsedRealtime()
     }

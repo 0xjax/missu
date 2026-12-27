@@ -4,6 +4,17 @@ import android.content.Context
 import androidx.core.content.edit
 import app.missu.data.api.SourceConfig
 
+/** 启动后默认打开的一级页签（首页 / 探索）。 */
+enum class StartupTab {
+    HOME,
+    EXPLORE,
+    ;
+
+    companion object {
+        fun fromKey(key: String?): StartupTab = entries.firstOrNull { it.name == key } ?: HOME
+    }
+}
+
 /** 明暗模式：跟随系统 / 强制浅色 / 强制深色。 */
 enum class ThemeMode {
     SYSTEM,
@@ -55,13 +66,36 @@ class SettingsStore(context: Context) {
     fun appLanguage(): AppLanguage = AppLanguage.fromKey(prefs.getString(KEY_APP_LANGUAGE, null))
 
     fun setAppLanguage(value: AppLanguage) {
-        prefs.edit { putString(KEY_APP_LANGUAGE, value.name) }
+        prefs.edit {
+            putString(KEY_APP_LANGUAGE, value.name)
+            putLong(KEY_UPDATED_AT, System.currentTimeMillis())
+        }
     }
 
     fun themeMode(): ThemeMode = ThemeMode.fromKey(prefs.getString(KEY_THEME_MODE, null))
 
     fun setThemeMode(value: ThemeMode) {
-        prefs.edit { putString(KEY_THEME_MODE, value.name) }
+        prefs.edit {
+            putString(KEY_THEME_MODE, value.name)
+            putLong(KEY_UPDATED_AT, System.currentTimeMillis())
+        }
+    }
+
+    /** 启动后默认打开的一级页签；默认首页。 */
+    fun startupTab(): StartupTab = StartupTab.fromKey(prefs.getString(KEY_STARTUP_TAB, null))
+
+    fun setStartupTab(value: StartupTab) {
+        prefs.edit {
+            putString(KEY_STARTUP_TAB, value.name)
+            putLong(KEY_UPDATED_AT, System.currentTimeMillis())
+        }
+    }
+
+    /** 可同步设置的最近修改时间戳（epoch millis），用于跨端 LWW 合并。 */
+    fun settingsUpdatedAt(): Long = prefs.getLong(KEY_UPDATED_AT, 0L).coerceAtLeast(0L)
+
+    fun setSettingsUpdatedAt(timestamp: Long) {
+        prefs.edit { putLong(KEY_UPDATED_AT, timestamp.coerceAtLeast(0L)) }
     }
 
     /**
@@ -77,7 +111,11 @@ class SettingsStore(context: Context) {
     }
 
     fun setColorSource(value: ColorSource) {
-        prefs.edit { putString(KEY_COLOR_SOURCE, value.name).remove(KEY_DYNAMIC_COLOR) }
+        prefs.edit {
+            putString(KEY_COLOR_SOURCE, value.name)
+            remove(KEY_DYNAMIC_COLOR)
+            putLong(KEY_UPDATED_AT, System.currentTimeMillis())
+        }
     }
 
     /**
@@ -96,34 +134,49 @@ class SettingsStore(context: Context) {
     fun singleColumnVideos(): Boolean = prefs.getBoolean(KEY_SINGLE_COLUMN_VIDEOS, false)
 
     fun setSingleColumnVideos(enabled: Boolean) {
-        prefs.edit { putBoolean(KEY_SINGLE_COLUMN_VIDEOS, enabled) }
+        prefs.edit {
+            putBoolean(KEY_SINGLE_COLUMN_VIDEOS, enabled)
+            putLong(KEY_UPDATED_AT, System.currentTimeMillis())
+        }
     }
 
     /** 漫画卡片列数（1 = 详情卡，2 = 双列，3 = 三列），默认三列。 */
     fun comicColumns(): Int = prefs.getInt(KEY_COMIC_COLUMNS, 3).coerceIn(1, 3)
 
     fun setComicColumns(value: Int) {
-        prefs.edit { putInt(KEY_COMIC_COLUMNS, value.coerceIn(1, 3)) }
+        prefs.edit {
+            putInt(KEY_COMIC_COLUMNS, value.coerceIn(1, 3))
+            putLong(KEY_UPDATED_AT, System.currentTimeMillis())
+        }
     }
 
     /** 小说卡片列数（1 = 书刊详情卡，2 = 双列，3 = 三列），默认三列。 */
     fun novelColumns(): Int = prefs.getInt(KEY_NOVEL_COLUMNS, 3).coerceIn(1, 3)
 
     fun setNovelColumns(value: Int) {
-        prefs.edit { putInt(KEY_NOVEL_COLUMNS, value.coerceIn(1, 3)) }
+        prefs.edit {
+            putInt(KEY_NOVEL_COLUMNS, value.coerceIn(1, 3))
+            putLong(KEY_UPDATED_AT, System.currentTimeMillis())
+        }
     }
 
     fun continuousReminderEnabled(): Boolean = prefs.getBoolean(KEY_CONTINUOUS_REMINDER_ENABLED, false)
 
     fun setContinuousReminderEnabled(enabled: Boolean) {
-        prefs.edit { putBoolean(KEY_CONTINUOUS_REMINDER_ENABLED, enabled) }
+        prefs.edit {
+            putBoolean(KEY_CONTINUOUS_REMINDER_ENABLED, enabled)
+            putLong(KEY_UPDATED_AT, System.currentTimeMillis())
+        }
     }
 
     fun continuousReminderMinutes(): Int = prefs.getInt(KEY_CONTINUOUS_REMINDER_MINUTES, 25)
         .takeIf { it in REMINDER_MINUTES } ?: 25
 
     fun setContinuousReminderMinutes(value: Int) {
-        prefs.edit { putInt(KEY_CONTINUOUS_REMINDER_MINUTES, value.takeIf { it in REMINDER_MINUTES } ?: 25) }
+        prefs.edit {
+            putInt(KEY_CONTINUOUS_REMINDER_MINUTES, value.takeIf { it in REMINDER_MINUTES } ?: 25)
+            putLong(KEY_UPDATED_AT, System.currentTimeMillis())
+        }
     }
 
     /**
@@ -139,7 +192,10 @@ class SettingsStore(context: Context) {
     fun playbackSpeed(): Float = prefs.getFloat(KEY_PLAYBACK_SPEED, 1f)
 
     fun setPlaybackSpeed(value: Float) {
-        prefs.edit { putFloat(KEY_PLAYBACK_SPEED, value) }
+        prefs.edit {
+            putFloat(KEY_PLAYBACK_SPEED, value)
+            putLong(KEY_UPDATED_AT, System.currentTimeMillis())
+        }
     }
 
     /**
@@ -151,7 +207,10 @@ class SettingsStore(context: Context) {
     fun autoplay(): Boolean = prefs.getBoolean(KEY_AUTOPLAY, true)
 
     fun setAutoplay(enabled: Boolean) {
-        prefs.edit { putBoolean(KEY_AUTOPLAY, enabled) }
+        prefs.edit {
+            putBoolean(KEY_AUTOPLAY, enabled)
+            putLong(KEY_UPDATED_AT, System.currentTimeMillis())
+        }
     }
 
     /**
@@ -161,12 +220,17 @@ class SettingsStore(context: Context) {
     fun fillScreen(): Boolean = prefs.getBoolean(KEY_FILL_SCREEN, false)
 
     fun setFillScreen(enabled: Boolean) {
-        prefs.edit { putBoolean(KEY_FILL_SCREEN, enabled) }
+        prefs.edit {
+            putBoolean(KEY_FILL_SCREEN, enabled)
+            putLong(KEY_UPDATED_AT, System.currentTimeMillis())
+        }
     }
 
     private companion object {
         const val KEY_APP_LANGUAGE = "appLanguage"
         const val KEY_THEME_MODE = "themeMode"
+        const val KEY_STARTUP_TAB = "startupTab"
+        const val KEY_UPDATED_AT = "updatedAt"
         // TODO: `dynamicColor` 是旧字段，只用于一次性迁移，下个版本可以删。
         const val KEY_DYNAMIC_COLOR = "dynamicColor"
         const val KEY_COLOR_SOURCE = "colorSource"

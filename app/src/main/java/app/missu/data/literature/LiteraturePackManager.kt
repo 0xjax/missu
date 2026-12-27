@@ -287,9 +287,12 @@ class LiteraturePackManager(
         }
     }
 
+    private fun releaseBaseUrl(): String =
+        "${BuildConfig.LITERATURE_RELEASE_ROOT}/literature-v${store.bundledFull().databaseVersion}"
+
     private suspend fun fetchManifest(): LiteratureFullPack {
         val request = Request.Builder()
-            .url("${BuildConfig.LITERATURE_PACK_BASE_URL}/literature-manifest.json")
+            .url("${releaseBaseUrl()}/literature-manifest.json")
             .build()
         val body = execute(request) { response ->
             response.body.string()
@@ -310,7 +313,7 @@ class LiteraturePackManager(
 
     private suspend fun downloadArchive(pack: LiteratureFullPack) {
         val request = Request.Builder()
-            .url("${BuildConfig.LITERATURE_PACK_BASE_URL}/${pack.fileName}")
+            .url("${releaseBaseUrl()}/${pack.fileName}")
             .build()
         execute(request) { response ->
             val body = response.body

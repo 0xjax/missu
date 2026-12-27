@@ -34,12 +34,13 @@ android {
         minSdk = 26
         //noinspection OldTargetApi — 行为仍按 36 验收；compileSdk 37.1 只为新编译 API。
         targetSdk = 36
-        versionCode = 11
-        versionName = "3.0.0"
+        versionCode = 12
+        versionName = "4.0.0-beta.1"
+        // NOTE: 诗文完整包按 literature-pack.json 的 databaseVersion 独立挂载到 literature-v<N> Release，与 App 版号解耦。
         buildConfigField(
             "String",
-            "LITERATURE_PACK_BASE_URL",
-            "\"https://github.com/0xjax/missu/releases/download/v$versionName\"",
+            "LITERATURE_RELEASE_ROOT",
+            "\"https://github.com/0xjax/missu/releases/download\"",
         )
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -83,8 +84,6 @@ android {
 }
 
 dependencies {
-    implementation(project(":core"))
-
     // NOTE: 用 alpha BOM 而不是 2026.09.00：全套 M3E 组件（FloatingToolbar / ButtonGroup /
     // LoadingIndicator / 柔性顶栏）只在 material3 1.5.0 线；1.4.0 稳定线只有「部分 Expressive」。
     // WARNING: 这是预发布栈（Compose 1.13-rc01 + material3 1.5.0-rc01），升级需按 README 的
@@ -106,8 +105,7 @@ dependencies {
     implementation(libs.navigation.compose)
     implementation(libs.profileinstaller)
 
-    // 网络：:core 已用 api 暴露 okhttp/coroutines，这里显式列出便于阅读；
-    // Jsoup 只在 :core 里用，app 不再声明。
+    // 网络与序列化：站点取数与解析已收敛至 libmissucore.so，OkHttp 承担本地回环、Coil 与 Media3 传输。
     implementation(libs.okhttp)
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.play.services)
