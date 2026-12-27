@@ -1,18 +1,18 @@
 # Impeccable Design Context
 
-> **实现目标已变更（2026-11）**：现役实现是 **Kotlin + Jetpack Compose**（仓库根；Gradle 根 = 仓库根）。本文只记录现役口径；
+> **实现目标（2026-12 跨端收口）**：现役实现为 **纯 Go 共享后端（`core-go/`）+ Android 原生（Kotlin + Jetpack Compose）+ Windows x64 原生桌面端（Pure Go + MyGo）**。本文记录现役设计口径（Android 移动端与桌面端共享同一视觉语言与色板/多语言单一源）；
 > 已归档的 Expo 版（控件口径、已知限制、技术栈）在 [`legacy/expo/DESIGN-legacy.md`](legacy/expo/DESIGN-legacy.md)。
 
 ## Product Direction
 
-- **用户与场景**：中文用户，Android 手机竖屏单手操作，夜间或弱光为主。默认首页用内置指南承接理解、关系与文化兴趣；想看影片时由用户主动进入影片页或搜索。目标是增加选择而非说教，不做强制限时或自控力评分。
+- **用户与场景**：中文用户，覆盖 Android（竖屏单手 + 折叠屏/平板宽屏）与 Windows x64 桌面端，夜间或弱光为主。默认首页用内置指南承接理解、关系与文化兴趣；想看影片时由用户主动进入影片页或搜索。目标是增加选择而非说教，不做强制限时或自控力评分。
 - **品牌**：直接 · 克制 · 顺手。内容优先，主要操作不隐藏，控件只在需要时展开；系统手势、尺寸与字体缩放优先。
 - **视觉**：Material 3 Expressive 密度，深色为主、浅色可用，视频封面默认双列、可切单列，搭配极简工具栏。FAB 基线 56dp，按钮内边距 16dp。
 - **禁止**：Chip 墙、表单控件当工具栏、整块高饱和选中态、霓虹色、游戏化徽章、无信息价值的装饰动效。
 
 ## Design Principles
 
-1. **自绘优先** — 界面 UI 全部用 Compose 自己画，实测参数、可改可关；Material 3E 组件直接用官方 `androidx.compose.material3`，但**不引第三方 UI 组件库**——行为封在内部就只能靠猜默认值调参。系统能力才交给平台：返回手势、播放管线（Media3）、WebView、通知、权限、键盘。
+1. **自绘优先** — Android 界面 UI 全部用 Compose 自己画，实测参数、可改可关；Material 3E 组件直接用官方 `androidx.compose.material3`，但**不引第三方 UI 组件库**——行为封在内部就只能靠猜默认值调参。Windows x64 桌面端同样基于纯 Go `MyGo` GPU 原生画布自绘同一套 M3E 色板、排版与交互，不套壳浏览器。系统能力才交给平台：返回手势、播放管线（Android Media3 / 桌面端按需 `ui.WebView` 离线 `hls.js`）、人机验证 WebView、通知、权限、键盘、系统托盘与 DPAPI。
    - 反面案例的完整记录在 [`legacy/expo/DESIGN-legacy.md`](legacy/expo/DESIGN-legacy.md)：`@expo/ui` 的 Compose 控件不可配（托盘、波纹、弹层高度都在 Material 内部），`react-native-paper` 整个 Material 库只为 5 个控件存在、主题还得再对一遍。两条都已从代码里删掉，结论对 native 同样成立。
 2. **同维度单一控件** — 一个维度只允许一种控件形态；频道、筛选、排序各自最多占一个按钮。
 3. **尺寸守规范** — 控件尺寸一律用 M3E 默认尺码（普通按钮基线 40dp、悬浮工具图标按钮 48dp、FAB 56dp），页面左右留白 16dp；仅在明确的视觉诊断中用 `uiautomator` 核对 bounds。图标默认区分 **24dp 画布** 与 **20dp 可见区域**：无内边距的原始字形先置于 20dp 可见区域，再居中放进 24dp 画布，四边各留 2dp，不得直接以 24dp 绘制紧裁剪字形；品牌或特殊字形需要光学校正时必须记录依据，不能把个例参数扩散到其他图标。
@@ -56,6 +56,7 @@ Control Map 中的圆角、tint、色深、间距、时长和形变量是**当�
 |---|---|---|
 | 底部导航 | 圆角悬浮 `Row` + 自绘导航项 + 液态玻璃 | 3 个目的地：首页 / 探索 / 我的；导航项自绘并以 `Role.Tab` 提供选中语义，不叠加官方项内指示器；选中指示器是低干扰半透明胶囊加细高光边，三项共享同一块，选中图标（Filled）与 10sp 标签使用 `primary` 强调色、未选中（Outlined）使用 `onSurfaceVariant`，三个图标（Home / Explore / Person）保持原始矢量；按下时底栏与选中胶囊轻微弹性膨胀，点击时弹簧滑动并伴随果冻拉伸，从当前项横向拖动支持越界橡皮筋阻尼，松手吸附最近项并切换页面。62dp 高、4dp 内边距、全圆角，左右各 20dp 并居中限制最大宽度 312dp，底部避让系统手势区（至少 16dp）；容器透明，Backdrop 采样页签内容。一级平级页签间采用 220ms `EaseInOut` 原地交叉淡切；再次点击当前页签时，当前实际显示的滚动内容平滑回顶。全局设置统一从「我的」进入；影片账号入口放在影片库设置抽屉。`NavigationBar` 属 M3 基线，M3E 目标下不再用 |
 | 宽屏与折叠屏自适应 | M3E `WideNavigationRail` + `AdaptiveLayout` + 主从双栏 + 响应式多列网格 | `MainActivity` 放行展开/分屏/自由窗口等配置热切换而不重建；大屏（`smallestScreenWidthDp >= 600`）全屏视频仅收放系统栏，不再强行锁死横竖屏方向。窗口宽度达到 Medium（`>= 600dp`）起隐藏底部浮岛导航，改为左侧 M3E `WideNavigationRail` + `WideNavigationRailItem`（`600–839dp` 或低矮横屏默认收起，`>= 840dp` 非低矮默认展开，沉浸阅读器与全屏播放自动隐藏），并在扣除导航轨与分隔线后的内容视口重新计算 `LocalAdaptiveLayout`：非低矮宽窗（`widthDp >= 720dp && heightDp >= 480dp`）启用主从双栏（首页导语/指南/文章与支撑、我的设置/统计/内容库默认停留在本地设置零预拉、诗文经典目录与精读正本、小说与漫画左信息右章节目录、影片左播放器右元信息与选集），「探索」同步呈现阅读与影片两列并保持底部成人分隔区；所有影片、小说、漫画、目录与内容库网格按实际可用宽度扩展列数（小说/漫画在单列详情卡模式下保持详情卡并多列并排），文章/指南/设置/统计/表单/条漫限宽居中并保留外缘滚动，大屏分页小说按宽书版自动触发双栏 |
+| Windows x64 桌面端 | Pure Go + MyGo（Direct3D 11）+ 无标题栏 Mica + 可折叠 `NavigationRail` + 宽屏主从双栏 | 复用 Android 宽屏信息架构与全部视觉/色板/多语言语义，不套壳 Electron/浏览器：隐藏系统标题栏启用 Windows 11 Mica 材质与自绘标题栏、单实例互斥锁与系统托盘；左侧可折叠 `NavigationRail`（首页 / 探索 / 我的），内容区采用虚拟化 GridView/List 与宽屏主从双栏；图标内置 66 枚同源 Material Icons SVG，色板与四语文案由 `bun run theme:build` / `bun run i18n:build` 单一源同步；小说阅读器提供 6 套画布主题与离线 ECDICT 点词查义，漫画阅读器提供 3 种模式、后端 4096px 竖切与 `ReleasePixelsWith` 显存回收；按需嵌入 `ui.WebView` 仅承载离线 `hls.js` 影片播放与静默探针 Cloudflare/WAF 人机验证；源站账号凭据经 Windows DPAPI 加密落盘 |
 | 探索整合入口与二级浏览页 | `FloatingPageHeader` + 分区入口（阅读 Bento + 影片分组 + 底部隔离区）→ 二级全屏页 + L4 `CategoryFilterBar` | 底部「探索」（`ExploreScreen`）合并原阅读与影片两个静态大厅，保持 0 网络请求、无封面刺激与恒定纵坐标（不放动态最近记录卡以防隐私露出与肌肉记忆位移）：顶部仅保留一行安静说明；「阅读」区采用 2+1 Bento（小说 / 漫画双列柔和色调卡带源数微标 + 诗文通栏离线卡）；「影片」区以 `GroupSurface` 承载影视剧集 / 番剧动画 / 纪录与公开课三项公开内容；最底部留白独立分隔出中性克制的「成人影片」入口，避免日常静读混排或误触。任一入口点击后推入独立全屏二级浏览页（`novel-browse` / `comic-browse` / `literature-browse` / `video-category/{categoryId}`），顶栏左侧带 44dp 圆形玻璃返回与 24sp 标题/源站下拉，右侧为搜索与「Tune \| 内容库」玻璃按钮组，底部隐藏主导航栏；列表首项放普通 M3E 语义表面的 L4 随滚单行主分类/目录条，次级筛选与排序留驻 `Tune` 抽屉 |
 | 诗文 | 与影片、漫画相同的悬浮胶囊工具行；搜索 + Tune（排序 + 体裁）+ 诗文记录 | 英语内容已弃用，不再保留诗文 / 英语页签。排序与体裁收进两列单选抽屉，排序含精选优先 / 标题 / 作者，在 SQL 分页前生效；体裁只含全部 / 诗 / 词 / 曲 / 文 / 典籍，收藏不再混入这一维度。搜索复用 `SearchHostShell` 的工具框形变与返回规则，底层仍是本地 FTS5 即时全文检索，输入时直接在展开层显示结果。诗文使用 Room 读取独立 SQLite，每页 50 篇，文库规则与哈希以 `content/literature/manifest.json` 为准；Debug / Release 默认都内置核心库（全部本地精读与补充 + prominence 最高的 10000 条导入作品，共 10011 篇），核心库离线可用且无网络请求。完整库包含核心在内全部作品，由用户在诗文库设置抽屉主动下载 gzip 内容包，压缩包与解压数据库分别校验大小和 SHA-256 后才原子启用；两库 schema 与稳定作品 ID 一致，运行时整库切换，不跨库拼接搜索，收藏与阅读历史不受影响，可删除完整库回退核心。典籍按「作品 → 内部章节」组织，目录支持跳转，仅原文的作品明确标注精读内容待完善。列表不再显示固定的价值说明，首页统一承接引导，诗文页直接呈现检索与作品。无背诵考核、打卡、连续天数或成绩 |
 | 诗文记录 | 工具行内容库按钮 → 全屏二级页 | 「收藏 / 阅读历史」两个平级页签。阅读历史记录最近打开的稳定作品 ID、标题、作者、体裁与时间，最多 200 条，可清空；收藏继续由 `LiteratureStore` 本地持久化，文库升级不碰用户数据，不引入片单或书单。顶栏设置齿轮打开文库管理抽屉，集中展示核心 / 完整库状态、下载进度、取消与删除 |
@@ -127,11 +128,11 @@ Control Map 中的圆角、tint、色深、间距、时长和形变量是**当�
 
 | 面 | 是什么 | 有没有口径 |
 |---|---|---|
-| 站点首页板块（`:core` 契约） | `getHome()` 一次 `GET /` 带回 4 个板块；当前 App 首页不渲染它们 | 没有。站点首页也没有 sort / filters 链接（实测 0 / 0） |
+| 站点首页板块（`core-go` 契约） | `getHome()` 一次 `GET /` 带回 4 个板块；当前 App 首页不渲染它们 | 没有。站点首页也没有 sort / filters 链接（实测 0 / 0） |
 | 列表页 | **完整面**：分页 + 一行口径 | 有 |
 | 影片页 | **索引面**：实体目录 + 频道。例外：「热门」栏目本身就是一面完整列表 | 目录与频道没有；热门栏目有，且用的就是列表页那一套 |
 
-站点首页板块的 `morePath` 仍由 `:core` 保留，但当前 App 不把这些预览铺到首页，也不把预览数据挪给完整页用：完整页可能带着上次的排序/过滤，跨页面共享还要自带失效逻辑，进入完整页照常请求一次。列表入口来自频道行、详情页信息行、搜索与历史。
+站点首页板块的 `morePath` 仍由 `core-go` 保留，但当前 App 不把这些预览铺到首页，也不把预览数据挪给完整页用：完整页可能带着上次的排序/过滤，跨页面共享还要自带失效逻辑，进入完整页照常请求一次。列表入口来自频道行、详情页信息行、搜索与历史。
 
 ### 两个轴
 
@@ -237,11 +238,11 @@ Control Map 中的圆角、tint、色深、间距、时长和形变量是**当�
 - **纯黑背景**：设置项、**默认关**（仅深色生效）。给想省电的人用，切过去时容器梯度整体压暗，避免容器和底几乎同色
 - **明暗模式**：默认跟随系统，设置页可强制浅色/深色；状态栏与导航栏图标按**实际生效**的主题再设一次（`enableEdgeToEdge` 只跟系统走，强制浅色时会白图标压白底）
 - **主题色**：一排六块色块，`跟随壁纸` ＋ 五套静态色板（暮绯 / 烟紫 / 暮靛 / 松岚 / 暖陶），默认暮绯（与「折境」图标同源）。壁纸取色（Android 12+）是这条轴上的第一块，低版本自动隐藏；`ColorSource` 枚举名保持不变，升级无缝过渡
-- **五套色板共享同一套 Tone 阶梯**：由 `scripts/gen-theme.ts` 一次生成（`Palettes.kt`，勿手改），每套的对比度与容器台阶一致，切换色板无需逐页重新验收布局与可读性
+- **五套色板共享同一套 Tone 阶梯**：由 `scripts/gen-theme.ts`（`bun run theme:build`）一次同步生成 Android `Palettes.kt` 与桌面端 `desktop/internal/theme/palettes_gen.go`（勿手改），每套的对比度与容器台阶在两端完全一致，切换色板无需逐页重新验收布局与可读性
 
 ## Known Limits
 
-- 不做 iOS / Web 适配：只交付 Android（`*.ios.*` / `*.web.*` 已删除，`*.android.*` 也已并入普通文件）；恢复需要重新引入对应实现并重测
+- 不做 iOS / Web 适配：仅交付 Android 与 Windows x64 桌面端（`*.ios.*` / `*.web.*` 已删除，`*.android.*` 也已并入普通文件）；恢复需要重新引入对应实现并重测
 - 站点的内容语言比 App 界面翻译多：菜单里有 `cn / tw / ja / en / ko / ms / th`，界面只翻了 4 种。「跟随系统」时界面回退英文、内容按系统语言走，两者可以不一致（ja 内容 + 英文界面是允许的组合）
 - `ko / ms / th` 只在站点菜单中确认存在，Cloudflare 拦截导致尚未拿到 200 实测
 - 应用图标已收口为单一默认自适应图标（`ic_launcher`），不再通过 `activity-alias` 动态换色；开启 Android 13+「主题化图标」时系统会使用配套 `<monochrome>` 单色层按壁纸自动着色，桌面与系统应用信息页图标保持一致
@@ -259,13 +260,24 @@ Control Map 中的圆角、tint、色深、间距、时长和形变量是**当�
 
 ## Technical Stack
 
-**现役（Kotlin 原生，仓库根）**
+**共享后端（`core-go/`，纯 Go 1.27）**
+
+- 单一纯 Go 业务核心（替代已退役的 Kotlin JVM `:core`、`Jsoup` 与 Android 三枚图片拦截器）：统一承载 30 个线上内容源（MissAV + 12 影片 + 10 漫画含 Comix VM 字节码静态解析 + 7 小说）、`uTLS` + `DiskCookieJar` + `ChallengeCoordinator`
+- 本地回环 HTTP 服务（`127.0.0.1:0` + `X-Missu-Token`）与统一媒体代理（`/proxy/image`、`/proxy/image-meta`、`/proxy/media`：Referer、Asura 图块还原、搬山人 AES-128-CBC、4096px 竖切、HLS 重写）
+- 零 CGO SQLite+FTS5（`ncruces/go-sqlite3`）诗文与 `PackManager`、公开文章、离线 ECDICT 词典与统一 `user.db`；12 份真实结构 fixture 集中于 `core-go/testdata/fixtures/`
+
+**Android 原生（`app/` + `bridge-android/`）**
 
 - Kotlin 2.4.21 + Jetpack Compose（BOM **alpha 2026.11.00** → material3 1.5.0-rc01）+ Material 3 **Expressive**；AGP 9.5.1 / Gradle 9.6.0
 - 单 Activity + Navigation Compose；界面一律自己写 Compose，不引第三方 UI 组件库
-- 数据层：OkHttp + Jsoup
-- 存储：目前是 `SharedPreferences`（凭据再用 Android Keystore 里的密钥做 AES-GCM 加密）；迁 DataStore / Room 只在代码 TODO 里，尚未发生
-- 媒体：Media3 ExoPlayer；图片 Coil；网页/人机验证：系统 `WebView` + `CookieManager`
+- 后端桥接：`bridge-android/` 经 NDK `27.3.13750724` 编译 16KB 页对齐 `libmissucore.so`（`arm64-v8a` + `x86_64`）；`:app` 保留精简 Kotlin 接口/DTO 与 `GoCoreNative` / `GoCoreManager` / `GoProxyImageInterceptor`，`network_security_config.xml` 仅对 `127.0.0.1` 放行明文回环，OkHttp 承担本地回环、Media3 与 Coil 传输
+- 存储与离线：`SharedPreferences`（凭据 Keystore AES-GCM）、Room 3 + bundled SQLite 本地诗文库、ML Kit 英译中
+- 媒体与验证：Media3 ExoPlayer；Coil 3（+ `avif-coder-coil`）；系统 `WebView` + `CookieManager`（人机验证）
+
+**Windows x64 桌面端（`desktop/`）**
+
+- 纯 Go 1.27（`CGO_ENABLED=0`，`windows/amd64`）+ `github.com/egoist/mygo v1.0.0-beta.16` GPU 原生 UI（Direct3D 11、无标题栏 Mica、系统托盘、单实例锁）
+- 媒体与验证：按需嵌入 `ui.WebView` 载入离线 `hls.js` 播放与静默探针人机验证；DPAPI 凭据保护；66 枚 Material Icons SVG 与双端同源生成色板（`bun run theme:build`）/ 四语文案（`bun run i18n:build`）
 
 > Expo 版的技术栈（SDK 58 / RN 0.88 / `expo-router` / `expo-sqlite` 存储 / `expo-video`）记在
 > [`legacy/expo/DESIGN-legacy.md`](legacy/expo/DESIGN-legacy.md)。那份归档不再构建、不再运行，`node_modules` 已删除，需要时 `bun install`。

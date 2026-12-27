@@ -1,13 +1,14 @@
-# missu Native（Kotlin + Compose）
+# missu Native（纯 Go 共享核心 + Android Compose + Windows 桌面端）
 
-`D:\missu` 下 Expo 版的 Kotlin 重写。目标：拿回完全可控的原生实现——没有 Metro、没有 Expo Go 版本错配、Compose 代码全是自己的。
-
-**分段迁移**：先把「网络 + 解析」跑通，再按屏幕逐块搬。Expo 版不再构建 APK，仅作参照实现。
+`D:\missu` 下 Expo 版的原生重写与跨端演进。现役架构采用**单一纯 Go 共享后端（`core-go/`）**同时支撑 **Android 原生（`app/` + `bridge-android/`，Kotlin + Jetpack Compose）** 与 **Windows x64 原生桌面端（`desktop/`，Pure Go + MyGo）**。Expo 版不再构建 APK，仅作参照实现。
 
 ## 当前状态
 
-- ✅ 工程骨架可编译：`BUILD SUCCESSFUL`，产出 `app-debug.apk`（25.6 MB）
-- ✅ 工具链已收口：SDK/JDK 全局唯一，NDK/CMake/重复 SDK 已删（回收约 5.6 GB）
+- ✅ **纯 Go 共享后端（`core-go/`）**：已完整替代退役的 Kotlin JVM `:core` 模块（同步移除 `Jsoup` 与 Android 侧三枚 Kotlin 图片拦截器）。统一承载全部 30 个线上内容源（MissAV + 12 影片 + 10 漫画含 Comix VM 字节码静态解析 + 7 小说）、`uTLS` + `DiskCookieJar` + `ChallengeCoordinator`、本地回环 HTTP 服务（`127.0.0.1:0` + `X-Missu-Token`）与统一媒体代理（`/proxy/image`、`/proxy/image-meta`、`/proxy/media`：Referer、Asura 图块还原、搬山人 AES-128-CBC、4096px 竖切、HLS 重写）、零 CGO 的 SQLite+FTS5 诗文与 `PackManager`、公开文章、离线 ECDICT 词典、统一 `user.db`，以及全部 12 份真实结构 fixture（`core-go/testdata/fixtures/`）
+- ✅ **Android JNI 桥接（`bridge-android/` + `app/`）**：`.\scripts\build-go-core.ps1` 使用全局 `D:\Android\Sdk\ndk\27.3.13750724`（经 `android sdk install` 干净安装，无 Low-IL/SAC 冲突）将 `core-go/` 编译为 16KB ELF 页对齐（`-Wl,-z,max-page-size=16384`）的 `libmissucore.so`（debug 含 `arm64-v8a` + `x86_64`，release 仅 `arm64-v8a`）。`:app` 保留精简 Kotlin DTO 与接口契约（`MissavApi` 等），嵌入 `GoCoreNative` / `GoCoreManager` / `GoProxyImageInterceptor`，`network_security_config.xml` 仅放行 `127.0.0.1` 明文回环，`proguard-rules.pro` 显式保留 JNI 入口与回调接口
+- ✅ **Windows x64 原生桌面端（`desktop/`）**：纯 Go 1.27（`CGO_ENABLED=0`，`windows/amd64`）+ `github.com/egoist/mygo v1.0.0-beta.16` GPU 原生 UI（Direct3D 11、无标题栏 Mica、单实例锁、系统托盘、可折叠 `NavigationRail`、宽屏主从双栏、虚拟化 GridView/List、66 枚 Material Icons SVG、按需嵌入 `ui.WebView` 承担离线 `hls.js` 播放与静默探针 Cloudflare/WAF 验证、DPAPI 凭据、6 主题小说阅读器含离线 ECDICT 点词、3 模式 4096px 竖切漫画阅读器含 `ReleasePixelsWith` 显存回收）。通过 `.\scripts\build-desktop.ps1` 统一构建、安装、创建快捷方式、检查与自检；色板（`bun run theme:build`）与四语文案（`bun run i18n:build`）由单一源同步生成 Android 与桌面端产物
+- ✅ 工程骨架可编译：`BUILD SUCCESSFUL`，产出 `app-debug.apk`（历史首版 25.6 MB，现含离线诗文库与 `libmissucore.so`）
+- ✅ 工具链已收口：SDK/JDK 全局唯一，CMake/重复 SDK 已删（历史回收约 5.6 GB；2026-12 引入 Go JNI 桥接后通过 `android sdk install` 单独安装全局 NDK `27.3.13750724`）
 - ✅ 数据层首块：`data/api` + `data/parse`，`getHome` 已用**真实抓取的首页**验证（4 个板块 / 56 条视频）
 - ✅ **真机端到端**：vivo V2507A 上点按钮 → `getHome` 直接拿到 HTML 并解析出同样 4 板块 / 56 条（未触发人机验证）
 - ✅ **首页 UI**：默认展示非露骨的探索首页，导语之后依次是压力出口、使用统计入口、一行三个等宽指南小卡与随机阅读卡；指南只保留图标和短标题，支持四种界面语言与离线完整阅读。导语由本地规则在冷启动时选择：4 个时间段为基础，近 7 天至少 3 个内容使用日且累计 30 分钟后参考内容构成，某类占比 60% 才进入对应文案，否则使用均衡回退；每情境 2 条人工翻译，同日同情境稳定，不联网、不评价或推断情绪。不请求站点首页、不展示成人封面，不重复提供「浏览影片」等底栏已有内容入口
@@ -47,16 +48,19 @@
 
 | 组件 | 版本 | 备注 |
 |---|---|---|
-| Missu | **3.0.0**（`versionCode = 11`） | 3.0 正式版：3 Tab 探索整合入口、多源阅读/影片沉浸体验与「折境」自适应桌面图标 |
+| Missu | **4.0.0-beta.1**（`versionCode = 12`） | 4.0 预发布：纯 Go 共享核心、Android Compose 与 Windows x64 MyGo 桌面端、局域网 TLS 1.3 直连同步 v2、独立 `literature-v<N>` 诗文包解耦与「折境」自适应图标 |
+| Go 工具链 | **1.27.4** | `core-go/`、`bridge-android/` 与 `desktop/` 共用；桌面端固定 `CGO_ENABLED=0` 纯 Go 构建 |
+| MyGo（桌面端 UI） | **v1.0.0-beta.16** | `github.com/egoist/mygo`（Windows x64 Direct3D 11 GPU 原生 UI，通过 `go tool mygo build/vet` 调用） |
+| Android NDK | **27.3.13750724** | 全局安装于 `D:\Android\Sdk\ndk\27.3.13750724`（`android sdk install ndk/27.3.13750724`），专供 `bridge-android/` 编译 16KB 页对齐 `libmissucore.so` |
 | Gradle | **9.6.0**（wrapper） | AGP 9.x 硬性要求 ≥ 9.6.0；发行包走腾讯镜像 |
 | AGP | **9.5.1** | 9.x 起 **Kotlin 支持内置**，不要再加 `org.jetbrains.kotlin.android` 插件 |
 | Kotlin | 2.4.21 | 只通过 `org.jetbrains.kotlin.plugin.compose` 参与 |
 | Compose BOM | **alpha 2026.11.00** | 走 alpha 线：全套 M3E 组件只在 material3 **1.5.0-rc01**；稳定线 1.4.0 只有部分 Expressive（主题/动效/ShortNavigationBar 有，FloatingToolbar/ButtonGroup/LoadingIndicator/柔性顶栏没有） |
 | activity / navigation / lifecycle-vm | 1.13.0 / 2.10.2 / 2.11.0 (compose 版) | |
-| KSP / Room / bundled SQLite | 2.3.14 / 3.0.3 / 2.7.1 | Room 3 稳定版；本地诗文库与 FTS5 索引，不依赖系统 SQLite 能力 |
+| KSP / Room / bundled SQLite | 2.3.14 / 3.0.3 / 2.7.1 | Room 3 稳定版；Android 侧本地诗文库与 FTS5 索引，不依赖系统 SQLite 能力 |
 | compileSdk | **37 + `compileSdkMinor = 1`** | Compose 1.13-rc 要求 ≥ 37.1；新 AndroidX 要求 ≥ 37 |
 | targetSdk / minSdk | 36 / 26 | 编译用新 API、运行时行为按 36 走 |
-| JDK | **独立 Temurin 21**（`D:\Android\jdk-21`）+ 回落 AS 自带 JBR | 目录名带版本；`scripts/build.ps1` **自动影片** `D:\Android\jdk-*` 并取 major 最高者，升级只需解压出 `jdk-25`，脚本不用改。版本信息见目录内 `MISSU-JDK-VERSION.txt` |
+| JDK | **独立 Temurin 21**（`D:\Android\jdk-21`）+ 回落 AS 自带 JBR | 目录名带版本；`scripts/build.ps1` **自动发现** `D:\Android\jdk-*` 并取 major 最高者，升级只需解压出 `jdk-25`，脚本不用改。版本信息见目录内 `MISSU-JDK-VERSION.txt` |
 | Android CLI | **1.1.16919734** | 独立安装于 `%USERPROFILE%\AppData\AndroidCLI\android.exe` 并加入用户 PATH；不放在 SDK 或 Low IL 工作区 |
 | Android SDK | 编译 API **37.1** + **Build-Tools 36.0.0** + Platform-Tools 37.0.1 | `D:\Android\Sdk`；另有 API 37.2 平台供模拟器使用（AGP 9.5.1 默认用 build-tools 36，与 compileSdk 37.1 无关） |
 | Android Emulator | **37.3.10** / `medium_phone` | Android **17.2（API 37.2）**、`google_apis_ps16k/x86_64`；日常设备命令默认使用 |
@@ -66,19 +70,26 @@
 
 ## 依赖清单
 
-版本与插件坐标统一在 `gradle/libs.versions.toml`，各模块只引用 catalog alias。
+Android 依赖与插件坐标统一在 `gradle/libs.versions.toml`；Go 依赖分别声明于 `core-go/go.mod`、`bridge-android/go.mod` 与 `desktop/go.mod`。原 Kotlin JVM `:core` 模块及 `Jsoup` 依赖已退役并移除。
 
-`:core`（纯 JVM，只有这些）：
+`core-go/`（纯 Go 1.27 共享后端）：
 
-| 依赖 | 版本 | 声明 | 用途 |
-|---|---|---|---|
-| OkHttp | 5.5.1 | `api` | 取数；`api` 是因为 `:app` 的 `AndroidCookieJar` 要实现 `okhttp3.CookieJar` |
-| kotlinx-coroutines-core | 1.11.0 | `api` | 挂起函数；同样被 `:app` 直接使用 |
-| Jsoup | 1.24.1 | `implementation` | HTML 解析（只在 core 内部用，app 不声明） |
-| kotlinx-serialization-json | 1.13.0 | `implementation` | 站点 JSON 接口；纯 JVM 实现，不依赖 Android 的 `org.json` |
-| JUnit | 4.13.2 | `testImplementation` | 离线测试 |
+| 依赖 | 版本 | 用途 |
+|---|---|---|
+| `github.com/refraction-networking/utls` | 1.8.2 | 浏览器 TLS 指纹模拟（抗 Cloudflare/CDN 指纹拦截） |
+| `github.com/PuerkitoBio/goquery` | 1.14.0 | HTML DOM 解析（替代原 JVM `Jsoup`） |
+| `github.com/ncruces/go-sqlite3` | 0.39.0 | 零 CGO WASM SQLite + FTS5（诗文库、`PackManager` 与统一 `user.db`） |
+| `github.com/andybalholm/brotli` / `klauspost/compress` | 1.0.6 / 1.17.4 | HTTP 内容解压与 gzip 诗文包处理 |
+| `golang.org/x/{crypto,image,net,sys}` | 见 `core-go/go.mod` | 搬山人 AES-128-CBC 解密、Asura 图块还原 / 4096px 竖切编解码、HTML 与网络支撑 |
 
-`:app`（Android）：
+`desktop/`（Windows x64 原生桌面端，引用 `core-go/`）：
+
+| 依赖 | 版本 | 用途 |
+|---|---|---|
+| `github.com/egoist/mygo` | `v1.0.0-beta.16` | GPU 原生 UI（Direct3D 11 / Mica / 托盘 / 按需 `ui.WebView`）与 `go tool mygo` 工具链 |
+| `github.com/ebitengine/purego` | 0.11.1 | 无 CGO 调用 Windows 系统 API |
+
+`:app`（Android，嵌入 `bridge-android/` 编译出的 `libmissucore.so`）：
 
 | 依赖 | 版本 | 用途 |
 |---|---|---|
@@ -88,15 +99,15 @@
 | material-icons-extended | 由 BOM 决定 | 全界面统一 Outlined 图标；导航选中态与已收藏等明确状态用 Filled，release 由 R8 移除未使用字形 |
 | Backdrop | 2.0.1 | 搜索工具框与底部导航的后方内容采样、模糊、边缘折射和色散；`layerBackdrop` 采集内容，玻璃通过兄弟节点 `drawBackdrop` 绘制；不提供 UI 控件，Android 13 以下由库自动降级 |
 | activity-compose | 1.13.0 | `setContent` / `enableEdgeToEdge` |
-| lifecycle-viewmodel-compose / lifecycle-runtime-compose | 2.11.0 | `viewModel()` / 生命周期感知的 `collectAsStateWithLifecycle()` |
+| lifecycle-viewmodel-compose / lifecycle-runtime-compose / lifecycle-process | 2.11.0 | `viewModel()` / `collectAsStateWithLifecycle()` / `ProcessLifecycleOwner` 前后台统计与提醒 |
 | navigation-compose | 2.10.2 | `NavHost` 单 Activity 路由 |
 | media3-exoplayer + media3-exoplayer-hls | 1.11.1 | 播放；HLS 必须单独加（见已知坑） |
 | media3-ui-compose + material3 | 1.11.1 | `ContentFrame` / `PlayerSurface` 与官方进度状态；错误层用 `PlayerDefaults.ErrorOverlay`，其余播放控件自绘 |
 | media3-datasource-okhttp | 1.11.1 | ExoPlayer 走 OkHttp（默认 HttpURLConnection 被媒体主机 403） |
-| Coil 3（coil-compose + coil-network-okhttp） | 3.6.3 | 封面图 |
-| coroutines-android | 1.11.0 | 主线程调度 |
-| Room 3 / KSP / bundled SQLite | 3.0.3 / 2.3.14 / 2.7.1 | 预打包诗文库、分页与 FTS5 搜索 |
-| OkHttp | 5.5.1 | 显式列出便于阅读（`:core` 已 `api` 暴露） |
+| Coil 3（coil-compose + coil-network-okhttp）+ avif-coder-coil | 3.6.3 / 3.0.0 | 封面图与漫画解码（专用解码器承接超长 AVIF） |
+| coroutines-android / coroutines-play-services / mlkit-translate | 1.11.0 / 17.0.3 | 主线程调度与 Asura 小说离线英译中 |
+| Room 3 / KSP / bundled SQLite | 3.0.3 / 2.3.14 / 2.7.1 | Android 侧预打包诗文库、分页与 FTS5 搜索 |
+| OkHttp / kotlinx-serialization-json | 5.5.1 / 1.13.0 | 承担本地 `127.0.0.1` 回环调用、Coil 与 Media3 传输，以及与 `core-go` 的 JSON 契约反序列化 |
 
 **镜像**：`settings.gradle.kts` 里把阿里云（gradle-plugin / google / central / public）放在 `google()`、`mavenCentral()` 之前，换机器也能用；Gradle 发行包走腾讯镜像（`gradle-wrapper.properties`）。本机 `GRADLE_USER_HOME/init.d/mirrors.gradle` 还会注入一次阿里云镜像，所以 `dependencyResolutionManagement` **不能**设 `FAIL_ON_PROJECT_REPOS`。
 
@@ -104,30 +115,44 @@
 
 ```powershell
 cd D:\missu
-.\scripts\build.ps1            # Android CLI 构建 debug APK
-.\scripts\build.ps1 install    # 构建 + 装到设备，不启动
-.\scripts\build.ps1 run        # 构建 + 装机 + 启动 MainActivity
-.\scripts\build.ps1 release    # release（R8 + 资源压缩，沿用 debug 签名，仅自用侧载）
-.\scripts\build.ps1 check      # core/app 测试 + lint + debug 构建
-.\scripts\build.ps1 preview    # Compose Preview PNG + 组件树到 .local/previews
-.\scripts\build.ps1 analyze    # 构建并分析 debug APK
+# Android + Go JNI 桥接
+.\scripts\build-go-core.ps1         # 编译 libmissucore.so（arm64-v8a + x86_64；-Release 仅 arm64-v8a）
+.\scripts\build.ps1                 # Android CLI 构建 debug APK
+.\scripts\build.ps1 install         # 构建 + 装到设备，不启动
+.\scripts\build.ps1 run             # 构建 + 装机 + 启动 MainActivity
+.\scripts\build.ps1 release         # release（R8 + 资源压缩，沿用 debug 签名，仅自用侧载）
+.\scripts\build.ps1 check           # app 测试 + lint + debug 构建
+.\scripts\build.ps1 preview         # Compose Preview PNG + 组件树到 .local/previews
+.\scripts\build.ps1 analyze         # 构建并分析 debug APK
 .\scripts\build.ps1 analyze-release # 构建并分析 release APK
-.\scripts\build.ps1 emulator   # 创建/启动 Android 17.2 x86_64 模拟器
-.\scripts\build.ps1 layout     # 输出结构化 UI 布局
-.\scripts\build.ps1 screen     # 标注截图到 .local/device
-.\scripts\build.ps1 trace      # 10 秒启动 Perfetto trace 到 .local/profiler
-.\scripts\build.ps1 heapdump   # 应用 HPROF 到 .local/profiler
-.\scripts\build.ps1 hub        # Device Hub 实时镜像与控制
-.\scripts\build.ps1 describe   # 输出 CLI 识别到的变体与产物路径
+.\scripts\build.ps1 emulator        # 创建/启动 Android 17.2 x86_64 模拟器
+.\scripts\build.ps1 layout          # 输出结构化 UI 布局
+.\scripts\build.ps1 screen          # 标注截图到 .local/device
+.\scripts\build.ps1 trace           # 10 秒启动 Perfetto trace 到 .local/profiler
+.\scripts\build.ps1 heapdump        # 应用 HPROF 到 .local/profiler
+.\scripts\build.ps1 hub             # Device Hub 实时镜像与控制
+.\scripts\build.ps1 describe        # 输出 CLI 识别到的变体与产物路径
+
+# Windows x64 桌面端（Pure Go + MyGo）
+.\scripts\build-desktop.ps1          # 构建 .local/desktop/Missu.exe 并同步 data 资产（同 build）
+.\scripts\build-desktop.ps1 dev      # MYGO_DEV=1 本地热运行
+.\scripts\build-desktop.ps1 check    # core-go 与 desktop 的 go vet / mygo vet / go test
+.\scripts\build-desktop.ps1 selftest # 按需构建并执行 Missu.exe --self-test
+.\scripts\build-desktop.ps1 -Install # 安装到 %LOCALAPPDATA%\Programs\Missu（可组合 -Shortcut / -Run / -KillRunning）
+
+# 内容与双端同源生成
 bun run literature:import # 固定上游版本，导入诗文、典籍并计算收录范围、校验整书章数
 bun run literature:build  # 生成核心 assets/literature-core.db、完整 Release 内容包与双侧哈希清单
+bun run articles:build    # 校验并生成内置公开文章 articles.json 与清单
+bun run theme:build       # 同步生成 Android Palettes.kt 与桌面端 palettes_gen.go
+bun run i18n:build        # 从 Android 四语 strings.xml 同步生成桌面端 locales_gen.go
 ```
 
 - 文库由 chinese-poetry、古诗文网与固定版本典籍存档按职责取并集：前者提供原文、排名、选本及结构化典籍，古诗文网补充原文及开放精读内容，殆知阁官方维护的 `daizhige-org/daizhigev20` Markdown 版与四大名著、史记分篇仓库提供整书。整书按篇卷回拆分并校验预期章数；《墨子》以子藏本为主、道藏本补入《尚贤下》《鲁问》。固定版本、构成与许可记录于 `manifest.json`；维基文库已弃用，不使用明确禁止抓取的 ctext。繁转简使用 OpenCC 1.4.2，相关许可文件随 APK 保留在 `assets/`。
 
 - **产物与留档**：`release` 命令生成 `app/build/outputs/apk/release/app-release.apk`，自动归档为 `.local/releases/Missu-<versionName>-arm64-v8a.apk`（已 gitignore，与 GitHub Release 附件同名）并输出 SHA-256；版本号从 `app/build.gradle.kts` 读取。
 
-- **release / 真机只打 `arm64-v8a`，debug 额外支持 `x86_64`**：见 `app/build.gradle.kts` 各 buildType 的 `ndk.abiFilters`。包里唯一的 native 库是 `libandroidx.graphics.path.so`；x86_64 仅供本机模拟器，release 归档名和包内容继续保持 `-arm64-v8a`。
+- **release / 真机只打 `arm64-v8a`，debug 额外支持 `x86_64`**：见 `app/build.gradle.kts` 各 buildType 的 `ndk.abiFilters`。包内 native 库包含 `bridge-android/` 编译的 16KB ELF 页对齐 `libmissucore.so`（以及 AndroidX 的 `libandroidx.graphics.path.so` / `avif-coder` 编解码库）；`x86_64` 仅供本机模拟器，release 归档名和包内容继续保持 `-arm64-v8a`。
 - **不要靠删文件或改文件名冒充架构**：签名覆盖整个包，删掉别的 `lib/<abi>/` 目录会让 v2/v3 签名失效、装不上；要换架构就改 `abiFilters` 重新构建。
 
 自动化场景加 `MISSU_NO_DAEMON=1`，脚本会向 Gradle 透传 `--no-daemon`；Android CLI 把详细构建日志写入系统临时目录下的 `build-log-*.log`；安装前后诊断与每秒轮询另存 `.local/install-diagnostics/`。`install` / `run` 与性能分析的预装显式启用 `--use-delta-install=true`，优先通过补丁通道减少传输，不裁减 APK 内容；APK 未变化时 CLI 仍可能为重装发送较大补丁。ADB PackageManager 通道在部分设备与系统策略下可免点安装确认页，但并不保证静默安装；Delta Install 只是 Android CLI 的补丁优化，不能阻止系统弹出确认页。本机 OriginOS 6 的 shell 安装会话会进入 `PackageInterceptActivity`，系统偶尔会自动接受并结束该页，形成无感安装，随后重装仍可能逐次等待确认；`mPermissionsManuallyAccepted=true` 既可由用户确认也可由系统自动接受，不能作为手动点击的证据，因此当前链路仍应按可能需要用户确认来操作。
@@ -209,7 +234,7 @@ WARNING: **不要把 CLI 或其 `ANDROID_USER_HOME` 放在 `D:\missu` 下**。�
 > `platforms;android-37.0` 已在升到 37.1 后卸载（`sdkmanager --uninstall "platforms;android-37.0"`），
 > 编译仍只用 **37.1**；另装的 **37.2** 平台仅供最新版 Android 17 模拟器使用。
 
-**不要装**：NDK、CMake、LLDB、其他 system-image、旧 API。模拟器只保留下文指定的 Android 17.2 x86_64 镜像（见「精简安装」）。
+**不要装**：CMake、LLDB、其他 system-image、旧 API。NDK 仅需单一版本 `ndk/27.3.13750724`（`android sdk install ndk/27.3.13750724`），用于 `bridge-android/` 编译 `libmissucore.so`（全局正常 IL 目录，无 Low-IL/SAC 冲突）；模拟器只保留下文指定的 Android 17.2 x86_64 镜像（见「精简安装」）。
 
 **SDK 目录里每一项是什么**（回答「哪些能删」）：
 
@@ -218,6 +243,7 @@ WARNING: **不要把 CLI 或其 `ANDROID_USER_HOME` 放在 `D:\missu` 下**。�
 | `platforms\android-37.1` | **必需** | `android sdk install platforms/android-37.1` | `compileSdk = 37` + `compileSdkMinor = 1` 的编译目标，AGP 直接读它 |
 | `build-tools\36.0.0` | **必需** | `android sdk install build-tools/36.0.0`（或 AGP 构建时自动装） | aapt2 / d8 / zipalign；AGP 9.5.1 默认选 36.0.0（删了它构建时会**自动装回**） |
 | `platform-tools` | **必需** | `android sdk install platform-tools` | `adb`（也用于安装/调试） |
+| `ndk\27.3.13750724` | **按需（编 `.so` 必需）** | `android sdk install ndk/27.3.13750724` | `bridge-android/` 交叉编译 `libmissucore.so` 所需的 Clang 工具链（仅改动 `core-go/`/`bridge-android/` 重编 `.so` 时使用） |
 | `licenses` | **必需** | `android sdk install` 首次按提示接受（或 AGP 首次构建时自动接受） | 授权哈希；删了 AGP/SDK 工具会认为许可未接受 |
 | `.knownPackages` | 可删 | SDK 工具自建 | 包清单缓存，下次运行 SDK 工具时自动重建 |
 | `.temp` | 可删 | SDK 工具自建 | SDK 工具的临时目录，同样是自建 |
@@ -298,17 +324,17 @@ android sdk install <包>@<版本>    # SDK 按项目版本矩阵精确升级，
 
 ### 精简安装（省空间，实测）
 
-本工程**没有一行原生代码**，所以这些东西全都不需要：
+历史纯 Kotlin 阶段没有原生代码时曾移除 NDK；2026-12 切至纯 Go 共享核心后仅保留单一全局 `ndk/27.3.13750724` 供 `bridge-android/` 编译 `libmissucore.so`，其余非必需组件仍一律不装：
 
-| 组件 | 为什么不要 |
+| 组件 | 当前策略 |
 |---|---|
-| NDK（~2.2 GB） | 无 C/C++ 代码 |
-| CMake / LLDB | 同上 |
+| NDK `27.3.13750724` | 仅保留这一个版本（`android sdk install ndk/27.3.13750724`），供 `build-go-core.ps1` 编译 `libmissucore.so` |
+| CMake / LLDB | 不需要（Go c-shared 直接调用 NDK Clang，不经 CMake） |
 | 其他 Emulator system-image（每个 1–2 GB） | 只保留 Android 17.2 x86_64 开发镜像 |
 | 旧 API level（< 37） | `compileSdk = 37` 固定 |
 | 重复的 Android SDK 副本 | SDK Manager 里只能有一个 location（`D:\Android\Sdk`） |
 
-清理时顺便删：Studio 安装包（~1.5 GB）、`%USERPROFILE%\.gradle\wrapper\dists` 里的旧 Gradle（~150 MB）、旧 JDK（~300 MB）、legacy Expo 的 `android/`（~1 GB）与 `node_modules`。实测累计回收约 **10 GB**（其中 NDK/CMake/重复 SDK 约 5.6 GB）。
+清理时顺便删：Studio 安装包（~1.5 GB）、`%USERPROFILE%\.gradle\wrapper\dists` 里的旧 Gradle（~150 MB）、旧 JDK（~300 MB）、legacy Expo 的 `android/`（~1 GB）与 `node_modules`。历史实测累计回收约 **10 GB**（其中旧 NDK/CMake/重复 SDK 约 5.6 GB）。
 
 **AS 本身也已卸载**（程序目录 3.32 GB）。卸载后只剩两处设置残留、共约 0.3 GB，可手动删：
 `%LOCALAPPDATA%\Google\AndroidStudio2026.2.2`、`%APPDATA%\Google\AndroidStudio2026.2.2`。
@@ -316,47 +342,79 @@ android sdk install <包>@<版本>    # SDK 按项目版本矩阵精确升级，
 ## 模块结构
 
 ```
-core/          纯 JVM 库（非 UI 层）——**不许出现 android.* / androidx.***
-  src/main/kotlin/app/missu/data/
-    api/    SourceConfig（语言前缀 /dm 前缀）、MissavClient（OkHttp + 挑战翻译 + JSON 请求）、
-            MissavApi（getHome / getVideoDetail / searchVideos / getSaved / getVideos /
-            getDirectory / login / 收藏 / 片单）、CredentialsProvider、Errors
-    model/  VideoSummary · HomeSection · VideoListQuery · VideoDetail · VideoList ·
-            DirectoryList · DirectoryItem · PlaylistSummary · PlaylistDetail · VideoPlaylist · AccountUser · DetailInfoRow ·
-            FilterOption · FilterSection
-    parse/  HomeParser · DetailParser（含 Dean Edwards 解包）· DirectoryParser · ApiJson ·
-            PlaylistParser（片单列表/详情）· PlaylistFormParser（新建/修改页表单）
-    novel/  小说统一模型与七源：BanshanrenNovelApi · Cool18NovelApi · AsuraNovelApi ·
-            IxdzsNovelApi · Qb5NovelApi · CzbooksNovelApi · Shuku52NovelApi · NovelSources
-  src/test/  29 个离线测试 + 7 份真实页面 fixture
+core-go/       纯 Go 1.27 共享后端（替代原 Kotlin JVM :core；被 bridge-android 与 desktop 共用）
+  pkg/
+    contract/     统一跨端模型、配置、错误与挑战契约（MissAV / Video / Comic / Novel / Offline）
+    netx/         uTLS 浏览器指纹传输、DiskCookieJar、ChallengeCoordinator、MissavClient / SourceClient
+    htmlx/        HTML / JSON / 混淆脚本解析辅助
+    mediaproxy/   本地媒体代理（/proxy/image、/proxy/image-meta、/proxy/media：Referer、Asura 图块还原、
+                  搬山人 AES-128-CBC、4096px 竖切、HLS 重写）
+    server/       本地回环 HTTP 服务（127.0.0.1:0 + X-Missu-Token 鉴权）
+    engine/       引擎生命周期与统一路由装配
+    sources/
+      missav/     MissAV 首页/详情（含 Dean Edwards 解包）/目录/搜索/收藏/片单与表单
+      video/      12 个多源影片适配（暴风/量子/非凡/360/魔都/CCTV/精选纪录片/NASA/TED/Internet Archive/Hanime1）
+      comic/      10 个漫画源适配（拷贝/WEBTOON/顶漫画/MyComic/卡拉/Comix 含 VM 字节码解析/Asura/Lagoon/Toonz/ManhwaDen）
+      novel/      7 个小说源适配（搬山人/cool18/Asura Novels/爱下电子书/qb5/小说狂人/52书库）
+    literature/   零 CGO SQLite+FTS5 诗文读取与 PackManager
+    articles/     内置公开文章仓储
+    ecdict/       离线 ECDICT 英文点词词典
+    store/        统一 user.db（偏好、收藏、历史、使用统计）
+  testdata/fixtures/  12 份真实抓取的页面/脚本/JSON fixture
 
-app/           Android 应用（UI + 平台适配）
+bridge-android/  Android JNI 桥接模块（go build -buildmode=c-shared + 16KB 页对齐）
+  core_bridge.go · cgo_android.go · jni_bridge.c
+  输出：app/src/main/jniLibs/<abi>/libmissucore.so（arm64-v8a / x86_64）
+
+desktop/       Windows x64 原生桌面端（纯 Go 1.27，CGO_ENABLED=0 + MyGo v1.0.0-beta.16）
+  main.go · mygo.json
+  internal/
+    uiapp/        Direct3D 11 原生界面（无标题栏 Mica、可折叠 NavigationRail、主从双栏、虚拟化列表网格、
+                  6 主题小说阅读器含离线 ECDICT、3 模式 4096px 竖切漫画阅读器含 ReleasePixelsWith）
+    webviewhost/  按需嵌入 ui.WebView（离线 hls.js 播放 + 静默探针 Cloudflare/WAF 验证）
+    media/        位图缓存与 4096px 漫画切片管理
+    theme/        palettes_gen.go（由 bun run theme:build 同源生成）
+    i18n/         locales_gen.go（由 bun run i18n:build 从 Android strings.xml 同源生成）
+    icons/        66 枚内置 Material Icons SVG
+    platform/     DPAPI 凭据加密、路径与电源管理
+    selftest/     Missu.exe --self-test 端到端冒烟自检
+  resources/      离线 hls.min.js、player.html 与应用图标
+
+app/           Android 应用（Kotlin + Jetpack Compose UI + 平台适配）
   src/main/java/app/missu/
     MainActivity.kt        应用根：主题 / 语言 / 全局浮层 / NavHost 装配
-    TabsHost.kt            首页 / 阅读 / 影片 / 我的四个一级页签；阅读内部为小说 / 漫画 / 诗文子页签
-    SecondaryDestinations.kt  详情 / 列表 / 设置 / 片单等二级路由
+    TabsHost.kt            首页 / 探索 / 我的三个一级页签（Medium+ 宽屏切左侧 WideNavigationRail）
+    SecondaryDestinations.kt  二级多源浏览 / 详情 / 列表 / 设置 / 片单等路由
     NavMotion.kt           前进、返回与预测式返回转场
     ViewModelFactories.kt  Lifecycle initializer 工厂
-    ui/home · ui/detail（DetailHero / PlaylistSheet / DetailInfo 已拆分）· ui/player · ui/search · ui/videos · ui/saved · ui/playlists ·
-    ui/history · ui/settings · ui/account · ui/list · ui/components · ui/theme · ui/challenge · ui/novels
-    data/api/              AppDependencies（共享 OkHttp / MissavApi / ComicRepository / NovelRepository / Coil 数据源）·
-                           AndroidCookieJar（CookieManager 适配）· AndroidApi（把 ChallengeState 注入取数层）
+    ui/home · ui/explore · ui/detail · ui/player · ui/search · ui/videos · ui/saved · ui/playlists ·
+    ui/history · ui/settings · ui/account · ui/list · ui/components · ui/theme · ui/challenge ·
+    ui/novels · ui/comics · ui/literature · ui/mine · ui/stats
+    data/go/               GoCoreNative（JNI 入口）· GoCoreManager（回环服务与挑战桥接）·
+                           GoProxyImageInterceptor（统一转交本地媒体代理）·
+                           GoMissavApi · GoVideoSourceApi · GoComicSourceApi · GoNovelSourceApi · GoJson
+    data/api/              AppDependencies（共享 OkHttp / 本地回环 / Coil / Media3）·
+                           精简 Kotlin 接口与配置（MissavApi / SourceConfig / Challenge / Errors）·
+                           AndroidCookieJar（CookieManager 适配）· AndroidApi
+    data/model · data/comic · data/novel · data/video  精简 Kotlin DTO
     data/novel/            EnglishWordTranslator（ML Kit 英译中与模型生命周期）
-    data/store/            ProfileStore（邮箱）· CredentialStore（Keystore 加密的账号密码）·
-                           SettingsStore（语言 / 外观 / 视频列数 / 播放偏好）· HistoryStore（观看进度）·
-                           VideoFavoriteStore（非 MissAV 本地影片收藏）· VideoSourceStore（影片源与浏览筛选）·
-                           ListSortStore（站点默认序）· ListQueryStore（用户列表口径）·
-                           ListHistoryStore（最近列表与本地置顶）· SearchHistoryStore（最近搜索）·
-                           NovelSourceStore（小说源）· NovelHistoryStore（小说章节与段落进度）
-  src/test/            ViewModel 协程测试 + Robolectric Compose 交互测试
+    data/literature/       Android 侧 Room 3 + bundled SQLite 诗文库与 PackManager
+    data/store/            ProfileStore · CredentialStore（Keystore AES-GCM）· SettingsStore ·
+                           HistoryStore · VideoFavoriteStore · VideoSourceStore · ListSortStore ·
+                           ListQueryStore · ListHistoryStore · SearchHistoryStore ·
+                           NovelSourceStore · NovelHistoryStore · NovelFavoriteStore ·
+                           ComicSourceStore · ComicHistoryStore · ComicFavoriteStore ·
+                           LiteratureStore · LiteratureHistoryStore · UsageStatsStore
+  src/main/res/xml/network_security_config.xml  仅放行 127.0.0.1 明文回环，外网维持全 HTTPS
+  proguard-rules.pro       保留 GoCoreNative / GoCoreCallback JNI 反射入口
+  src/test/                ViewModel 协程测试 + Store 测试 + Robolectric Compose 交互测试
 
 baselineprofile/  独立 com.android.test 模块，只负责启动 Profile 采集；targetProjectPath = :app，
                   不进入交付 APK，也不与应用共享测试进程。
 ```
 
-**边界规则**：`:app` 依赖 `:core`，反向禁止。取数、解析、模型都只在 `:core`，因此它们能在纯 JVM 上跑测试，将来也能被服务端复用。
-网络在 `Dispatchers.IO`，Jsoup / 打包脚本解包统一经 `MissavApi.parsePage` 放到 `Dispatchers.Default`，详情页复用同一份 DOM。
-ViewModel 用 `Job` 取消过期请求，正常 `CancellationException` 不转成界面错误；UI 用 `collectAsStateWithLifecycle()` 收集状态。
+**边界规则**：全部 30 个站点取数、HTML/JSON/VM 解析、uTLS 指纹与媒体代理只写在 `core-go/`，Android 与桌面端禁止各写一套解析逻辑。Android `:app` 经 `bridge-android/`（`libmissucore.so`）在进程内启动 `127.0.0.1:0` 回环服务并凭随机 `X-Missu-Token` 通信；桌面端 `desktop/` 直接引用 `core-go/` 同进程运行。
+Android 侧 ViewModel 用 `Job` 取消过期请求，正常 `CancellationException` 不转成界面错误；UI 用 `collectAsStateWithLifecycle()` 收集状态。
 Android 的清 Cookie 操作等待 `CookieManager.removeAllCookies` 的完成回调后再继续登录，不能把 `flush()` 当成删除完成。
 
 ## 桌面图标
@@ -371,7 +429,7 @@ Android 的清 Cookie 操作等待 `CookieManager.removeAllCookies` 的完成回
 
 五套静态色板（暮绯 / 烟紫 / 暮靛 / 松岚 / 暖陶）加系统壁纸取色，是同一条轴上的六个选项（`ColorSource`，保留原枚举名无缝迁移）。
 
-- **`Palettes.kt` 是生成的，不要手改**：由 `scripts/gen-theme.ts`（`bun run theme:build`）基于 OKLCH 稳色相 + 精确 CIE `L*`（= Material HCT Tone）一次写全五套与全部 47 个 M3E 色角色（含 12 个 `*Fixed` 槽位，避免 1.5 组件回落到内置紫色）。
+- **`Palettes.kt` 与 `desktop/internal/theme/palettes_gen.go` 均为生成产物，不要手改**：由 `scripts/gen-theme.ts`（`bun run theme:build`）基于 OKLCH 稳色相 + 精确 CIE `L*`（= Material HCT Tone）一次写全双端五套色板与全部 47 个 M3E 色角色（含 12 个 `*Fixed` 槽位，避免 1.5 组件回落到内置紫色）。同类单源生成也用于四语文案：`bun run i18n:build` 从 Android `strings.xml` 生成 `desktop/internal/i18n/locales_gen.go`。
 - **回归 M3E 标准 Tone 阶梯与对比度门禁**：深色 `primary` 取 Tone 80 配深色 `onPrimary`（Tone 20，对比度 ~7.7:1），深色容器与液态玻璃上 ≥ 8.4:1；浅色 `primary` 取 Tone 40 压白字 ~6.5:1；`secondaryContainer` 刻意收敛色度，避免首页导语卡与双列徽章撞色；脚本内置全配对对比度校验，不达标直接退出。
 - **设置页色块标色（`swatchColor()`）**：因深色 `primary` 为 Tone 80 柔亮档，色块改取各色相固定的 Tone 46 标识色（暮绯 `#A95164`、烟紫 `#805EA2`、暮靛 `#496CAE`、松岚 `#2B7A64`、暖陶 `#A5583C`），明暗模式下观感一致且压白勾 ≥ 5.1:1。
 - **纯黑背景不是第六套色板**：`withPureBlack()` 只覆盖表面八档近黑灰，跨色相不可分辨，五套共用一份覆写。
@@ -406,26 +464,24 @@ Android 的清 Cookie 操作等待 `CookieManager.removeAllCookies` 的完成回
 
 ```powershell
 cd D:\missu
-.\scripts\build.ps1 check     # core 解析测试 + app JVM/Robolectric 测试 + lint + debug 构建
+.\scripts\build.ps1 check            # Android app JVM/Robolectric 测试 + lint + debug 构建
+.\scripts\build-desktop.ps1 check    # core-go 与 desktop 的 go vet / mygo vet / go test
+.\scripts\build-desktop.ps1 selftest # 桌面端 Missu.exe --self-test 端到端冒烟自检
 ```
 
-| 测试 | 覆盖 |
-|---|---|
-| `HomeParserTest` / `HomeFixtureTest` | 合成用例 + 真实首页 fixture（4 板块 56 条） |
-| `DetailFixtureTest` | 真实详情页：标题、8 行信息、`internalId`、打包脚本解出的 m3u8 |
-| `SearchFixtureTest` | 真实搜索页：12 条 + `nextPage` 信号 |
-| `DirectoryParserTest` | 计数后缀跨语言切分、占位链接去重、`/ranking` 排除、真实厂商页（含 `/dmNNN` 前缀归一化） |
-| `PlaylistParserTest` | 真实 `/playlists` 页：路径/名字/可见性/更新时间切分 |
-| `PlaylistFormParserTest` | 真实新建页与修改页：更新表单（无 `_method`）与删除表单（`_method=delete`）的字段读取，**不打印 token** |
-| `ApiJsonTest` | 收藏状态与片单 JSON 的字段缺失/类型异常兜底 |
-| `ComicSourceContractTest` | 十个漫画源的列表 / 详情 / 章节 / 阅读契约；Comix 跨混淆版本密钥解析、真实加密阅读响应与签名；WEBTOON 游标章节、Lagoon 阅读器配置与 Asura Astro 数据及图块元数据 |
-| `NovelSourceContractTest` | 七个小说源的离线真实结构 fixture：搬山人 JSON/HTML、cool18 主帖与重复正文、Asura 免费连载及锁定章节、爱下电子书封面卡片 / JSON 目录与正文 token、qb5 分页搜索 / 目录 JSONP / 完整正文、小说狂人搜索分页 / 目录 / 正文、52书库全站搜索分页 / 任意作品路径 / 网站分页正文 |
-| `SearchViewModelTest` | 连续搜索取消、分页失败重试、重叠数据去重、空关键词清理 |
-| `PageStatesTest` | Robolectric + Compose v2 规则：错误重试、空态动作、分页脚注交互 |
-| `SettingsStoreTest` / `ListHistoryStoreTest` | 视频列数偏好；列表完整口径去重、置顶切换与持久化、置顶项免受最近 20 条上限淘汰、清空 |
-| `ArticleRepositoryTest` | 公开文章 JSON 解析；随机选择避开当前与近期项、候选耗尽后重置、单篇可用 |
+共享后端 30 个源的契约测试、媒体代理测试、SQLite 诗文/文章/ECDICT/`user.db` 测试与全部 12 份真实结构 fixture 已迁移并收口于 `core-go/`（`core-go/pkg/.../*_test.go` 与 `core-go/testdata/fixtures/`）；Android `:app` 保留 ViewModel、Store 与 Robolectric Compose 交互测试：
 
-fixture 都是**真机抓的真实页面**（`home-cn.html` / `detail.html` / `search.html` / `playlists.html` / `playlist-create.html` / `playlist-edit.html` / `directory-makers.html`）。
+| 测试模块 | 覆盖 |
+|---|---|
+| `core-go/pkg/sources/missav` | 真实首页（4 板块 56 条）、详情（标题/8 行信息/`internalId`/m3u8/seek 雪碧图）、搜索（12 条 + `nextPage`）、目录、片单列表与新建/修改/删除表单 fixture（**不打印 token**） |
+| `core-go/pkg/sources/comic` | 十个漫画源的列表 / 详情 / 章节 / 阅读契约；Comix 跨混淆版本 VM 字节码解析（`d3e`/`s3e`/`x58`/`current` fixture）、加密阅读响应与签名；WEBTOON 游标章节、Lagoon 阅读器配置与 Asura Astro 数据及图块元数据 |
+| `core-go/pkg/sources/novel` | 七个小说源离线真实结构契约：搬山人、cool18、Asura Novels、爱下电子书、qb5、小说狂人、52书库 |
+| `core-go/pkg/sources/video` | 多源影片与 Hanime1 列表/筛选/多画质/选集契约 |
+| `core-go/pkg/{netx,mediaproxy,server,engine,literature,articles,ecdict,store}` | uTLS/CookieJar/挑战协调、图片/媒体代理（Referer/Asura 还原/AES-128-CBC/4096px 竖切/HLS 重写）、回环鉴权、FTS5 诗文与 PackManager、公开文章、ECDICT、`user.db` |
+| `desktop/internal/...` | 桌面端主题、图标、位图切片、DPAPI/路径、WebView 宿主与 UI 逻辑测试；`selftest` 校验实际启动与核心链路 |
+| `:app` (`SearchViewModelTest` / `PageStatesTest` / `SettingsStoreTest` / `ListHistoryStoreTest` / `ArticleRepositoryTest`) | Android 侧 ViewModel 协程取消与去重、Robolectric + Compose v2 规则交互、Store 持久化与文章随机选择 |
+
+`core-go/testdata/fixtures/` 存放全部 12 份真实抓取的页面/脚本/JSON fixture（`home-cn.html` / `detail.html` / `search.html` / `playlists.html` / `playlist-create.html` / `playlist-edit.html` / `directory-makers.html` / `comix-apicore-current.js` / `comix-apicore-x58.js` / `comix-chapter.json` / `comix-secure-d3e.js` / `comix-secure-s3e.js`）。
 
 联网测试默认跳过，加 `MISSU_LIVE=1` 才会跑（`LiveHomeTest` / `LiveDiagnosticsTest`）。
 
@@ -488,6 +544,8 @@ icacls "$env:TEMP\adb.log" /setintegritylevel L
   提示是「应用程序控制策略阻止了文件」。本机此前因此无法运行 cmdline-tools 23.0 的自带 JRE，卡巴斯基受信任/排除项也无效；
   2026-11-20 在 SAC=0 后已重新实测并升级，23.0 正常。关 SAC 不可逆（需重装 Windows 才能恢复），不要为了升级工具主动关闭它。
   若 SAC=0 时仍报临时目录或 SDK 锁文件不可写，先检查 CLI 和 `ANDROID_USER_HOME` 是否落在本工作区的 Low IL 下。
+- **`libmissucore.so` 必须开启 16KB ELF 页对齐**：Android 16/17 16KB 页大小设备与模拟器要求 `LOAD` 段按 16384 字节对齐；`scripts/build-go-core.ps1` 固定注入 `CGO_LDFLAGS=-Wl,-z,max-page-size=16384`。Android 端仅通过 `res/xml/network_security_config.xml` 对 `127.0.0.1` 放行明文回环（外网维持全 HTTPS），并在 `proguard-rules.pro` 显式保留 `GoCoreNative` / `GoCoreCallback` 以免 R8 裁剪 JNI 反射入口。
+- **桌面端构建在 `%TEMP%` Medium-IL 暂存再落盘**：工作区是 Low IL，`scripts/build-desktop.ps1` 在 `%TEMP%` 临时目录执行 `go tool mygo build -skip-installer`，产出后再移回 `.local\desktop\Missu.exe` 或安装到 Medium-IL 的 `%LOCALAPPDATA%\Programs\Missu\Missu.exe`（开始菜单快捷方式固定指向安装目录）。
 - **KDoc 里不能出现 `/*` 序列**（例如写 `` `/api/playlists/*` ``）：Kotlin 支持嵌套块注释，这会开启一个
   新注释，把后面的代码整段吃掉，最后在**文件末尾**报 `Syntax error`——错误位置和真正原因完全无关，很难查。
   注释里引用路径通配时写 `…` 或 `/api/playlists/all` 代替。
