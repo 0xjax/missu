@@ -221,6 +221,14 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			}
 			next.ServeHTTP(w, r)
 		case strings.HasPrefix(path, "/proxy/"):
+			if r.Method == http.MethodOptions {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
+				w.Header().Set("Access-Control-Allow-Headers", "Range, If-Range, X-Missu-Token")
+				w.Header().Set("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges, Content-Type")
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
 			if !s.validToken(r.URL.Query().Get(QuerySessionToken)) {
 				WriteError(w, &contract.APIError{
 					Code:       contract.ErrInvalidCredentials,

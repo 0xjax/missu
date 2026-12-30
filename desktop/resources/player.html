@@ -754,7 +754,7 @@
 
   function isHLSUrl(u) {
     const lower = String(u || "").toLowerCase();
-    return lower.includes(".m3u8") || lower.includes("format=hls") || lower.includes("playlist");
+    return lower.includes(".m3u8") || lower.includes("%2em3u8") || lower.includes("format=hls") || lower.includes("playlist");
   }
 
   function attachSource(url, resumeMs) {
@@ -801,10 +801,15 @@
 
     const useHLS = isHLSUrl(url);
     if (useHLS && typeof window.Hls !== "undefined" && window.Hls.isSupported()) {
+      // NOTE: 禁用 Web Worker（enableWorker: false），规避 WebView2 LoadHTML 拦截文档下 blob Worker 卡死或跨域异常。
       hls = new window.Hls({
-        enableWorker: true,
+        enableWorker: false,
         lowLatencyMode: false,
-        backBufferLength: 30
+        backBufferLength: 30,
+        manifestLoadingTimeOut: 15000,
+        manifestLoadingMaxRetry: 2,
+        levelLoadingTimeOut: 15000,
+        fragLoadingTimeOut: 20000
       });
       hls.loadSource(url);
       hls.attachMedia(video);

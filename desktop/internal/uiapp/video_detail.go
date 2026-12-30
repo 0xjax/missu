@@ -170,6 +170,12 @@ func (a *App) renderVideoDetailView(sourceID contract.VideoSourceID, videoID, fa
 	var stepEpisode func(delta int)
 
 	// 嵌入式 HLS/MP4 播放器宿主（所有播放控条、±1m/±10m 快进与外部播放器统一收敛在 player.html 内）
+	playerBaseURL := ""
+	if a.eng != nil {
+		if base := strings.TrimRight(a.eng.BaseURL(), "/"); base != "" {
+			playerBaseURL = base + "/"
+		}
+	}
 	var playerHost *webviewhost.PlayerHost
 	playerHost = webviewhost.NewPlayerHost(webviewhost.PlayerCallbacks{
 		OnFirstFrame: func(_ int64) {
@@ -242,7 +248,7 @@ func (a *App) renderVideoDetailView(sourceID contract.VideoSourceID, videoID, fa
 		OnError: func(perr webviewhost.PlayerError) {
 			a.postUI(func() { playerErr.Set(perr.Message) })
 		},
-	}, webviewhost.PlayerHostOptions{})
+	}, webviewhost.PlayerHostOptions{BaseURL: playerBaseURL})
 
 	// 宿主全屏状态变更（例如按 Esc 退出）同步回 player.html 图标与样式
 	ui.Watch(a.videoFullscreen.Get, func(fs, _ bool) {
@@ -577,10 +583,15 @@ func (a *App) renderVideoDetailView(sourceID contract.VideoSourceID, videoID, fa
 						ThumbnailURL: u.CoverURL, Duration: u.Duration, PositionMs: resumePos,
 					})
 				}
+				// CRITICAL: 必须与 loading.Set(false) 在同一次 postUI 批内写入 currentPlayURL，
+				// 否则 ui.Show 会在 1 帧空档误判“无播放地址”并卸载 playerHost、触发 Destroy() 清空 pendingCfg 导致永远黑屏转圈。
 				a.postUI(func() {
-					loading.Set(false)
+					currentPlayURL.Set(u.PlaybackURL)
+					currentPlayReferer.Set(u.Referer)
+					playerErr.Set("")
 					detailSig.Set(u)
 					savedSig.Set(u.Saved)
+					loading.Set(false)
 					a.bumpLibrary()
 				})
 				loadStream(u.PlaybackURL, u.Referer, nil, u.CoverURL, u.SeekPreview, resumePos)
@@ -671,11 +682,15 @@ func (a *App) renderVideoDetailView(sourceID contract.VideoSourceID, videoID, fa
 					ThumbnailURL: u.CoverURL, Duration: u.Duration, PositionMs: resumePos, EpisodeID: chosenEp,
 				})
 			}
+			// CRITICAL: 与 loading.Set(false) 同批写入 currentPlayURL，避免 ui.Show 闪烁卸载 playerHost 清空 pendingCfg。
 			a.postUI(func() {
-				loading.Set(false)
+				currentPlayURL.Set(u.PlaybackURL)
+				currentPlayReferer.Set(u.Referer)
+				playerErr.Set("")
 				detailSig.Set(u)
 				savedSig.Set(isFav)
 				activeEpisodeID.Set(chosenEp)
+				loading.Set(false)
 				a.bumpLibrary()
 			})
 			loadStream(u.PlaybackURL, u.Referer, u.Qualities, u.CoverURL, nil, resumePos)

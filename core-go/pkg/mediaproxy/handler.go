@@ -53,6 +53,17 @@ func NewHandler(opts Options) *Handler {
 
 // ServeHTTP 校验令牌后分发图片代理、图片分片元数据与流媒体代理路由。
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// NOTE: 本地回环代理仅监听 127.0.0.1 且由随机 64 位十六进制令牌保护；
+	// 放行 CORS 响应头以支持桌面端 WebView2 嵌入式 hls.js XHR 拉取 m3u8 / ts 分片。
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Range, If-Range, X-Missu-Token")
+	w.Header().Set("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges, Content-Type")
+	if r.Method == http.MethodOptions {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
 	if h.token != "" {
 		provided := r.URL.Query().Get("t")
 		if provided == "" {

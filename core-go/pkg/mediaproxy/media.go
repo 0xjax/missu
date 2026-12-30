@@ -125,6 +125,9 @@ func (h *Handler) handleMedia(w http.ResponseWriter, r *http.Request) {
 	upReq.Header.Set("User-Agent", h.cfg.UserAgent())
 	if referer != "" {
 		upReq.Header.Set("Referer", referer)
+		if refURL, parseErr := url.Parse(referer); parseErr == nil && refURL.Scheme != "" && refURL.Host != "" {
+			upReq.Header.Set("Origin", refURL.Scheme+"://"+refURL.Host)
+		}
 	}
 	for _, hdr := range []string{"Range", "If-Range", "If-None-Match", "If-Modified-Since"} {
 		if val := r.Header.Get(hdr); val != "" {
