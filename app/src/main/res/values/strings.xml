@@ -11,6 +11,7 @@
     <string name="common_load_failed">Load failed, retry</string>
     <string name="common_load_end">No more results</string>
     <string name="common_back">Back</string>
+    <string name="common_forward">Forward</string>
     <string name="common_cancel">Cancel</string>
     <string name="common_done">Done</string>
     <string name="common_clear">Clear</string>
@@ -475,6 +476,7 @@
     <string name="shortcut_reader_chapters">Previous / Next chapter</string>
     <string name="shortcut_reader_esc">Hide overlay / Exit reader</string>
     <string name="shortcut_help">Show this guide</string>
+    <string name="shortcut_nav_history">Navigate back / forward</string>
 
 
     <!-- 探索整合入口页 -->

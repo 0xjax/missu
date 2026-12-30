@@ -130,18 +130,13 @@ type unifiedVideoDetail struct {
 	Saved        bool
 }
 
-// renderVideoDetailView 渲染影片详情双栏页（左 58% WebView2 HLS/MP4 播放器 + 控条 + ±1m/±10m 快进条；右 42% 动作/信息/选集/梗概）。
+// renderVideoDetailView 渲染影片详情双栏页（左 58% WebView2 统一控条 HLS/MP4 播放器；右 42% 动作/信息/选集/梗概）。
 func (a *App) renderVideoDetailView(sourceID contract.VideoSourceID, videoID, fallbackTitle string) {
 	detailSig := ui.NewSignalFunc[*unifiedVideoDetail](nil, func(x, y *unifiedVideoDetail) bool { return x == y })
 	loading := ui.NewSignal(true)
 	errMsg := ui.NewSignal("")
 	savedSig := ui.NewSignal(false)
 	favErrSig := ui.NewSignal("")
-	playingSig := ui.NewSignal(false)
-	mutedSig := ui.NewSignal(false)
-	posMsSig := ui.NewSignal[int64](0)
-	durMsSig := ui.NewSignal[int64](0)
-	seekPanelOpen := ui.NewSignal(false)
 	activeEpisodeID := ui.NewSignal("")
 	currentPlayURL := ui.NewSignal("")
 	currentPlayReferer := ui.NewSignal("")
@@ -174,34 +169,20 @@ func (a *App) renderVideoDetailView(sourceID contract.VideoSourceID, videoID, fa
 	var switchEpisode func(ep contract.VideoEpisode)
 	var stepEpisode func(delta int)
 
-	// 嵌入式 HLS/MP4 播放器宿主
+	// 嵌入式 HLS/MP4 播放器宿主（所有播放控条、±1m/±10m 快进与外部播放器统一收敛在 player.html 内）
 	var playerHost *webviewhost.PlayerHost
 	playerHost = webviewhost.NewPlayerHost(webviewhost.PlayerCallbacks{
-		OnFirstFrame: func(durationMs int64) {
+		OnFirstFrame: func(_ int64) {
 			a.postUI(func() {
 				playerErr.Set("")
-				if durationMs > 0 {
-					durMsSig.Set(durationMs)
-				}
-			})
-		},
-		OnDuration: func(durationMs int64) {
-			a.postUI(func() {
-				if durationMs > 0 {
-					durMsSig.Set(durationMs)
-				}
 			})
 		},
 		OnPlayingChanged: func(playing bool) {
-			a.postUI(func() {
-				playingSig.Set(playing)
-				if playing {
+			if playing {
+				a.postUI(func() {
 					playerErr.Set("")
-				}
-			})
-		},
-		OnMutedChanged: func(muted bool) {
-			a.postUI(func() { mutedSig.Set(muted) })
+				})
+			}
 		},
 		OnSpeedChanged: func(speed float64) {
 			a.postUI(func() {
@@ -239,14 +220,7 @@ func (a *App) renderVideoDetailView(sourceID contract.VideoSourceID, videoID, fa
 				}
 			})
 		},
-		OnProgress: func(positionMs, durationMs int64, playing bool) {
-			a.postUI(func() {
-				posMsSig.Set(positionMs)
-				if durationMs > 0 {
-					durMsSig.Set(durationMs)
-				}
-				playingSig.Set(playing)
-			})
+		OnProgress: func(positionMs, _ int64, _ bool) {
 			if d := detailSig.Peek(); d != nil && a.eng != nil && a.eng.Store != nil && positionMs > 3000 {
 				_ = a.eng.Store.RecordVideoHistory(contract.VideoHistoryEntry{
 					ID:           d.ID,
@@ -275,35 +249,37 @@ func (a *App) renderVideoDetailView(sourceID contract.VideoSourceID, videoID, fa
 		_ = playerHost.SetFullscreenState(fs)
 	})
 
-	ui.OnCleanup(func() {
-		a.setKeyHook("fullscreen", nil)
-		a.setKeyHook("space", nil)
-		a.setKeyHook("prev", nil)
-		a.setKeyHook("next", nil)
-		a.setKeyHook("prev_chapter", nil)
-		a.setKeyHook("next_chapter", nil)
-		a.setVideoFullscreen(false)
-		playerHost.Destroy()
-	})
-
-	a.setKeyHook("fullscreen", func() {
+	unhookFS := a.setKeyHook("fullscreen", func() {
 		next := !a.videoFullscreen.Peek()
 		a.setVideoFullscreen(next)
 	})
-	a.setKeyHook("space", func() {
+	unhookSpace := a.setKeyHook("space", func() {
 		_ = playerHost.TogglePlay()
 	})
-	a.setKeyHook("prev", func() {
+	unhookPrev := a.setKeyHook("prev", func() {
 		_ = playerHost.SeekBy(-10_000)
 	})
-	a.setKeyHook("next", func() {
+	unhookNext := a.setKeyHook("next", func() {
 		_ = playerHost.SeekBy(10_000)
 	})
-	a.setKeyHook("prev_chapter", func() {
+	unhookPrevCh := a.setKeyHook("prev_chapter", func() {
 		_ = playerHost.SeekBy(-60_000)
 	})
-	a.setKeyHook("next_chapter", func() {
+	unhookNextCh := a.setKeyHook("next_chapter", func() {
 		_ = playerHost.SeekBy(60_000)
+	})
+
+	ui.OnCleanup(func() {
+		unhookFS()
+		unhookSpace()
+		unhookPrev()
+		unhookNext()
+		unhookPrevCh()
+		unhookNextCh()
+		if a.videoFullscreen.Peek() {
+			a.postUI(func() { a.setVideoFullscreen(false) })
+		}
+		playerHost.Destroy()
 	})
 
 	loadStream := func(rawURL, referer string, qualities []contract.VideoQualityOption, poster string, seekPrev *contract.SeekPreviewSpec, initPos int64) {
@@ -734,7 +710,7 @@ func (a *App) renderVideoDetailView(sourceID contract.VideoSourceID, videoID, fa
 				})
 			})
 
-			// 播放器错误提示（支持一键唤起外部播放器 mpv/系统默认）
+			// 播放器错误提示（支持一键唤起外部播放器 mpv/系统默认；播放控条已统一收敛至 player.html，消除重复原生底栏）
 			ui.Show(func() bool { return playerErr.Get() != "" }, func() {
 				ui.Row().Style(s.Width(s.Fill), s.Padding(8, 14), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Background(s.RGBA(180, 40, 40, 0.85))).Children(func() {
 					ui.Text(playerErr).Style(s.FontSize(12.5), s.TextColor(s.Hex("#FFFFFF")), s.SingleLine(true))
@@ -743,120 +719,6 @@ func (a *App) renderVideoDetailView(sourceID contract.VideoSourceID, videoID, fa
 							ref := currentPlayReferer.Peek()
 							go func() { _ = platform.OpenExternalPlayerWithHeaders(urlStr, ref, "") }()
 						}
-					})
-				})
-			})
-
-			// 底部媒体控制条（全屏时隐藏，将 100% 画面交给 player.html 的自动隐退叠加控件）
-			ui.Show(func() bool { return !a.videoFullscreen.Get() }, func() {
-				ui.Column().Style(s.Width(s.Fill), s.Padding(10, 14), s.Gap(8), s.Background(s.RGBA(0, 0, 0, 0.82))).Children(func() {
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
-						ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-							renderMediaIconBtn(
-								func() *ui.SVG {
-									if playingSig.Get() {
-										return icons.Pause()
-									}
-									return icons.PlayArrow()
-								},
-								20,
-								func() string {
-									if playingSig.Get() {
-										return a.tr("player_pause")
-									}
-									return a.tr("player_play")
-								},
-								func() string {
-									if playingSig.Get() {
-										return a.tr("player_pause")
-									}
-									return a.tr("player_play")
-								},
-								func() { _ = playerHost.TogglePlay() },
-							)
-							renderMediaIconBtn(
-								func() *ui.SVG {
-									if mutedSig.Get() {
-										return icons.VolumeOff()
-									}
-									return icons.VolumeUp()
-								},
-								18,
-								func() string {
-									if mutedSig.Get() {
-										return a.tr("player_muted")
-									}
-									return a.tr("player_unmuted")
-								},
-								func() string {
-									if mutedSig.Get() {
-										return a.tr("player_muted")
-									}
-									return a.tr("player_unmuted")
-								},
-								func() {
-									next := !mutedSig.Peek()
-									mutedSig.Set(next)
-									_ = playerHost.SetMuted(next)
-								},
-							)
-							ui.Text(func() string {
-								return formatPlaybackClock(posMsSig.Get()) + " / " + formatPlaybackClock(durMsSig.Get())
-							}).Style(s.FontSize(12), s.TextColor(s.Hex("#E5E5E5")))
-						})
-
-						ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-							// ±1m / ±10m 快进面板展开开关
-							renderMediaPillBtn("±1m / ±10m", func() {
-								seekPanelOpen.Set(!seekPanelOpen.Peek())
-							}, s.Height(28))
-
-							// 外部播放器（H.265 硬解兜底，始终打开当前活跃分集流）
-							renderMediaIconBtn(
-								icons.OpenInNew(),
-								18,
-								func() string { return a.externalPlayerLabel() },
-								func() string { return a.externalPlayerLabel() },
-								func() {
-									if urlStr := currentPlayURL.Peek(); urlStr != "" {
-										ref := currentPlayReferer.Peek()
-										go func() { _ = platform.OpenExternalPlayerWithHeaders(urlStr, ref, "") }()
-									}
-								},
-							)
-
-							// 全屏切换
-							renderMediaIconBtn(
-								icons.Fullscreen(),
-								19,
-								a.trBind("player_fullscreen"),
-								a.trBind("player_fullscreen"),
-								func() {
-									a.setVideoFullscreen(true)
-								},
-							)
-						})
-					})
-
-					// 可展开的 ±1m / ±10m 四档快进快退条
-					ui.Show(seekPanelOpen, func() {
-						ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center), s.Gap(10)).Children(func() {
-							seeks := []struct {
-								label string
-								delta int64
-							}{
-								{"-10m", -600_000},
-								{"-1m", -60_000},
-								{"+1m", 60_000},
-								{"+10m", 600_000},
-							}
-							for _, sk := range seeks {
-								sk := sk
-								renderMediaPillBtn(sk.label, func() {
-									_ = playerHost.SeekBy(sk.delta)
-								})
-							}
-						})
 					})
 				})
 			})

@@ -17,7 +17,7 @@ import (
 // 1. 影片库（对齐 VideoLibraryScreen.kt：收藏 / 视频 / 列表 / 片单 4 平级页签 + 影片设置）
 // =============================================================================
 
-func (a *App) renderVideoLibraryView(initialSubTab string) {
+func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 	initIdx := 0
 	switch initialSubTab {
 	case "history", "videos":
@@ -78,17 +78,24 @@ func (a *App) renderVideoLibraryView(initialSubTab string) {
 		}()
 	}
 
-	// 按当前页签懒拉远端数据（仅在用户已登录 MissAV 且切到对应页签时发起请求）
+	lastPlaylistsVer := a.playlistsVer.Peek()
+
+	// 按当前页签懒拉远端数据（仅在页面处于激活态、已登录 MissAV 且切到对应页签时触发；
+	// 从片单详情普通返回不重拉，仅在片单被修改/删除或账号状态变化时自动刷新）
 	ui.Effect(func() {
+		active := ur == nil || ur.Active()
 		tab := tabSig.Get()
 		user := a.missavUser.Get()
-		if user == nil {
+		plVer := a.playlistsVer.Get()
+		if !active || user == nil {
 			return
 		}
 		if tab == 0 {
 			a.postUI(func() { a.ensureRemoteSavedLoaded() })
 		} else if tab == 3 {
-			a.postUI(func() { loadPlaylists(false) })
+			force := plVer != lastPlaylistsVer
+			lastPlaylistsVer = plVer
+			a.postUI(func() { loadPlaylists(force) })
 		}
 	})
 
@@ -140,7 +147,8 @@ func (a *App) renderVideoLibraryView(initialSubTab string) {
 			seen[e.Source] = struct{}{}
 			out = append(out, sourceFilterOption{ID: e.Source, Label: domainBadgeText("videos", e.Source)})
 		}
-		if len(remote) > 0 {
+		// 已登录 MissAV 且远端收藏尚未完成首屏或加载中时提前占位 MissAV 来源选项，消除远端回包后的 38px 垂直 CLS。
+		if len(remote) > 0 || (a.missavUser.Get() != nil && (!a.remoteSavedLoaded.Get() || a.remoteSavedLoading.Get())) {
 			mid := string(contract.VideoSourceMissAV)
 			if _, ok := seen[mid]; !ok {
 				out = append(out, sourceFilterOption{ID: mid, Label: domainBadgeText("videos", mid)})
@@ -270,12 +278,53 @@ func (a *App) renderVideoLibraryView(initialSubTab string) {
 		return out
 	}, func(_, _ []contract.VideoHistoryEntry) bool { return false })
 
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20, 28), s.Gap(14)).Children(func() {
-		// 1. 顶部栏：标题 + 上下文清空按钮 + 影片设置齿轮
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
-			ui.Text(a.trBind("video_library_title")).Style(stPageTitle)
+	videoLibMetricsMemo := ui.NewMemo(func() gridMetrics {
+		return calcVideoGridMetrics(a.contentWidth(24), a.settings.Get().SingleColumnVideos, false, false)
+	})
 
-			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+	savedPager := newScrollAutoPager(autoPagerOptions{
+		RowHeight: func() float32 { return videoLibMetricsMemo.Get().CellH },
+		CanLoadMore: func() bool {
+			if tabSig.Get() != 0 {
+				return false
+			}
+			src := activeSavedSrc.Get()
+			return a.remoteSavedNextPage.Get() > 0 && a.remoteSavedErr.Get() == "" && (src == "" || src == string(contract.VideoSourceMissAV))
+		},
+		IsLoading: a.remoteSavedLoading.Get,
+		ItemCount: func() int { return len(savedCardsMemo.Get()) },
+		OnLoadMore: func() {
+			if np := a.remoteSavedNextPage.Peek(); np > 0 && !a.remoteSavedLoading.Peek() {
+				a.loadRemoteSavedPage(np, false)
+			}
+		},
+	})
+	histScroll := ui.NewScrollState()
+
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16, 24), s.Gap(12)).Children(func() {
+		// 1. 单行顶部栏（去重窗口标题栏已显示的「影片库」）：左侧四平级页签 + 右侧上下文操作
+		tabs := []struct {
+			idx      int
+			labelKey string
+		}{
+			{0, "saved_title"},
+			{1, "history_videos_tab"},
+			{2, "history_lists_tab"},
+			{3, "playlists_title"},
+		}
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Overflow(s.ScrollX), s.Grow(1), s.MinWidth(0)).Children(func() {
+				for _, t := range tabs {
+					t := t
+					renderSegmentTab(
+						a.trBind(t.labelKey),
+						func() bool { return tabSig.Get() == t.idx },
+						func() { tabSig.Set(t.idx) },
+					)
+				}
+			})
+
+			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Shrink(0)).Children(func() {
 				// 视频历史 / 列表历史页签非空时显示清空按钮
 				ui.Show(func() bool {
 					t := tabSig.Get()
@@ -338,36 +387,15 @@ func (a *App) renderVideoLibraryView(initialSubTab string) {
 			})
 		})
 
-		// 2. 四平级页签：收藏 / 视频 / 列表 / 片单
-		tabs := []struct {
-			idx      int
-			labelKey string
-		}{
-			{0, "saved_title"},
-			{1, "history_videos_tab"},
-			{2, "history_lists_tab"},
-			{3, "playlists_title"},
-		}
-		ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
-			for _, t := range tabs {
-				t := t
-				renderSegmentTab(
-					a.trBind(t.labelKey),
-					func() bool { return tabSig.Get() == t.idx },
-					func() { tabSig.Set(t.idx) },
-				)
-			}
-		})
-
-		// 3. 页签主体
+		// 2. 页签主体
 		ui.Box().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 			ui.DynamicOn(tabSig.Get, func(tab int) {
 				switch tab {
 				case 0:
-					// Tab 0：收藏（本地多源影片收藏 + 分页 MissAV 远端收藏 + 按源站筛选）
+					// Tab 0：收藏（本地多源影片收藏 + 分页 MissAV 远端收藏 + 单行 0-CLS 来源筛选条）
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(10)).Children(func() {
 						ui.Show(func() bool { return len(savedSourcesMemo.Get()) > 1 }, func() {
-							ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(4)).Children(func() {
+							ui.Row().Style(stHorizontalSubStrip).Children(func() {
 								renderSegmentTab(
 									a.trBind("list_filter_all"),
 									func() bool { return activeSavedSrc.Get() == "" },
@@ -397,49 +425,39 @@ func (a *App) renderVideoLibraryView(initialSubTab string) {
 									ui.Show(func() bool { return len(savedCardsMemo.Get()) == 0 }, func() {
 										renderEmptyState(icons.FavoriteBorder(), a.trBind("saved_empty_title"), a.trBind("saved_empty_subtitle"), nil, nil)
 									}, func() {
-										ui.DynamicOn(func() bool { return a.settings.Get().SingleColumnVideos }, func(single bool) {
-											minW, cellH := float32(240), float32(215)
-											if single {
-												minW, cellH = 520, 260
-											}
+										ui.DynamicOn(videoLibMetricsMemo.Get, func(m gridMetrics) {
 											ui.GridView(savedCardsMemo, func(v videoBrowseItem) string { return v.Key }, func(v videoBrowseItem, _ ui.ListRow) {
-												a.renderVideoCardTile(v, 0)
-											}).CellSize(minW, cellH).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12))
+												a.renderVideoCardTileWithHeight(v, 0, m.CoverH)
+											}).CellSize(m.MinW, m.CellH).TrackScroll(savedPager.ScrollState()).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12))
 										})
 									})
 								})
 							})
-						})
 
-						// MissAV 远端收藏下一页按钮
-						ui.Show(func() bool {
-							src := activeSavedSrc.Get()
-							return a.remoteSavedNextPage.Get() > 0 && (src == "" || src == string(contract.VideoSourceMissAV))
-						}, func() {
-							ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
-								renderTonalBtn(
-									func() string {
-										if a.remoteSavedLoading.Get() {
-											return a.loadingText()
-										}
-										return fmt.Sprintf("%s (%d)", a.tr("novel_next_page"), a.remoteSavedNextPage.Get())
-									},
-									nil,
-									func() {
-										if np := a.remoteSavedNextPage.Peek(); np > 0 {
-											a.loadRemoteSavedPage(np, false)
-										}
-									},
-								).Disabled(a.remoteSavedLoading.Get)
-							})
+							// MissAV 远端收藏 0-CLS 悬浮加载状态胶囊
+							a.renderAutoPageFooter(
+								a.remoteSavedLoading.Get,
+								func() bool { return len(savedCardsMemo.Get()) > 0 },
+								a.remoteSavedErr.Get,
+								func() bool {
+									src := activeSavedSrc.Get()
+									return src == "" || src == string(contract.VideoSourceMissAV)
+								},
+								func() {
+									savedPager.ResetAttempt()
+									if np := a.remoteSavedNextPage.Peek(); np > 0 && !a.remoteSavedLoading.Peek() {
+										a.loadRemoteSavedPage(np, false)
+									}
+								},
+							)
 						})
 					})
 
 				case 1:
-					// Tab 1：视频观看历史（16:9 封面网格 + 播放进度条 + 按源站筛选）
+					// Tab 1：视频观看历史（16:9 自适应封面网格 + 播放进度条 + 单行来源筛选）
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(10)).Children(func() {
 						ui.Show(func() bool { return len(histSourcesMemo.Get()) > 1 }, func() {
-							ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(4)).Children(func() {
+							ui.Row().Style(stHorizontalSubStrip).Children(func() {
 								renderSegmentTab(
 									a.trBind("list_filter_all"),
 									func() bool { return activeHistSrc.Get() == "" },
@@ -461,14 +479,10 @@ func (a *App) renderVideoLibraryView(initialSubTab string) {
 							ui.Show(func() bool { return len(filteredVideoHistMemo.Get()) == 0 }, func() {
 								renderEmptyState(icons.PlayArrow(), a.trBind("history_empty_title"), a.trBind("history_empty_subtitle"), nil, nil)
 							}, func() {
-								ui.DynamicOn(func() bool { return a.settings.Get().SingleColumnVideos }, func(single bool) {
-									minW, cellH := float32(240), float32(220)
-									if single {
-										minW, cellH = 520, 265
-									}
+								ui.DynamicOn(videoLibMetricsMemo.Get, func(m gridMetrics) {
 									ui.GridView(filteredVideoHistMemo, func(e contract.VideoHistoryEntry) string { return e.SourceID + ":" + e.ID }, func(e contract.VideoHistoryEntry, _ ui.ListRow) {
-										a.renderVideoHistoryCard(e)
-									}).CellSize(minW, cellH).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12))
+										a.renderVideoHistoryCard(e, m.CoverH)
+									}).CellSize(m.MinW, m.CellH).TrackScroll(histScroll).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12))
 								})
 							})
 						})
@@ -768,7 +782,7 @@ func (a *App) renderVideoLibraryView(initialSubTab string) {
 	})
 }
 
-func (a *App) renderVideoHistoryCard(entry contract.VideoHistoryEntry) {
+func (a *App) renderVideoHistoryCard(entry contract.VideoHistoryEntry, coverH float32) {
 	referer := ""
 	if meta, ok := contract.VideoSourceByID(contract.VideoSourceID(entry.SourceID)); ok {
 		referer = meta.BaseURL
@@ -791,8 +805,8 @@ func (a *App) renderVideoHistoryCard(entry contract.VideoHistoryEntry) {
 	}
 
 	ui.Column().Style(
-		stInteractiveCard,
-		s.Width(s.Fill), s.Height(s.Fill), s.Padding(8), s.Gap(6), s.Radius(12), s.Overflow(s.Clip),
+		stMediaCard,
+		s.Width(s.Fill), s.Height(s.Fill),
 	).OnClick(func() {
 		a.pushRoute(Route{
 			Kind:     RouteVideoDetail,
@@ -801,21 +815,17 @@ func (a *App) renderVideoHistoryCard(entry contract.VideoHistoryEntry) {
 			Title:    entry.Title,
 		})
 	}).Children(func() {
-		// 封面 + 底部细播放进度条
-		ui.Column().Style(s.Width(s.Fill), s.Gap(0), s.Radius(10), s.Overflow(s.Clip)).Children(func() {
-			a.renderCoverBitmap(proxyURL, 384, 0, 120, icons.Movie())
-			if progress > 0 {
-				ui.Box().Style(s.Width(s.Fill), s.Height(4), s.Background(s.Palette.SurfacePressed)).Children(func() {
-					ui.Box().Style(s.Width(s.Percent(float32(progress * 100))), s.Height(s.Fill), s.Background(s.Palette.Accent))
-				})
-			}
+		a.renderCoverWithOverlays(proxyURL, 384, 0, coverH, icons.Movie(), coverOverlaySpec{
+			BottomRightBadge: clockText,
+			Progress:         progress,
 		})
 
-		ui.Text(entry.Title).Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(s.Palette.Text), s.SingleLine(true))
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(6)).Children(func() {
-			ui.Text(domainBadgeText("videos", entry.SourceID)).Style(stMuted, s.SingleLine(true))
-			ui.Text(clockText).Style(stBadge, s.FontSize(11))
-		})
+		ui.Text(entry.Title).Tooltip(entry.Title).Style(
+			s.Width(s.Fill), s.MinWidth(0),
+			s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(s.Palette.Text),
+			s.LineHeight(1.35), s.MaxLines(2),
+		)
+		ui.Text(domainBadgeText("videos", entry.SourceID)).Style(stMuted, s.Width(s.Fill), s.FontSize(11.5), s.SingleLine(true))
 	})
 }
 
@@ -1130,11 +1140,10 @@ func (a *App) renderPlaylistDetailView(playlistID, fallbackTitle string) {
 					ui.Show(func() bool { return len(videosSig.Get()) == 0 }, func() {
 						renderEmptyState(icons.PlaylistPlay(), a.trBind("playlist_empty_title"), a.trBind("playlist_empty_subtitle"), nil, nil)
 					}, func() {
-						ui.DynamicOn(func() bool { return a.settings.Get().SingleColumnVideos }, func(single bool) {
-							minW, cellH := float32(240), float32(220)
-							if single {
-								minW, cellH = 520, 265
-							}
+						playlistMetricsMemo := ui.NewMemo(func() gridMetrics {
+							return calcVideoGridMetrics(a.contentWidth(28), a.settings.Get().SingleColumnVideos, false, true)
+						})
+						ui.DynamicOn(playlistMetricsMemo.Get, func(m gridMetrics) {
 							ui.GridView(videosSig, func(v contract.VideoSummary) string { return v.ID + "|" + v.PageURL }, func(v contract.VideoSummary, _ ui.ListRow) {
 								vid := v
 								toggleSelect := func() {
@@ -1154,11 +1163,11 @@ func (a *App) renderPlaylistDetailView(playlistID, fallbackTitle string) {
 								}
 
 								ui.Column().Style(
-									stInteractiveCard,
-									s.Width(s.Fill), s.Height(s.Fill), s.Padding(8), s.Gap(6), s.Radius(12), s.Overflow(s.Clip),
+									stMediaCard,
+									s.Width(s.Fill), s.Height(s.Fill),
 									s.Dynamic(func() s.Attr {
 										if managingSig.Get() && selectedIDs.Get()[vid.ID] {
-											return s.Of(s.BorderColor(s.Palette.Accent), s.Background(s.Palette.Selection))
+											return s.Of(s.BorderWidth(1), s.BorderColor(s.Palette.Accent), s.Background(s.Palette.Selection))
 										}
 										return s.Of()
 									}),
@@ -1178,9 +1187,17 @@ func (a *App) renderPlaylistDetailView(playlistID, fallbackTitle string) {
 									if vid.ThumbnailURL != "" && a.eng != nil {
 										proxyURL = a.eng.ImageProxyURL(vid.ThumbnailURL, "https://missav.ws", "missav")
 									}
-									a.renderCoverBitmap(proxyURL, 384, 0, 124, icons.Movie())
-									ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
-										ui.Text(vid.Title).Style(s.FontSize(13), s.FontWeight(s.Medium), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+									ov := coverOverlaySpec{BottomRightBadge: strings.TrimSpace(vid.Duration)}
+									if len(vid.Badges) > 0 {
+										ov.BottomLeftBadge = firstVideoBadge(vid.Badges[0])
+										ov.BottomLeftBg = videoBadgeBgColor(ov.BottomLeftBadge)
+									}
+									a.renderCoverWithOverlays(proxyURL, 384, 0, m.CoverH, icons.Movie(), ov)
+									ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(6)).Children(func() {
+										ui.Text(vid.Title).Tooltip(vid.Title).Style(
+											s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(s.Palette.Text),
+											s.LineHeight(1.35), s.MaxLines(2), s.Grow(1), s.MinWidth(0),
+										)
 										ui.Show(managingSig, func() {
 											ui.Box().Style(
 												s.Width(20), s.Height(20), s.Radius(10),
@@ -1198,11 +1215,8 @@ func (a *App) renderPlaylistDetailView(playlistID, fallbackTitle string) {
 											})
 										})
 									})
-									if vid.Duration != "" {
-										ui.Text(vid.Duration).Style(stMuted, s.SingleLine(true))
-									}
 								})
-							}).CellSize(minW, cellH).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12))
+							}).CellSize(m.MinW, m.CellH).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12))
 						})
 					})
 				})
@@ -1269,6 +1283,7 @@ func (a *App) renderPlaylistDetailView(playlistID, fallbackTitle string) {
 											return
 										}
 										editOpen.Set(false)
+										a.bumpPlaylists()
 										a.popRoute()
 									})
 								}()
@@ -1310,6 +1325,7 @@ func (a *App) renderPlaylistDetailView(playlistID, fallbackTitle string) {
 											return
 										}
 										nameSig.Set(nm)
+										a.bumpPlaylists()
 										editOpen.Set(false)
 									})
 								}()
@@ -1450,10 +1466,19 @@ func (a *App) renderComicLibraryView() {
 		return out
 	}, func(_, _ []libraryRowItem) bool { return false })
 
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20, 28), s.Gap(14)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16, 24), s.Gap(12)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
-			ui.Text(a.trBind("comic_history_title")).Style(stPageTitle)
-			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+				renderSegmentTab(a.trBind("comic_favorites_tab"), func() bool { return tabSig.Get() == 0 }, func() {
+					tabSig.Set(0)
+					sourceFilter.Set("")
+				})
+				renderSegmentTab(a.trBind("comic_reading_history_tab"), func() bool { return tabSig.Get() == 1 }, func() {
+					tabSig.Set(1)
+					sourceFilter.Set("")
+				})
+			})
+			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Shrink(0)).Children(func() {
 				ui.Show(func() bool { return tabSig.Get() == 1 && len(histMemo.Get()) > 0 }, func() {
 					renderTonalBtn(a.trBind("common_clear"), icons.Delete(), func() {
 						a.openConfirm(ConfirmSpec{
@@ -1478,19 +1503,8 @@ func (a *App) renderComicLibraryView() {
 			})
 		})
 
-		ui.Row().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-			renderSegmentTab(a.trBind("comic_favorites_tab"), func() bool { return tabSig.Get() == 0 }, func() {
-				tabSig.Set(0)
-				sourceFilter.Set("")
-			})
-			renderSegmentTab(a.trBind("comic_reading_history_tab"), func() bool { return tabSig.Get() == 1 }, func() {
-				tabSig.Set(1)
-				sourceFilter.Set("")
-			})
-		})
-
 		ui.Show(func() bool { return len(sourcesMemo.Get()) > 1 }, func() {
-			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(4)).Children(func() {
+			ui.Row().Style(stHorizontalSubStrip).Children(func() {
 				renderSegmentTab(
 					a.trBind("list_filter_all"),
 					func() bool { return activeSrc.Get() == "" },
@@ -1689,10 +1703,19 @@ func (a *App) renderNovelLibraryView() {
 		return out
 	}, func(_, _ []libraryRowItem) bool { return false })
 
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20, 28), s.Gap(14)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16, 24), s.Gap(12)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
-			ui.Text(a.trBind("novel_history_title")).Style(stPageTitle)
-			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+				renderSegmentTab(a.trBind("comic_favorites_tab"), func() bool { return tabSig.Get() == 0 }, func() {
+					tabSig.Set(0)
+					sourceFilter.Set("")
+				})
+				renderSegmentTab(a.trBind("comic_reading_history_tab"), func() bool { return tabSig.Get() == 1 }, func() {
+					tabSig.Set(1)
+					sourceFilter.Set("")
+				})
+			})
+			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Shrink(0)).Children(func() {
 				ui.Show(func() bool { return tabSig.Get() == 1 && len(histMemo.Get()) > 0 }, func() {
 					renderTonalBtn(a.trBind("common_clear"), icons.Delete(), func() {
 						a.openConfirm(ConfirmSpec{
@@ -1717,19 +1740,8 @@ func (a *App) renderNovelLibraryView() {
 			})
 		})
 
-		ui.Row().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-			renderSegmentTab(a.trBind("comic_favorites_tab"), func() bool { return tabSig.Get() == 0 }, func() {
-				tabSig.Set(0)
-				sourceFilter.Set("")
-			})
-			renderSegmentTab(a.trBind("comic_reading_history_tab"), func() bool { return tabSig.Get() == 1 }, func() {
-				tabSig.Set(1)
-				sourceFilter.Set("")
-			})
-		})
-
 		ui.Show(func() bool { return len(sourcesMemo.Get()) > 1 }, func() {
-			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(4)).Children(func() {
+			ui.Row().Style(stHorizontalSubStrip).Children(func() {
 				renderSegmentTab(
 					a.trBind("list_filter_all"),
 					func() bool { return activeSrc.Get() == "" },
@@ -1812,10 +1824,10 @@ func (a *App) renderPosterOrEditorialLibraryGrid(items *ui.Memo[[]libraryRowItem
 					proxyURL = a.eng.ImageProxyURL(it.CoverURL, it.Referer, it.SourceID)
 				}
 				a.renderCoverBitmap(proxyURL, 200, 68, 96, domainIcon(it.Domain))
-				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(6)).Children(func() {
-					ui.Text(it.Title).Style(s.FontSize(14.5), s.FontWeight(s.Semibold), s.SingleLine(true))
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(5)).Children(func() {
+					ui.Text(it.Title).Tooltip(it.Title).Style(s.Width(s.Fill), s.FontSize(14.5), s.FontWeight(s.Semibold), s.LineHeight(1.35), s.MaxLines(2))
 					if it.Subtitle != "" {
-						ui.Text(it.Subtitle).Style(stMuted, s.SingleLine(true))
+						ui.Text(it.Subtitle).Style(stMuted, s.Width(s.Fill), s.SingleLine(true))
 					}
 					if it.UpdatedAt > 0 {
 						ui.Text(formatRelativeDate(it.UpdatedAt)).Style(stMuted, s.FontSize(11.5))
@@ -1827,13 +1839,14 @@ func (a *App) renderPosterOrEditorialLibraryGrid(items *ui.Memo[[]libraryRowItem
 		return
 	}
 
-	minW, cellH := float32(180), float32(286)
-	if cols >= 3 {
-		minW, cellH = 152, 260
-	}
-	ui.GridView(items, func(it libraryRowItem) string { return it.Key }, func(it libraryRowItem, _ ui.ListRow) {
-		a.renderUnifiedLibraryCard(it, false, func() bool { return false })
-	}).CellSize(minW, cellH).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12))
+	metricsMemo := ui.NewMemo(func() gridMetrics {
+		return calcPosterGridMetrics(a.contentWidth(24), cols)
+	})
+	ui.DynamicOn(metricsMemo.Get, func(m gridMetrics) {
+		ui.GridView(items, func(it libraryRowItem) string { return it.Key }, func(it libraryRowItem, _ ui.ListRow) {
+			a.renderUnifiedLibraryCardWithHeight(it, false, m.CoverH, func() bool { return false })
+		}).CellSize(m.MinW, m.CellH).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12))
+	})
 }
 
 // =============================================================================
@@ -1869,6 +1882,7 @@ func (a *App) renderLiteratureLibraryView() {
 	favCardsMemo := ui.NewMemoFunc(func() []litLibraryCard {
 		_ = a.libVer.Get()
 		_ = a.litFavSetVer.Get()
+		metaMap := a.litFavMeta.Get()
 		if a.eng == nil || a.eng.Store == nil {
 			return nil
 		}
@@ -1877,16 +1891,20 @@ func (a *App) renderLiteratureLibraryView() {
 			return nil
 		}
 		out := make([]litLibraryCard, 0, len(ids))
+		var missing []string
 		for _, id := range ids {
 			card := litLibraryCard{ID: id, Title: id, Kind: contract.LiteratureKindPoem}
-			if a.eng.Literature != nil {
-				if w, wErr := a.eng.Literature.GetByID(bgCtx(), id); wErr == nil && w != nil {
-					card.Title = w.Title
-					card.Author = w.Author
-					card.Kind = w.Kind
-				}
+			if meta, ok := metaMap[id]; ok {
+				card.Title = meta.Title
+				card.Author = meta.Author
+				card.Kind = meta.Kind
+			} else {
+				missing = append(missing, id)
 			}
 			out = append(out, card)
+		}
+		if len(missing) > 0 {
+			a.ensureLitFavMetaLoaded(missing)
 		}
 		return out
 	}, func(_, _ []litLibraryCard) bool { return false })
@@ -1913,10 +1931,13 @@ func (a *App) renderLiteratureLibraryView() {
 		return out
 	}, func(_, _ []litLibraryCard) bool { return false })
 
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20, 28), s.Gap(14)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16, 24), s.Gap(12)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
-			ui.Text(a.trBind("literature_library_title")).Style(stPageTitle)
-			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+				renderSegmentTab(a.trBind("literature_favorites_tab"), func() bool { return tabSig.Get() == 0 }, func() { tabSig.Set(0) })
+				renderSegmentTab(a.trBind("literature_history_tab"), func() bool { return tabSig.Get() == 1 }, func() { tabSig.Set(1) })
+			})
+			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Shrink(0)).Children(func() {
 				ui.Show(func() bool { return tabSig.Get() == 1 && len(histCardsMemo.Get()) > 0 }, func() {
 					renderTonalBtn(a.trBind("common_clear"), icons.Delete(), func() {
 						a.openConfirm(ConfirmSpec{
@@ -1944,11 +1965,6 @@ func (a *App) renderLiteratureLibraryView() {
 					},
 				)
 			})
-		})
-
-		ui.Row().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-			renderSegmentTab(a.trBind("literature_favorites_tab"), func() bool { return tabSig.Get() == 0 }, func() { tabSig.Set(0) })
-			renderSegmentTab(a.trBind("literature_history_tab"), func() bool { return tabSig.Get() == 1 }, func() { tabSig.Set(1) })
 		})
 
 		ui.Box().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {

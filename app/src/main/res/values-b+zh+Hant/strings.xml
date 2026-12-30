@@ -9,6 +9,7 @@
     <string name="common_load_failed">載入失敗，重試</string>
     <string name="common_load_end">沒有更多了</string>
     <string name="common_back">返回</string>
+    <string name="common_forward">前進</string>
     <string name="common_cancel">取消</string>
     <string name="common_done">完成</string>
     <string name="common_clear">清除</string>
@@ -472,6 +473,7 @@
     <string name="shortcut_reader_chapters">上一章 / 下一章</string>
     <string name="shortcut_reader_esc">收起選單 / 退出閱讀</string>
     <string name="shortcut_help">開啟 / 關閉快捷鍵指南</string>
+    <string name="shortcut_nav_history">返回 / 前進歷史頁面</string>
 
     <!-- 探索整合入口頁 -->
     <string name="explore_subtitle">內容源與封面只在你主動進入後載入。</string>

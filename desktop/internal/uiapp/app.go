@@ -56,12 +56,16 @@ type App struct {
 	adultDismissed    bool
 	adultReminderOpen atomic.Bool
 
-	// 核心导航与设置信号
-	activeTab    *ui.Signal[RouteKind]
-	routeStack   *ui.Signal[[]Route]
-	railExpanded *ui.Signal[bool]
-	settings     *ui.Signal[store.AppSettings]
-	systemLocale *ui.Signal[string]
+	// 核心导航与设置信号（基于 MyGo 原生 ui.Router：前进/后退历史栈 + Keep-Alive 页面保活）
+	router          *ui.Router
+	navMu           sync.RWMutex
+	navHistory      []Route
+	navIdx          int
+	pendingNavDelta int
+	activeTab       *ui.Signal[RouteKind]
+	railExpanded    *ui.Signal[bool]
+	settings        *ui.Signal[store.AppSettings]
+	systemLocale    *ui.Signal[string]
 
 	// 首页状态（零网络请求）
 	homeRightMode  *ui.Signal[string] // "guide" | "article" | "pressure" | "stats"
@@ -76,10 +80,11 @@ type App struct {
 	// 我的（主从双栏，默认停留在本地设置，零预拉）
 	mineSection *ui.Signal[string] // "settings" | "favorites" | "history" | "stats" | "missav_account"
 
-	// 统一内容库状态
-	libTab    *ui.Signal[string] // "favorites" | "history"
-	libFilter *ui.Signal[string] // "all" | "novels" | "comics" | "literature" | "videos"
-	libVer    *ui.Signal[int]
+	// 统一内容库与片单同步版本号
+	libTab       *ui.Signal[string] // "favorites" | "history"
+	libFilter    *ui.Signal[string] // "all" | "novels" | "comics" | "literature" | "videos"
+	libVer       *ui.Signal[int]
+	playlistsVer *ui.Signal[int]
 
 	// 诗文状态
 	litQuery      *ui.Signal[string]
@@ -99,6 +104,9 @@ type App struct {
 	litChapterIdx    *ui.Signal[int]
 	litAuxTab        *ui.Signal[string] // "notes" | "translation" | "appreciation"
 	litFavSetVer     *ui.Signal[int]
+	litFavMeta       *ui.Signal[map[string]litFavSummary]
+	litFavMetaMu     sync.Mutex
+	litFavMetaBusy   map[string]bool
 	litPackStatus    *ui.Signal[contract.LiteraturePackStatus]
 	litPackErr       *ui.Signal[string]
 	litListMu        sync.Mutex
@@ -157,9 +165,15 @@ type App struct {
 	syncCancelMu     sync.Mutex
 	syncCancel       context.CancelFunc
 
-	// 阅读器与浏览页跨组件快捷键钩子（由当前活动页面注册）
-	keyHookMu sync.Mutex
-	keyHooks  map[string]func()
+	// 阅读器与浏览页跨组件快捷键钩子（按注册序号防旧页清理误删新页钩子）
+	keyHookMu  sync.Mutex
+	keyHookSeq uint64
+	keyHooks   map[string]keyHookEntry
+}
+
+type keyHookEntry struct {
+	id uint64
+	fn func()
 }
 
 // New 初始化 Missu 桌面端应用状态并从持久化 Store 载入初始偏好与离线文章。
@@ -189,6 +203,11 @@ func New(eng *engine.Engine, paths *platform.Paths, iconPNG []byte) *App {
 		initialTab = RouteExplore
 	}
 
+	initialRoute := Route{Kind: initialTab, Tab: initialTab}
+	router := ui.NewRouter(encodeRouteLocation(initialRoute))
+	router.Transition = ui.PageNone
+	router.MaxKeepAlive = 10
+
 	a := &App{
 		eng:         eng,
 		paths:       paths,
@@ -200,8 +219,10 @@ func New(eng *engine.Engine, paths *platform.Paths, iconPNG []byte) *App {
 		usageCategory: contract.UsageOther,
 		usageLastTick: time.Now(),
 
+		router:       router,
+		navHistory:   []Route{initialRoute},
+		navIdx:       0,
 		activeTab:    ui.NewSignal[RouteKind](initialTab),
-		routeStack:   ui.NewSignalFunc([]Route{{Kind: initialTab}}, routesEqual),
 		railExpanded: ui.NewSignal(true),
 		settings:     ui.NewSignal(settings),
 		systemLocale: ui.NewSignal(i18n.LangZhHans),
@@ -215,9 +236,10 @@ func New(eng *engine.Engine, paths *platform.Paths, iconPNG []byte) *App {
 
 		mineSection: ui.NewSignal("settings"),
 
-		libTab:    ui.NewSignal("favorites"),
-		libFilter: ui.NewSignal("all"),
-		libVer:    ui.NewSignal(0),
+		libTab:       ui.NewSignal("favorites"),
+		libFilter:    ui.NewSignal("all"),
+		libVer:       ui.NewSignal(0),
+		playlistsVer: ui.NewSignal(0),
 
 		litQuery:      ui.NewSignal(""),
 		litKind:       ui.NewSignal(contract.LiteratureKindAll),
@@ -236,6 +258,8 @@ func New(eng *engine.Engine, paths *platform.Paths, iconPNG []byte) *App {
 		litChapterIdx:    ui.NewSignal(0),
 		litAuxTab:        ui.NewSignal("notes"),
 		litFavSetVer:     ui.NewSignal(0),
+		litFavMeta:       ui.NewSignalFunc(map[string]litFavSummary{}, func(_, _ map[string]litFavSummary) bool { return false }),
+		litFavMetaBusy:   make(map[string]bool),
 		litPackStatus:    ui.NewSignal(contract.LiteraturePackStatus{CoreWorkCount: 10011, FullWorkCount: 167212}),
 		litPackErr:       ui.NewSignal(""),
 
@@ -280,8 +304,10 @@ func New(eng *engine.Engine, paths *platform.Paths, iconPNG []byte) *App {
 		syncMessage:      ui.NewSignal(""),
 		syncMessageIsErr: ui.NewSignal(false),
 
-		keyHooks: make(map[string]func()),
+		keyHooks: make(map[string]keyHookEntry),
 	}
+
+	a.initRouterHooks()
 
 	// 初始化本地离线数据（首页随机文章、使用统计、MissAV 账号缓存、诗文库状态、阅读器偏好）
 	a.loadInitialLocalState()
@@ -577,6 +603,9 @@ func (a *App) registerGlobalShortcuts() {
 	ui.Shortcut(ui.Cmd, ui.Key2, func() { a.switchTopTab(RouteExplore) })
 	ui.Shortcut(ui.Cmd, ui.Key3, func() { a.switchTopTab(RouteMine) })
 	ui.Shortcut(0, ui.KeyEscape, func() {
+		if c != nil && c.ShortcutRepeated() {
+			return
+		}
 		switch {
 		case a.confirmOpen.Peek():
 			a.confirmOpen.Set(false)
@@ -609,22 +638,31 @@ func (a *App) isImmersiveRoutePeek() bool {
 	return r.Kind == RouteNovelReader || r.Kind == RouteComicReader || (r.Kind == RouteVideoDetail && a.videoFullscreen.Peek())
 }
 
-func (a *App) setKeyHook(name string, fn func()) {
+func (a *App) setKeyHook(name string, fn func()) func() {
 	a.keyHookMu.Lock()
+	defer a.keyHookMu.Unlock()
 	if fn == nil {
 		delete(a.keyHooks, name)
-	} else {
-		a.keyHooks[name] = fn
+		return func() {}
 	}
-	a.keyHookMu.Unlock()
+	a.keyHookSeq++
+	id := a.keyHookSeq
+	a.keyHooks[name] = keyHookEntry{id: id, fn: fn}
+	return func() {
+		a.keyHookMu.Lock()
+		if cur, ok := a.keyHooks[name]; ok && cur.id == id {
+			delete(a.keyHooks, name)
+		}
+		a.keyHookMu.Unlock()
+	}
 }
 
 func (a *App) invokeKeyHook(name string) {
 	a.keyHookMu.Lock()
-	fn := a.keyHooks[name]
+	entry := a.keyHooks[name]
 	a.keyHookMu.Unlock()
-	if fn != nil {
-		fn()
+	if entry.fn != nil {
+		entry.fn()
 	}
 }
 
@@ -800,8 +838,10 @@ func (a *App) AttachWindow(win *mygo.Window) {
 }
 
 func (a *App) setVideoFullscreen(on bool) {
-	a.videoFullscreen.Set(on)
-	if w := a.Window(); w != nil && !w.IsDestroyed() {
+	if a.videoFullscreen.Peek() != on {
+		a.videoFullscreen.Set(on)
+	}
+	if w := a.Window(); w != nil && !w.IsDestroyed() && w.IsFullScreen() != on {
 		w.SetFullScreen(on)
 	}
 }
@@ -860,8 +900,96 @@ func (a *App) refreshUsageSummaryAsync() {
 	}()
 }
 
+type litFavSummary struct {
+	Title  string
+	Author string
+	Kind   contract.LiteratureKind
+}
+
+// ensureLitFavMetaLoaded 异步批量补齐已收藏诗文的标题/作者/体裁缓存，避免在 UI 渲染路径同步 N+1 查询 SQLite。
+func (a *App) ensureLitFavMetaLoaded(ids []string) {
+	if a.eng == nil || a.eng.Literature == nil || len(ids) == 0 {
+		return
+	}
+	cached := a.litFavMeta.Peek()
+	var missing []string
+	a.litFavMetaMu.Lock()
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+		if _, ok := cached[id]; ok {
+			continue
+		}
+		if a.litFavMetaBusy[id] {
+			continue
+		}
+		a.litFavMetaBusy[id] = true
+		missing = append(missing, id)
+	}
+	a.litFavMetaMu.Unlock()
+	if len(missing) == 0 {
+		return
+	}
+	go func(batch []string) {
+		resolved := make(map[string]litFavSummary, len(batch))
+		for _, id := range batch {
+			if w, err := a.eng.Literature.GetByID(context.Background(), id); err == nil && w != nil {
+				resolved[id] = litFavSummary{
+					Title:  w.Title,
+					Author: w.Author,
+					Kind:   w.Kind,
+				}
+			} else {
+				resolved[id] = litFavSummary{Title: id, Kind: contract.LiteratureKindPoem}
+			}
+		}
+		a.litFavMetaMu.Lock()
+		for _, id := range batch {
+			delete(a.litFavMetaBusy, id)
+		}
+		a.litFavMetaMu.Unlock()
+		a.postUI(func() {
+			cur := a.litFavMeta.Peek()
+			next := make(map[string]litFavSummary, len(cur)+len(resolved))
+			for k, v := range cur {
+				next[k] = v
+			}
+			for k, v := range resolved {
+				next[k] = v
+			}
+			a.litFavMeta.Set(next)
+		})
+	}(missing)
+}
+
+func (a *App) getNovelChapterDescending() bool {
+	if a.eng == nil || a.eng.Store == nil {
+		return false
+	}
+	if raw, ok, err := a.eng.Store.GetKV(store.NamespaceNovelSource, "chapter_descending"); err == nil && ok {
+		return raw == "1" || strings.EqualFold(raw, "true")
+	}
+	return false
+}
+
+func (a *App) setNovelChapterDescending(desc bool) {
+	if a.eng == nil || a.eng.Store == nil {
+		return
+	}
+	val := "0"
+	if desc {
+		val = "1"
+	}
+	_ = a.eng.Store.SetKV(store.NamespaceNovelSource, "chapter_descending", val)
+}
+
 func (a *App) bumpLibrary() {
 	a.libVer.Set(a.libVer.Peek() + 1)
+}
+
+func (a *App) bumpPlaylists() {
+	a.playlistsVer.Set(a.playlistsVer.Peek() + 1)
 }
 
 // clearRemoteSavedCache 清空已缓存的 MissAV 远端收藏（用于退出登录或账号切换）。
@@ -871,6 +999,7 @@ func (a *App) clearRemoteSavedCache() {
 	a.remoteSavedLoading.Set(false)
 	a.remoteSavedLoaded.Set(false)
 	a.remoteSavedErr.Set("")
+	a.bumpPlaylists()
 }
 
 // ensureRemoteSavedLoaded 在用户已登录 MissAV 且尚未拉取时按需加载第 1 页远端收藏。
@@ -899,7 +1028,7 @@ func (a *App) loadRemoteSavedPage(page int, reset bool) {
 	}
 
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel()
 		var res *contract.VideoList
 		err := a.eng.Missav.WithAuthRetry(ctx, func() error {

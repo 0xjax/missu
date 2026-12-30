@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"app.missu/core/pkg/contract"
 	"app.missu/desktop/internal/i18n"
@@ -71,12 +72,34 @@ func (a *App) renderLiteratureView() {
 		}
 	}
 
-	// 即时 FTS5 检索（监听 litQuery 变化并在后台线程查库，自动取消前次慢查询防竞态）
-	ui.Watch(a.litQuery.Get, func(q, prev string) {
-		if q != prev {
-			a.loadLiteraturePageAsync(true)
+	// FTS5 检索防抖（180ms，避免每次按键或输入法组合触发多余查库；回车 OnSubmit 仍立即执行）
+	c := ui.Current()
+	var cancelSearchDebounce func()
+	ui.OnCleanup(func() {
+		if cancelSearchDebounce != nil {
+			cancelSearchDebounce()
+			cancelSearchDebounce = nil
 		}
 	})
+	ui.Watch(a.litQuery.Get, func(q, prev string) {
+		if q == prev {
+			return
+		}
+		if cancelSearchDebounce != nil {
+			cancelSearchDebounce()
+			cancelSearchDebounce = nil
+		}
+		if c == nil {
+			a.loadLiteraturePageAsync(true)
+			return
+		}
+		cancelSearchDebounce = c.After(180*time.Millisecond, func() {
+			cancelSearchDebounce = nil
+			a.loadLiteraturePageAsync(true)
+		})
+	})
+
+	litListScroll := ui.NewScrollState()
 
 	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip)).Children(func() {
 		// 左侧检索与作品列表
@@ -228,38 +251,23 @@ func (a *App) renderLiteratureView() {
 										}),
 									)
 								})
-							}).EstimatedRowHeight(68).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6))
+							}).EstimatedRowHeight(68).NearEnd(10).EndReached(func(_ int) {
+								if a.litHasMore.Peek() && !a.litLoading.Peek() && a.litLoadMoreErr.Peek() == "" {
+									a.loadLiteraturePageAsync(false)
+								}
+							}).TrackScroll(litListScroll).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6))
 						})
 					})
 				})
-			})
 
-			// 底部加载更多 / 翻页内联错误重试（失败不抹除已加载作品）
-			ui.Show(func() bool { return a.litLoadMoreErr.Get() != "" }, func() {
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
-					ui.Text(a.litLoadMoreErr).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.Shrink(1))
-					renderTonalBtn(a.trBind("common_retry"), icons.Refresh(), func() {
-						a.loadLiteraturePageAsync(false)
-					}, s.Height(30), s.Padding(0, 10))
-				})
-			}, func() {
-				ui.Show(func() bool { return a.litHasMore.Get() }, func() {
-					ui.ButtonBase().Style(stTonalBtn, s.Width(s.Fill)).OnClick(func() {
-						if !a.litLoading.Peek() {
-							a.loadLiteraturePageAsync(false)
-						}
-					}).Children(func() {
-						ui.Show(a.litLoading, func() {
-							ui.Spinner().Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
-						})
-						ui.Text(func() string {
-							if a.litLoading.Get() {
-								return a.loadingText()
-							}
-							return a.tr("novel_next_page")
-						}).Style(s.FontSize(13), s.FontWeight(s.Medium))
-					})
-				})
+				// 触底续页 0-CLS 悬浮状态胶囊
+				a.renderAutoPageFooter(
+					a.litLoading.Get,
+					func() bool { return len(a.litItems.Get()) > 0 },
+					a.litLoadMoreErr.Get,
+					func() bool { return a.litError.Get() == "" },
+					func() { a.loadLiteraturePageAsync(false) },
+				)
 			})
 		})
 

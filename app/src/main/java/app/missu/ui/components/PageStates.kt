@@ -2,6 +2,7 @@
 
 package app.missu.ui.components
 
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.core.tween
@@ -43,6 +44,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.missu.R
 import app.missu.ui.common.LoadMoreState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
@@ -184,18 +187,21 @@ private val LoadMoreFooterHeight = 56.dp
 /**
  * 自动加载的提前量，单位是**格**。
  *
- * NOTE: 6 格 ≈ 两到三行（列表两列、目录三列），约半屏，对应 legacy 的
- * `onEndReachedThreshold={0.5}`。再大就会一进列表连着取好几页。
+ * NOTE: 列表末尾通常挂载 1 格 [LoadMoreFooter]（索引为 `total - 1`），实际最后一个内容项索引为
+ * `total - 2`。设阈值为 1 格即等价于「可视窗口最后一行的下一行（视口外）已无内容项，最后一个内容项
+ * 已进入视口」才触发下一页：
+ * - 首屏若不满一屏（最后一行数量不足或视口外无下一行），自动补载 1 页至视口外至少有下一行即停；
+ * - 只要视口外还有下一行内容，绝不提前偷跑多余页面。
  */
-private const val LoadMorePrefetchItems = 6
+private const val LoadMorePrefetchItems = 1
+
+/** 相邻两次自动翻页之间的最小冷却间隔（毫秒），防止快速连滚短时间内连续触碰源站限流。 */
+private const val LoadMoreCooldownMs = 1500L
 
 /**
- * 分页列表的脚注：加载中 / 没取到可重试 / 已经到底。
+ * 分页列表的脚注：加载中 / 没取到可重试 / 还有下一页（冷却中或兜底手动点击） / 已经到底。
  *
- * NOTE: 三个状态共用一个固定高度——以前加载时换成转圈、失败时冒出个按钮，高度不一样，
- * 列表底部会跳一下；固定以后换的只是中间那点内容。
- * NOTE: 重试用 `TextButton` 而不是 `FilledTonalButton`：脚注里的重试是低强调动作，
- * 一个实心按钮挂在内容末尾比内容本身还显眼。
+ * NOTE: 各状态共用固定高度，切态时列表底部不跳动。
  */
 @Composable
 fun LoadMoreFooter(
@@ -221,19 +227,17 @@ fun LoadMoreFooter(
                 Text(stringResource(R.string.common_load_failed))
             }
 
-            // LoadMoreState.Idle：什么都不放，等滚动触发。高度已经占住，所以不会跳。
+            // LoadMoreState.Idle：视口外无下一行时由 LoadMoreOnScroll 自动触发，保持安静占位避免闪烁。
         }
     }
 }
 
 /**
- * 滑到「只剩最后几格」时自动取下一页。
+ * 当视口外不再存在「可视窗口最后一行的下一行」（即最后一个内容项已进入视口）时自动取下一页，
+ * 并以 1.5s 冷却间隔防止高频翻页触发限流。
  *
- * NOTE: 以前是底部一个「加载更多」按钮。浏览类列表上它把连续的扫视切成一段段「申请下一屏」，
- * 每次都要求用户先注意到接缝、停手、瞄准；legacy 实现本来就是自动加载（`onEndReached` +
- * 0.5 阈值），这里只是把它恢复回来。
- * NOTE: 内容不满一屏时同一个条件天然成立，不用另写分支——旧按钮时代那会儿，列表只有两条时
- * 按钮就孤零零地摊在屏幕上等着被点。
+ * NOTE: 若首屏内容不足一屏（含最后一行未铺满），条件成立会自动补载 1 页，补至视口外有下一行即停；
+ * 不会再像旧阈值（6 格）那样在视口外已有 1–2 行时额外多拉一页。
  * WARNING: `enabled` 必须在 Loading / Failed 时为 false，否则失败之后用户每滚一下就是一次
  * 偷偷的重试，而界面还停在「失败了」的样子。
  */
@@ -246,22 +250,27 @@ fun LoadMoreOnScroll(
     val canLoad by rememberUpdatedState(enabled)
     val load by rememberUpdatedState(onLoadMore)
     LaunchedEffect(state) {
+        var lastTriggerAt = 0L
         snapshotFlow {
             val layout = state.layoutInfo
             layout.totalItemsCount to (layout.visibleItemsInfo.lastOrNull()?.index ?: -1)
         }
             .distinctUntilChanged()
-            .collect { (total, last) ->
-                // NOTE: `canLoad` 只在**发信号的那一刻**读一次，不参与信号本身。某一页没加进任何
-                // 内容时 total 不变、信号不重放，就不会在原地循环请求；Loading / Failed 期间它
-                // 自然是 false，所以既不会重入也不会失败后偷偷重试。
-                if (canLoad && total > 0 && total - 1 - last <= LoadMorePrefetchItems) load()
+            .collectLatest { (total, last) ->
+                if (!canLoad || total <= 0 || last < 0) return@collectLatest
+                if (total - 1 - last > LoadMorePrefetchItems) return@collectLatest
+                val now = SystemClock.elapsedRealtime()
+                val waitMs = if (lastTriggerAt > 0L) LoadMoreCooldownMs - (now - lastTriggerAt) else 0L
+                if (waitMs > 0L) delay(waitMs)
+                if (!canLoad) return@collectLatest
+                lastTriggerAt = SystemClock.elapsedRealtime()
+                load()
             }
     }
 }
 
 
-/** LazyColumn 与网格共用同一套末尾预取语义。 */
+/** LazyColumn 与网格共用同一套末尾判据与冷却防限流语义。 */
 @Composable
 fun LoadMoreOnScroll(
     state: LazyListState,
@@ -271,13 +280,21 @@ fun LoadMoreOnScroll(
     val canLoad by rememberUpdatedState(enabled)
     val load by rememberUpdatedState(onLoadMore)
     LaunchedEffect(state) {
+        var lastTriggerAt = 0L
         snapshotFlow {
             val layout = state.layoutInfo
             layout.totalItemsCount to (layout.visibleItemsInfo.lastOrNull()?.index ?: -1)
         }
             .distinctUntilChanged()
-            .collect { (total, last) ->
-                if (canLoad && total > 0 && total - 1 - last <= LoadMorePrefetchItems) load()
+            .collectLatest { (total, last) ->
+                if (!canLoad || total <= 0 || last < 0) return@collectLatest
+                if (total - 1 - last > LoadMorePrefetchItems) return@collectLatest
+                val now = SystemClock.elapsedRealtime()
+                val waitMs = if (lastTriggerAt > 0L) LoadMoreCooldownMs - (now - lastTriggerAt) else 0L
+                if (waitMs > 0L) delay(waitMs)
+                if (!canLoad) return@collectLatest
+                lastTriggerAt = SystemClock.elapsedRealtime()
+                load()
             }
     }
 }

@@ -71,17 +71,21 @@ func (a *App) missavSectionLabelLang(lang, id string) string {
 }
 
 func (a *App) videoCategoryTitle(cat contract.VideoCategory) string {
+	return a.videoCategoryTitleLang(a.currentLang(), cat)
+}
+
+func (a *App) videoCategoryTitleLang(lang string, cat contract.VideoCategory) string {
 	switch cat {
 	case contract.VideoCategoryMoviesTV:
-		return a.tr("video_category_movies_tv")
+		return a.trLang(lang, "video_category_movies_tv")
 	case contract.VideoCategoryAnime:
-		return a.tr("video_category_anime")
+		return a.trLang(lang, "video_category_anime")
 	case contract.VideoCategoryDocumentaryOpen:
-		return a.tr("video_category_documentary")
+		return a.trLang(lang, "video_category_documentary")
 	case contract.VideoCategoryAdult:
-		return a.tr("video_category_adult")
+		return a.trLang(lang, "video_category_adult")
 	default:
-		return a.tr("nav_videos")
+		return a.trLang(lang, "nav_videos")
 	}
 }
 
@@ -287,14 +291,14 @@ func missavCurrentPath(sec, customPath string, inSearch bool, q string) string {
 }
 
 // renderVideoBrowseView 渲染独立全屏二级多源影片浏览页（顶栏选源 + L4 分类条 + 搜索/标签 + Tune 筛选 + 虚拟化 GridView）。
-func (a *App) renderVideoBrowseView(cat contract.VideoCategory) {
+func (a *App) renderVideoBrowseView(curRoute Route) {
+	cat := contract.VideoCategory(curRoute.Category)
 	sources := contract.VideoSourcesForCategory(cat)
 	if len(sources) == 0 {
 		renderEmptyState(icons.Movie(), a.trBind("list_empty_title"), nil, nil, nil)
 		return
 	}
 
-	curRoute := a.peekCurrentRoute()
 	initSource := sources[0].ID
 	if a.eng != nil && a.eng.Store != nil {
 		if saved, err := a.eng.Store.GetVideoSource(cat); err == nil && saved != "" {
@@ -470,6 +474,56 @@ func (a *App) renderVideoBrowseView(cat contract.VideoCategory) {
 	})
 
 	var loadPage func(page int, reset bool)
+	var videoPager *scrollAutoPager
+	var dirPager *scrollAutoPager
+
+	isDirMode := func() bool {
+		if sourceSig.Get() != contract.VideoSourceMissAV || searchActive.Get() {
+			return false
+		}
+		sec := missavSection.Get()
+		return sec == "actresses" || sec == "genres" || sec == "makers"
+	}
+	isChanMode := func() bool {
+		return sourceSig.Get() == contract.VideoSourceMissAV && !searchActive.Get() && missavSection.Get() == "channels"
+	}
+
+	videoMetricsMemo := ui.NewMemo(func() gridMetrics {
+		return calcVideoGridMetrics(
+			a.contentWidth(22),
+			a.settings.Get().SingleColumnVideos,
+			cardAspect.Get() == contract.AspectPoster2x3,
+			false,
+		)
+	})
+
+	videoPager = newScrollAutoPager(autoPagerOptions{
+		RowHeight: func() float32 { return videoMetricsMemo.Get().CellH },
+		CanLoadMore: func() bool {
+			return nextPage.Get() > 0 && !searchAllSources.Get() && errMsg.Get() == "" && loadMoreErr.Get() == "" && !isDirMode() && !isChanMode()
+		},
+		IsLoading: loading.Get,
+		ItemCount: func() int { return len(items.Get()) },
+		OnLoadMore: func() {
+			if np := nextPage.Peek(); np > 0 && !loading.Peek() {
+				loadPage(np, false)
+			}
+		},
+	})
+	dirPager = newScrollAutoPager(autoPagerOptions{
+		ThresholdPx: 78,
+		CanLoadMore: func() bool {
+			return nextPage.Get() > 0 && !searchAllSources.Get() && errMsg.Get() == "" && loadMoreErr.Get() == "" && isDirMode()
+		},
+		IsLoading: loading.Get,
+		ItemCount: func() int { return len(dirItems.Get()) },
+		OnLoadMore: func() {
+			if np := nextPage.Peek(); np > 0 && !loading.Peek() {
+				loadPage(np, false)
+			}
+		},
+	})
+
 	loadPage = func(page int, reset bool) {
 		if a.eng == nil {
 			return
@@ -477,6 +531,8 @@ func (a *App) renderVideoBrowseView(cat contract.VideoCategory) {
 		var reqCtx context.Context
 		if reset {
 			reqCtx = beginRequest()
+			videoPager.Reset()
+			dirPager.Reset()
 		} else {
 			reqCtx = rootCtx
 		}
@@ -732,9 +788,11 @@ func (a *App) renderVideoBrowseView(cat contract.VideoCategory) {
 				Label(a.trBind("video_meta_source")).
 				Style(s.Width(176), s.Height(36))
 
-			ui.TextInput(searchDraft).
-				Placeholder(a.trBind("search_placeholder")).
-				OnSubmit(func() {
+			a.renderSearchFieldWithHistory(
+				searchDraft,
+				a.trBind("search_placeholder"),
+				recentSearches,
+				func() {
 					q := strings.TrimSpace(searchDraft.Peek())
 					inSearch := q != ""
 					if inSearch {
@@ -748,8 +806,26 @@ func (a *App) renderVideoBrowseView(cat contract.VideoCategory) {
 						sourceFilters.Set(loadSavedVideoFilters(sourceSig.Peek(), inSearch, false))
 					}
 					loadPage(1, true)
-				}).
-				Style(stInput, s.Grow(1), s.MinWidth(180))
+				},
+				func(kw string) {
+					searchDraft.Set(kw)
+					recordVideoSearch(kw)
+					activeTag.Set("")
+					searchActive.Set(true)
+					if sourceSig.Peek() == contract.VideoSourceMissAV {
+						restoreMissavQuery()
+					} else {
+						sourceFilters.Set(loadSavedVideoFilters(sourceSig.Peek(), true, false))
+					}
+					loadPage(1, true)
+				},
+				func() {
+					if a.eng != nil && a.eng.Store != nil {
+						_ = a.eng.Store.ClearSearchHistory("video")
+					}
+					recentSearches.Set(nil)
+				},
+			)
 
 			ui.Show(func() bool { return searchActive.Get() }, func() {
 				renderSegmentTab(
@@ -817,27 +893,6 @@ func (a *App) renderVideoBrowseView(cat contract.VideoCategory) {
 			)
 		})
 
-		// 1a. 最近搜索历史条（仅在未处于搜索结果页时安静呈现，支持一键重搜与清空）
-		ui.Show(func() bool { return !searchActive.Get() && len(recentSearches.Get()) > 0 }, func() {
-			a.renderRecentSearchesBar(recentSearches, func(kw string) {
-				searchDraft.Set(kw)
-				recordVideoSearch(kw)
-				activeTag.Set("")
-				searchActive.Set(true)
-				if sourceSig.Peek() == contract.VideoSourceMissAV {
-					restoreMissavQuery()
-				} else {
-					sourceFilters.Set(loadSavedVideoFilters(sourceSig.Peek(), true, false))
-				}
-				loadPage(1, true)
-			}, func() {
-				if a.eng != nil && a.eng.Store != nil {
-					_ = a.eng.Store.ClearSearchHistory("video")
-				}
-				recentSearches.Set(nil)
-			})
-		})
-
 		// 1b. 非 MissAV 源标签检索条（可退出返回常规浏览）
 		ui.Show(func() bool { return strings.TrimSpace(activeTag.Get()) != "" && sourceSig.Get() != contract.VideoSourceMissAV }, func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
@@ -895,20 +950,20 @@ func (a *App) renderVideoBrowseView(cat contract.VideoCategory) {
 			})
 		})
 
-		// 2. L4 单行主分类 / 目录条（无 1px 边框 Chip 墙，100% 本地化）
+		// 2. L4 固定单行横向可滚主分类 / 目录条（固定 34px 槽位消除切源 CLS，杜绝折行 Chip 墙）
 		ui.Show(func() bool { return !searchAllSources.Get() }, func() {
-			ui.Show(func() bool { return sourceSig.Get() == contract.VideoSourceMissAV }, func() {
-				sections := []string{
-					"hot",
-					"release",
-					"new",
-					"uncensored",
-					"actresses",
-					"genres",
-					"makers",
-					"channels",
-				}
-				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(4)).Children(func() {
+			ui.Row().Style(stHorizontalStrip).Children(func() {
+				ui.Show(func() bool { return sourceSig.Get() == contract.VideoSourceMissAV }, func() {
+					sections := []string{
+						"hot",
+						"release",
+						"new",
+						"uncensored",
+						"actresses",
+						"genres",
+						"makers",
+						"channels",
+					}
 					for _, secID := range sections {
 						secID := secID
 						renderSegmentTab(
@@ -923,23 +978,21 @@ func (a *App) renderVideoBrowseView(cat contract.VideoCategory) {
 							},
 						)
 					}
-				})
-			}, func() {
-				// 非 MissAV 源：展示主筛选组（Primary 或第 0 组）
-				ui.DynamicOn(func() int { return len(filterGroups.Get()) }, func(n int) {
-					if n == 0 {
-						return
-					}
-					groups := filterGroups.Peek()
-					primary := groups[0]
-					for _, g := range groups {
-						if g.Primary {
-							primary = g
-							break
+				}, func() {
+					// 非 MissAV 源：展示主筛选组（Primary 或第 0 组），外层 34px 槽位始终占位避免切源 CLS
+					ui.DynamicOn(func() int { return len(filterGroups.Get()) }, func(n int) {
+						if n == 0 {
+							return
 						}
-					}
-					src := sourceSig.Peek()
-					ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(4)).Children(func() {
+						groups := filterGroups.Peek()
+						primary := groups[0]
+						for _, g := range groups {
+							if g.Primary {
+								primary = g
+								break
+							}
+						}
+						src := sourceSig.Peek()
 						for _, opt := range primary.Options {
 							opt := opt
 							renderSegmentTab(
@@ -1125,21 +1178,25 @@ func (a *App) renderVideoBrowseView(cat contract.VideoCategory) {
 											ui.Text(initial).Style(s.FontSize(15), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent))
 										})
 									}
-									ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-										ui.Text(item.Name).Style(s.FontSize(13.5), s.FontWeight(s.Semibold), s.SingleLine(true))
-										var meta []string
-										if strings.TrimSpace(item.CountText) != "" {
-											meta = append(meta, item.CountText)
-										}
-										if strings.TrimSpace(item.DebutText) != "" {
-											meta = append(meta, item.DebutText)
-										}
-										if len(meta) > 0 {
-											ui.Text(strings.Join(meta, " · ")).Style(stMuted, s.SingleLine(true))
-										}
-									})
+										ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+											if missavSection.Peek() == "actresses" {
+												ui.Text(item.Name).Tooltip(item.Name).Style(s.Width(s.Fill), s.FontSize(13.5), s.FontWeight(s.Semibold), s.SingleLine(true))
+											} else {
+												ui.Text(item.Name).Tooltip(item.Name).Style(s.Width(s.Fill), s.FontSize(13.5), s.FontWeight(s.Semibold), s.LineHeight(1.3), s.MaxLines(2))
+											}
+											var meta []string
+											if strings.TrimSpace(item.CountText) != "" {
+												meta = append(meta, item.CountText)
+											}
+											if strings.TrimSpace(item.DebutText) != "" {
+												meta = append(meta, item.DebutText)
+											}
+											if len(meta) > 0 {
+												ui.Text(strings.Join(meta, " · ")).Style(stMuted, s.Width(s.Fill), s.SingleLine(true))
+											}
+										})
 								})
-							}).CellSize(214, 78).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(10))
+							}).CellSize(214, 78).TrackScroll(dirPager.ScrollState()).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(10))
 						})
 					}, func() {
 						ui.Show(isChan, func() {
@@ -1177,21 +1234,10 @@ func (a *App) renderVideoBrowseView(cat contract.VideoCategory) {
 								ui.Show(func() bool { return len(items.Get()) == 0 }, func() {
 									renderEmptyState(icons.Movie(), a.trBind("list_empty_title"), nil, a.trBind("common_retry"), func() { loadPage(1, true) })
 								}, func() {
-									layoutKey := func() string {
-										return fmt.Sprintf("%v|%s", a.settings.Get().SingleColumnVideos, cardAspect.Get())
-									}
-									ui.DynamicOn(layoutKey, func(_ string) {
-										single := a.settings.Peek().SingleColumnVideos
-										poster := cardAspect.Peek() == contract.AspectPoster2x3
-										minW, cellH, coverH := float32(240), float32(224), float32(128)
-										if poster && !single {
-											minW, cellH, coverH = 172, 286, 212
-										} else if single {
-											minW, cellH, coverH = 520, 268, 178
-										}
+									ui.DynamicOn(videoMetricsMemo.Get, func(m gridMetrics) {
 										ui.GridView(items, func(v videoBrowseItem) string { return v.Key }, func(v videoBrowseItem, _ ui.ListRow) {
-											a.renderVideoCardTileWithHeight(v, 0, coverH)
-										}).CellSize(minW, cellH).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12))
+											a.renderVideoCardTileWithHeight(v, 0, m.CoverH)
+										}).CellSize(m.MinW, m.CellH).TrackScroll(videoPager.ScrollState()).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12))
 									})
 								})
 							})
@@ -1199,52 +1245,26 @@ func (a *App) renderVideoBrowseView(cat contract.VideoCategory) {
 					})
 				})
 			})
-		})
 
-		// 4. 分页加载更多 / 翻页内联错误重试（错误态或空列表下永不残留下一页按钮）
-		ui.Show(func() bool { return loadMoreErr.Get() != "" && errMsg.Get() == "" && !searchAllSources.Get() }, func() {
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
-				ui.Text(loadMoreErr).Style(s.FontSize(12.5), s.TextColor(s.Palette.Danger))
-				renderTonalBtn(a.trBind("common_retry"), icons.Refresh(), func() {
+			// 4. 触底翻页 0-CLS 悬浮状态胶囊（覆于网格底端中央，不推挤列表高度）
+			a.renderAutoPageFooter(
+				loading.Get,
+				func() bool {
+					if isDirMode() {
+						return len(dirItems.Get()) > 0
+					}
+					return len(items.Get()) > 0
+				},
+				loadMoreErr.Get,
+				func() bool { return errMsg.Get() == "" && !searchAllSources.Get() && !isChanMode() },
+				func() {
+					videoPager.ResetAttempt()
+					dirPager.ResetAttempt()
 					if np := nextPage.Peek(); np > 0 && !loading.Peek() {
 						loadPage(np, false)
 					}
-				}, s.Height(32))
-			})
-		}, func() {
-			ui.Show(func() bool {
-				if nextPage.Get() <= 0 || searchAllSources.Get() || errMsg.Get() != "" {
-					return false
-				}
-				if sourceSig.Get() == contract.VideoSourceMissAV && !searchActive.Get() {
-					sec := missavSection.Get()
-					if sec == "channels" {
-						return false
-					}
-					if sec == "actresses" || sec == "genres" || sec == "makers" {
-						return len(dirItems.Get()) > 0
-					}
-				}
-				return len(items.Get()) > 0
-			}, func() {
-				ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
-					ui.ButtonBase().Style(stTonalBtn).OnClick(func() {
-						if np := nextPage.Peek(); np > 0 && !loading.Peek() {
-							loadPage(np, false)
-						}
-					}).Children(func() {
-						ui.Show(loading, func() {
-							ui.Spinner().Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
-						})
-						ui.Text(func() string {
-							if loading.Get() {
-								return a.loadingText()
-							}
-							return fmt.Sprintf("%s (%d)", a.tr("novel_next_page"), nextPage.Get())
-						}).Style(s.FontSize(13), s.FontWeight(s.Medium))
-					})
-				})
-			})
+				},
+			)
 		})
 	})
 
@@ -1566,16 +1586,36 @@ func dedupDirectoryItems(prev, incoming []contract.DirectoryItem) []contract.Dir
 }
 
 func (a *App) renderVideoCardTile(v videoBrowseItem, fixedW float32) {
-	a.renderVideoCardTileWithHeight(v, fixedW, 124)
+	a.renderVideoCardTileWithHeight(v, fixedW, 128)
 }
 
 func (a *App) renderVideoCardTileWithHeight(v videoBrowseItem, fixedW, coverH float32) {
-	style := s.Of(stInteractiveCard, s.Padding(8), s.Gap(6), s.Radius(12), s.Overflow(s.Clip))
+	style := stMediaCard
 	if fixedW > 0 {
 		style = s.Of(style, s.Width(fixedW))
 	} else {
 		style = s.Of(style, s.Width(s.Fill), s.Height(s.Fill))
 	}
+
+	// 对齐移动端 VideoGridCard.kt / VideoCategoryBrowseScreen.kt：语义角标压封面左下、时长压封面右下。
+	ov := coverOverlaySpec{}
+	primaryBadge := firstVideoBadge(v.Badge)
+	dur := strings.TrimSpace(v.Duration)
+	if v.SourceID == contract.VideoSourceMissAV {
+		if primaryBadge != "" {
+			ov.BottomLeftBadge = primaryBadge
+			ov.BottomLeftBg = videoBadgeBgColor(primaryBadge)
+		}
+		ov.BottomRightBadge = dur
+	} else if dur != "" && primaryBadge != "" {
+		ov.BottomLeftBadge = primaryBadge
+		ov.BottomRightBadge = dur
+	} else if dur != "" {
+		ov.BottomRightBadge = dur
+	} else if primaryBadge != "" {
+		ov.BottomRightBadge = primaryBadge
+	}
+
 	ui.Column().Style(style).OnClick(func() {
 		a.pushRoute(Route{
 			Kind:     RouteVideoDetail,
@@ -1588,20 +1628,17 @@ func (a *App) renderVideoCardTileWithHeight(v videoBrowseItem, fixedW, coverH fl
 		if v.CoverURL != "" && a.eng != nil {
 			proxyURL = a.eng.ImageProxyURL(v.CoverURL, v.CoverReferer, string(v.SourceID))
 		}
-		a.renderCoverBitmap(proxyURL, 384, 0, coverH, icons.Movie())
+		a.renderCoverWithOverlays(proxyURL, 384, 0, coverH, icons.Movie(), ov)
 
-		ui.Text(v.Title).Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(s.Palette.Text), s.LineHeight(1.3), s.MaxHeight(34), s.Overflow(s.Clip))
+		ui.Text(v.Title).Tooltip(v.Title).Style(
+			s.Width(s.Fill), s.MinWidth(0),
+			s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(s.Palette.Text),
+			s.LineHeight(1.35), s.MaxLines(2),
+		)
 
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(6)).Children(func() {
-			if v.Badge != "" {
-				ui.Text(v.Badge).Style(stBadge, s.SingleLine(true))
-			} else if v.Subtitle != "" {
-				ui.Text(v.Subtitle).Style(stMuted, s.SingleLine(true))
-			}
-			if v.Duration != "" {
-				ui.Text(v.Duration).Style(stMuted, s.Shrink(0))
-			}
-		})
+		if sub := strings.TrimSpace(v.Subtitle); sub != "" {
+			ui.Text(sub).Tooltip(sub).Style(stMuted, s.Width(s.Fill), s.FontSize(11.5), s.SingleLine(true))
+		}
 	})
 }
 

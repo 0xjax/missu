@@ -5,6 +5,7 @@
     <string name="common_load_failed">読み込みに失敗、再試行</string>
     <string name="common_load_end">これ以上ありません</string>
     <string name="common_back">戻る</string>
+    <string name="common_forward">進む</string>
     <string name="common_cancel">キャンセル</string>
     <string name="common_done">完了</string>
     <string name="common_clear">クリア</string>
@@ -468,6 +469,7 @@
     <string name="shortcut_reader_chapters">前の話 / 次の話</string>
     <string name="shortcut_reader_esc">メニュー非表示 / 終了</string>
     <string name="shortcut_help">このガイドを表示</string>
+    <string name="shortcut_nav_history">履歴を戻る / 進む</string>
 
     <!-- 探索トップ -->
     <string name="explore_subtitle">一覧や表紙は開いたときだけ読み込みます。</string>

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"strings"
 	"time"
@@ -96,6 +97,40 @@ var (
 		s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(s.Palette.SurfaceHover)),
 		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+	)
+
+	// 轻量无静态边框的封面网格卡（对齐移动端通透视觉：无 1px 静态灰框，仅 Hover/Pressed 柔和提亮）。
+	stMediaCard = s.Of(
+		s.Padding(6),
+		s.Gap(6),
+		s.Radius(12),
+		s.Background(s.Transparent),
+		s.BorderWidth(0),
+		s.Cursor(s.CursorPointer),
+		s.Overflow(s.Clip),
+		s.Hover(s.Background(s.Palette.SurfaceHover)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+	)
+
+	// 单行横向可滚胶囊条（用于 L4 主分类条与来源筛选条，固定高度杜绝折行 Chip 墙与 0→1→2 行 CLS）。
+	stHorizontalStrip = s.Of(
+		s.Width(s.Fill),
+		s.Height(34),
+		s.Direction(s.Horizontal),
+		s.Align(s.Center),
+		s.Gap(4),
+		s.Overflow(s.ScrollX),
+		s.Shrink(0),
+	)
+
+	stHorizontalSubStrip = s.Of(
+		s.Width(s.Fill),
+		s.Height(30),
+		s.Direction(s.Horizontal),
+		s.Align(s.Center),
+		s.Gap(4),
+		s.Overflow(s.ScrollX),
+		s.Shrink(0),
 	)
 
 	stGroupSurface = s.Of(
@@ -208,6 +243,7 @@ var (
 		s.Shrink(0),
 		s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
 		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+		s.Disabled(s.Opacity(0.36), s.Cursor(s.CursorDefault)),
 	)
 
 	// 黑色媒体挡板上的无边框纯白图标按钮（视频播放器 / 漫画阅读器专用）。
@@ -372,21 +408,187 @@ func colorSourceSwatch(cs theme.ColorSource) s.Color {
 	return s.Hex(p.SwatchHex)
 }
 
-// renderRecentSearchesBar 渲染最近搜索历史胶囊条（含一键重搜与清空按钮）。
-func (a *App) renderRecentSearchesBar(recent *ui.Signal[[]string], onPick func(kw string), onClear func()) {
-	ui.Show(func() bool { return len(recent.Get()) > 0 }, func() {
-		ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Align(s.Center), s.Gap(6)).Children(func() {
-			ui.Text(a.trBind("search_recent")).Style(stMuted, s.FontSize(12), s.Shrink(0))
-			ui.For(recent, func(kw string) string { return kw }, func(kw string) {
-				word := kw
-				renderTonalOption(word, nil, func() { onPick(word) }, s.Height(26), s.Padding(0, 10))
-			})
+// gridMetrics 描述当前可用宽度下网格的自适应列数与严格比例封面/格子高度。
+type gridMetrics struct {
+	Cols   int
+	MinW   float32
+	CoverH float32
+	CellH  float32
+}
+
+// contentWidth 返回扣除左侧导航轨、页面左右内边距与滚动条余量后的当前内容区可用宽度（响应式）。
+func (a *App) contentWidth(horizontalPadding float32) float32 {
+	c := ui.Current()
+	winW := float32(1280)
+	if c != nil {
+		if w := c.Size().Get().Width; w > 0 {
+			winW = w
+		}
+	}
+	railW := float32(68)
+	if a.railExpanded.Get() {
+		railW = 200
+	}
+	avail := winW - railW - horizontalPadding*2 - 14
+	if avail < 320 {
+		avail = 320
+	}
+	return avail
+}
+
+// calcVideoGridMetrics 按实际可用宽度计算 16:9（或 2:3 海报）影片网格指标：
+// - 大卡片档按 minW=360 自适应（宽屏 3~4 列、中窗 2 列、窄窗 1 列），告别强行 2 列与 3.3:1 压扁封面；
+// - 标准档按 minW=240 自适应（窄窗 2~3 列、中窗 4 列、宽屏 5~6 列）；
+// - 封面高度按实际列宽精确计算 16:9 / 2:3 并以 16px 阶梯量化，防止拖拉窗口频繁重建。
+func calcVideoGridMetrics(availW float32, single, poster, compactFooter bool) gridMetrics {
+	const (
+		gap      float32 = 12
+		cardPadX float32 = 6
+		cardPadY float32 = 6
+	)
+	targetMinW := float32(240)
+	aspectW, aspectH := float32(16), float32(9)
+	maxCoverH := float32(304)
+	if poster && !single {
+		targetMinW = 176
+		aspectW, aspectH = 2, 3
+		maxCoverH = 272
+	} else if single {
+		targetMinW = 360
+	}
+
+	cols := max(1, int(math.Floor(float64((availW+gap)/(targetMinW+gap)))))
+	cellW := (availW - float32(cols-1)*gap) / float32(cols)
+	coverW := cellW - cardPadX*2
+	if coverW < 80 {
+		coverW = 80
+	}
+	rawCoverH := coverW * aspectH / aspectW
+	if rawCoverH > maxCoverH {
+		rawCoverH = maxCoverH
+	}
+	coverH := float32(math.Round(float64(rawCoverH)/16.0)) * 16
+	if coverH < 96 {
+		coverH = 96
+	}
+	footerH := float32(62) // gap(6) + 2行标题(~36) + 副标题/底留白(20)
+	if compactFooter {
+		footerH = 46 // 无副标题（如片单视频卡）
+	}
+	return gridMetrics{
+		Cols:   cols,
+		MinW:   targetMinW,
+		CoverH: coverH,
+		CellH:  coverH + cardPadY*2 + footerH,
+	}
+}
+
+// calcPosterGridMetrics 按实际可用宽度与列数密度（2 舒适 / 3 紧凑）计算漫画/小说竖版海报网格指标。
+func calcPosterGridMetrics(availW float32, colsPref int) gridMetrics {
+	const (
+		gap      float32 = 12
+		cardPadX float32 = 6
+		cardPadY float32 = 6
+	)
+	targetMinW := float32(172)
+	maxCoverH := float32(240)
+	if colsPref == 2 {
+		targetMinW = 228
+		maxCoverH = 272
+	}
+	cols := max(1, int(math.Floor(float64((availW+gap)/(targetMinW+gap)))))
+	cellW := (availW - float32(cols-1)*gap) / float32(cols)
+	coverW := cellW - cardPadX*2
+	if coverW < 80 {
+		coverW = 80
+	}
+	rawCoverH := coverW * 1.42
+	if rawCoverH > maxCoverH {
+		rawCoverH = maxCoverH
+	}
+	coverH := float32(math.Round(float64(rawCoverH)/16.0)) * 16
+	if coverH < 144 {
+		coverH = 144
+	}
+	return gridMetrics{
+		Cols:   cols,
+		MinW:   targetMinW,
+		CoverH: coverH,
+		CellH:  coverH + cardPadY*2 + 64,
+	}
+}
+
+// renderSearchFieldWithHistory 渲染带框内清空/Esc 键与聚焦历史 Popover 的原生搜索框（零常态占位、零 CLS）。
+func (a *App) renderSearchFieldWithHistory(
+	draft *ui.Signal[string],
+	placeholder func() string,
+	recent *ui.Signal[[]string],
+	onSubmit func(),
+	onPick func(kw string),
+	onClearHistory func(),
+) {
+	popOpen := ui.NewSignal(false)
+	var fieldEl ui.Element
+
+	field := ui.SearchField(draft).
+		Placeholder(placeholder).
+		OnChange(func() {
+			// 输入非空关键词时安静收起历史浮层，清空回空串且有历史时重新展示
+			if strings.TrimSpace(draft.Peek()) != "" {
+				popOpen.Set(false)
+			} else if len(recent.Peek()) > 0 {
+				popOpen.Set(true)
+			}
+		}).
+		OnSubmit(func() {
+			popOpen.Set(false)
+			if onSubmit != nil {
+				onSubmit()
+			}
+		})
+	// NOTE: 必须显式保留左右内边距（左 32px 避让放大镜图标、右 28px 避让清除按钮），防止被 stInput 的 Padding(0, 14) 覆盖导致文字重叠。
+	field.Style(stInput, s.Padding(0, 28, 0, 32), s.Grow(1), s.MinWidth(180)).
+		OnFocus(func(focused bool) {
+			if focused && strings.TrimSpace(draft.Peek()) == "" && len(recent.Peek()) > 0 {
+				popOpen.Set(true)
+			}
+		}).
+		OnClick(func() {
+			if strings.TrimSpace(draft.Peek()) == "" && len(recent.Peek()) > 0 {
+				popOpen.Set(true)
+			}
+		}).
+		Ref(&fieldEl)
+
+	ui.Popover(fieldEl, popOpen, func(panel ui.Element) {
+		panel.Style(
+			stModalPanel,
+			s.Width(480), s.MaxWidth(s.Percent(90)), s.Padding(12, 14), s.Gap(10), s.Radius(14),
+		)
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
+			ui.Text(a.trBind("search_recent")).Style(stSectionTitle)
 			renderIconBtn(
 				icons.Delete(), 15,
 				a.trBind("common_clear"), a.trBind("common_clear"),
-				onClear,
+				func() {
+					popOpen.Set(false)
+					if onClearHistory != nil {
+						onClearHistory()
+					}
+				},
 				s.Width(26), s.Height(26),
 			)
+		})
+		ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
+			ui.For(recent, func(kw string) string { return kw }, func(kw string) {
+				word := kw
+				renderTonalOption(word, nil, func() {
+					popOpen.Set(false)
+					if onPick != nil {
+						onPick(word)
+					}
+				}, s.Height(28), s.Padding(0, 10))
+			})
 		})
 	})
 }
@@ -830,9 +1032,50 @@ func renderLoadingState(label func() string) {
 	})
 }
 
+// coverOverlaySpec 定义封面容器上的绝对定位叠层（对齐 Android VideoGridCard / CoverCornerBadge / UnifiedLibraryScreen）。
+type coverOverlaySpec struct {
+	TopLeftBadge     func() string
+	TopLeftShow      func() bool // 可选响应式显隐控制，nil 表示只要 TopLeftBadge 非 nil 即显示
+	BottomLeftBadge  string
+	BottomLeftBg     s.Color // 零值默认使用深灰半透明胶囊
+	BottomRightBadge string
+	Progress         float64 // 0..1，>0 时在封面底部贴边绘制细播放进度条
+}
+
+// videoBadgeBgColor 按移动端 VideoGridCard.kt 语义分色（字幕红 / 无码蓝 / 其他深灰）。
+func videoBadgeBgColor(label string) s.Color {
+	low := strings.ToLower(strings.TrimSpace(label))
+	switch {
+	case strings.Contains(low, "字幕") || strings.Contains(low, "subtitle"):
+		return s.RGBA(153, 27, 27, 0.88)
+	case strings.Contains(low, "碼") || strings.Contains(low, "码") || strings.Contains(low, "uncensored"):
+		return s.RGBA(30, 64, 175, 0.88)
+	default:
+		return s.RGBA(31, 41, 55, 0.88)
+	}
+}
+
+// firstVideoBadge 取卡片主语义角标（对齐移动端 video.badges.firstOrNull()，避免拼接过长遮挡时长）。
+func firstVideoBadge(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	if idx := strings.Index(trimmed, " · "); idx >= 0 {
+		trimmed = strings.TrimSpace(trimmed[:idx])
+	}
+	return trimmed
+}
+
 // renderCoverBitmap 使用共享 media.Loader 异步加载经 core-go 代理的封面位图，
 // 卸载时自动取消未完成请求，保证不在视图体或后台线程直接读写信号。
 func (a *App) renderCoverBitmap(proxyURL string, maxSide int, width, height float32, fallbackIcon *ui.SVG) {
+	a.renderCoverWithOverlays(proxyURL, maxSide, width, height, fallbackIcon, coverOverlaySpec{})
+}
+
+// renderCoverWithOverlays 在封面容器内按需叠放左上角介质微标、左下角语义角标、右下角时长/状态胶囊与底部进度条，
+// 彻底避免卡片底部文字区拥挤或长标题溢出遮盖时长。
+func (a *App) renderCoverWithOverlays(proxyURL string, maxSide int, width, height float32, fallbackIcon *ui.SVG, ov coverOverlaySpec) {
 	c := ui.Current()
 	bmpSig := ui.NewSignal[*ui.Bitmap](nil)
 
@@ -870,6 +1113,14 @@ func (a *App) renderCoverBitmap(proxyURL string, maxSide int, width, height floa
 		boxStyle = s.Of(boxStyle, s.Height(height))
 	}
 
+	bottomLeft := strings.TrimSpace(ov.BottomLeftBadge)
+	bottomRight := strings.TrimSpace(ov.BottomRightBadge)
+	hasProgress := ov.Progress > 0
+	prog := ov.Progress
+	if prog > 1 {
+		prog = 1
+	}
+
 	ui.Box().Style(boxStyle).Children(func() {
 		ui.Show(func() bool { return bmpSig.Get() != nil }, func() {
 			ui.Image(func() ui.ImageSource { return bmpSig.Get() }).
@@ -880,6 +1131,78 @@ func (a *App) renderCoverBitmap(proxyURL string, maxSide int, width, height floa
 				ui.Icon(fallbackIcon).Style(s.Width(28), s.Height(28), s.TextColor(s.Palette.TextMuted))
 			}
 		})
+
+		if ov.TopLeftBadge != nil {
+			renderTopLeft := func() {
+				ui.Text(ov.TopLeftBadge).Style(
+					s.Position(s.Absolute), s.Top(6), s.Left(6),
+					s.Padding(2, 6), s.Radius(6),
+					s.Background(s.RGBA(0, 0, 0, 0.62)),
+					s.TextColor(s.Hex("#FFFFFF")),
+					s.FontSize(10.5), s.FontWeight(s.Medium),
+					s.SingleLine(true),
+				)
+			}
+			if ov.TopLeftShow != nil {
+				ui.Show(ov.TopLeftShow, renderTopLeft)
+			} else {
+				renderTopLeft()
+			}
+		}
+
+		if bottomLeft != "" || bottomRight != "" {
+			// 底部柔和暗化垫层，保证亮色封面上角标与时长清晰可读
+			ui.Box().Style(
+				s.Position(s.Absolute), s.Bottom(0), s.Left(0), s.Right(0), s.Height(30),
+				s.Background(s.RGBA(0, 0, 0, 0.34)),
+			)
+
+			bottomInset := float32(6)
+			if hasProgress {
+				bottomInset = 7
+			}
+			ui.Row().Style(
+				s.Position(s.Absolute), s.Bottom(bottomInset), s.Left(6), s.Right(6),
+				s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(6),
+			).Children(func() {
+				if bottomLeft != "" {
+					bg := ov.BottomLeftBg
+					if bg.A == 0 {
+						bg = s.RGBA(31, 41, 55, 0.88)
+					}
+					ui.Text(bottomLeft).Style(
+						s.Padding(2, 6), s.Radius(6),
+						s.Background(bg),
+						s.TextColor(s.Hex("#FFFFFF")),
+						s.FontSize(10.5), s.FontWeight(s.Medium),
+						s.SingleLine(true), s.Shrink(1), s.MinWidth(0),
+					)
+				} else {
+					ui.Box().Style(s.Width(0), s.Height(0))
+				}
+				if bottomRight != "" {
+					ui.Text(bottomRight).Style(
+						s.Padding(2, 6), s.Radius(6),
+						s.Background(s.RGBA(0, 0, 0, 0.78)),
+						s.TextColor(s.Hex("#FFFFFF")),
+						s.FontSize(10.5), s.FontWeight(s.Medium),
+						s.SingleLine(true), s.Shrink(0),
+					)
+				}
+			})
+		}
+
+		if hasProgress {
+			ui.Box().Style(
+				s.Position(s.Absolute), s.Bottom(0), s.Left(0), s.Right(0), s.Height(3),
+				s.Background(s.RGBA(0, 0, 0, 0.45)),
+			).Children(func() {
+				ui.Box().Style(
+					s.Width(s.Percent(float32(prog*100))), s.Height(s.Fill),
+					s.Background(s.Palette.Accent),
+				)
+			})
+		}
 	})
 }
 

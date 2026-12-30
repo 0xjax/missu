@@ -83,6 +83,7 @@ func (a *App) renderLibraryContent(embeddedTab string, initialTab string) {
 	// 读取当前页签与大类下的全部条目（按 updatedAt 倒序，含按需合并的 MissAV 远端收藏）。
 	domainItemsMemo := ui.NewMemoFunc(func() []libraryRowItem {
 		_ = a.libVer.Get()
+		_ = a.litFavMeta.Get()
 		tab := effectiveTab()
 		dom := a.libFilter.Get()
 		var remoteSaved []contract.VideoSummary
@@ -110,6 +111,13 @@ func (a *App) renderLibraryContent(embeddedTab string, initialTab string) {
 			}
 			seen[it.SourceID] = struct{}{}
 			out = append(out, sourceFilterOption{ID: it.SourceID, Label: it.SourceLabel})
+		}
+		// 影片收藏已登录 MissAV 且远端尚未完成首屏或加载中时预先占位 MissAV 来源选项，避免远端回包时来源条突然冒出引发 CLS。
+		if dom == "videos" && effectiveTab() == "favorites" && a.missavUser.Get() != nil && (!a.remoteSavedLoaded.Get() || a.remoteSavedLoading.Get()) {
+			mid := string(contract.VideoSourceMissAV)
+			if _, ok := seen[mid]; !ok {
+				out = append(out, sourceFilterOption{ID: mid, Label: domainBadgeText("videos", mid)})
+			}
 		}
 		return out
 	}, func(x, y []sourceFilterOption) bool {
@@ -152,18 +160,76 @@ func (a *App) renderLibraryContent(embeddedTab string, initialTab string) {
 		return filtered
 	}, func(_, _ []libraryRowItem) bool { return false })
 
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24, 32), s.Gap(14)).Children(func() {
-		// 顶部标题、独立页收藏/历史页签、清空历史按钮
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-				ui.Text(func() string {
-					if effectiveTab() == "history" {
-						return a.tr("history_title")
-					}
-					return a.tr("saved_title")
-				}).Style(stPageTitle)
+	canLoadMoreRemoteSaved := func() bool {
+		if effectiveTab() != "favorites" {
+			return false
+		}
+		dom := a.libFilter.Get()
+		if dom != "all" && dom != "videos" {
+			return false
+		}
+		src := activeSourceID.Get()
+		if src != "" && src != string(contract.VideoSourceMissAV) {
+			return false
+		}
+		return a.remoteSavedNextPage.Get() > 0 && a.remoteSavedErr.Get() == ""
+	}
+	isVideoGridMemo := ui.NewMemo(func() bool {
+		if a.libFilter.Get() == "videos" {
+			return true
+		}
+		items := visibleItemsMemo.Get()
+		if len(items) == 0 {
+			return false
+		}
+		for _, it := range items {
+			if it.Domain != "videos" {
+				return false
+			}
+		}
+		return true
+	})
 
-				if embeddedTab == "" {
+	padX := float32(24)
+	if embeddedTab != "" {
+		padX = 32
+	}
+	libMetricsMemo := ui.NewMemo(func() gridMetrics {
+		avail := a.contentWidth(padX)
+		if embeddedTab != "" {
+			// 嵌入「我的」双栏右侧时扣除左侧主栏宽（320px）
+			avail = max(320, avail-320)
+		}
+		if isVideoGridMemo.Get() {
+			return calcVideoGridMetrics(avail, false, false, false)
+		}
+		return calcPosterGridMetrics(avail, 3)
+	})
+
+	libPager := newScrollAutoPager(autoPagerOptions{
+		RowHeight:   func() float32 { return libMetricsMemo.Get().CellH },
+		CanLoadMore: canLoadMoreRemoteSaved,
+		IsLoading:   a.remoteSavedLoading.Get,
+		ItemCount:   func() int { return len(visibleItemsMemo.Get()) },
+		OnLoadMore: func() {
+			if np := a.remoteSavedNextPage.Peek(); np > 0 && !a.remoteSavedLoading.Peek() {
+				a.loadRemoteSavedPage(np, false)
+			}
+		},
+	})
+
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(18, padX), s.Gap(12)).Children(func() {
+		// 顶部栏：独立路由去重窗口标题栏（直接放页签）；嵌入「我的」右侧保留小标题
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				if embeddedTab != "" {
+					ui.Text(func() string {
+						if effectiveTab() == "history" {
+							return a.tr("history_title")
+						}
+						return a.tr("saved_title")
+					}).Style(stPageTitle)
+				} else {
 					renderSegmentTab(
 						a.trBind("comic_favorites_tab"),
 						func() bool { return localTab.Get() == "favorites" },
@@ -206,8 +272,8 @@ func (a *App) renderLibraryContent(embeddedTab string, initialTab string) {
 			})
 		})
 
-		// 一级领域筛选条（全部 / 小说 / 漫画 / 诗文 / 影片）
-		ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
+		// 一级领域筛选条（单行横向可滚，杜绝折行）
+		ui.Row().Style(stHorizontalStrip).Children(func() {
 			for _, f := range filters {
 				f := f
 				renderSegmentTab(
@@ -221,9 +287,9 @@ func (a *App) renderLibraryContent(embeddedTab string, initialTab string) {
 			}
 		})
 
-		// 二级按源站筛选条（单域且包含 2 个及以上源站时展示）
+		// 二级按源站筛选条（单行横向可滚）
 		ui.Show(func() bool { return len(availableSourcesMemo.Get()) > 1 }, func() {
-			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(4)).Children(func() {
+			ui.Row().Style(stHorizontalSubStrip).Children(func() {
 				renderSegmentTab(
 					a.trBind("list_filter_all"),
 					func() bool { return activeSourceID.Get() == "" },
@@ -241,23 +307,7 @@ func (a *App) renderLibraryContent(embeddedTab string, initialTab string) {
 			})
 		})
 
-		isVideoGridMemo := ui.NewMemo(func() bool {
-			if a.libFilter.Get() == "videos" {
-				return true
-			}
-			items := visibleItemsMemo.Get()
-			if len(items) == 0 {
-				return false
-			}
-			for _, it := range items {
-				if it.Domain != "videos" {
-					return false
-				}
-			}
-			return true
-		})
-
-		// 封面网格内容区（纯影片态切为 16:9 横屏网格，混排/阅读态采用 2:3 海报网格且影片仍保持 16:9 不裁剪）
+		// 封面网格内容区（纯影片态切为 16:9 横屏网格，混排/阅读态采用自适应海报网格且影片保持 16:9 不裁剪）
 		ui.Box().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 			isVideoFavEmpty := func() bool {
 				dom := a.libFilter.Get()
@@ -285,40 +335,67 @@ func (a *App) renderLibraryContent(embeddedTab string, initialTab string) {
 							nil, nil,
 						)
 					}, func() {
-						ui.DynamicOn(isVideoGridMemo.Get, func(videoGrid bool) {
-							minW, cellH := float32(166), float32(278)
-							if videoGrid {
-								minW, cellH = 240, 215
-							}
+						ui.DynamicOn(libMetricsMemo.Get, func(m gridMetrics) {
+							videoGrid := isVideoGridMemo.Peek()
 							ui.GridView(visibleItemsMemo, func(it libraryRowItem) string { return it.Key }, func(it libraryRowItem, _ ui.ListRow) {
-								a.renderUnifiedLibraryCard(it, videoGrid, func() bool { return a.libFilter.Get() == "all" })
-							}).CellSize(minW, cellH).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12))
+								a.renderUnifiedLibraryCardWithHeight(it, videoGrid, m.CoverH, func() bool { return a.libFilter.Get() == "all" })
+							}).CellSize(m.MinW, m.CellH).TrackScroll(libPager.ScrollState()).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12))
 						})
 					})
 				})
 			})
+
+			// MissAV 远端收藏 0-CLS 悬浮加载状态胶囊
+			a.renderAutoPageFooter(
+				a.remoteSavedLoading.Get,
+				func() bool { return len(visibleItemsMemo.Get()) > 0 },
+				a.remoteSavedErr.Get,
+				func() bool {
+					if effectiveTab() != "favorites" {
+						return false
+					}
+					dom := a.libFilter.Get()
+					src := activeSourceID.Get()
+					return (dom == "all" || dom == "videos") && (src == "" || src == string(contract.VideoSourceMissAV))
+				},
+				func() {
+					libPager.ResetAttempt()
+					if np := a.remoteSavedNextPage.Peek(); np > 0 && !a.remoteSavedLoading.Peek() {
+						a.loadRemoteSavedPage(np, false)
+					} else if !a.remoteSavedLoading.Peek() {
+						a.loadRemoteSavedPage(1, true)
+					}
+				},
+			)
 		})
 	})
 }
 
-// renderUnifiedLibraryCard 渲染统一内容库封面卡片：影片始终保持 16:9 横屏比例，阅读类保持 2:3 竖版比例（无封面文本作品用排版书脊封）。
+// renderUnifiedLibraryCard 渲染统一内容库封面卡片（默认封面高度回退）。
 func (a *App) renderUnifiedLibraryCard(it libraryRowItem, videoGrid bool, showMediaBadge func() bool) {
-	isVideo := it.Domain == "videos"
 	coverH := float32(192)
+	if it.Domain == "videos" && videoGrid {
+		coverH = 128
+	}
+	a.renderUnifiedLibraryCardWithHeight(it, videoGrid, coverH, showMediaBadge)
+}
+
+// renderUnifiedLibraryCardWithHeight 渲染统一内容库封面卡片：影片始终保持 16:9 横屏比例，阅读类保持自适应竖版比例（无封面文本作品用排版书脊封）。
+func (a *App) renderUnifiedLibraryCardWithHeight(it libraryRowItem, videoGrid bool, gridCoverH float32, showMediaBadge func() bool) {
+	isVideo := it.Domain == "videos"
+	coverH := gridCoverH
 	decodeW := 360
 	if isVideo {
 		decodeW = 384
-		if videoGrid {
-			coverH = 128
-		} else {
-			// 全部混排网格（166px 宽卡）中影片仍保持 16:9 横屏封面，避免竖版裁剪
-			coverH = 90
+		if !videoGrid {
+			// 全部混排网格中影片保持 16:9 横屏封面，避免竖版裁剪
+			coverH = max(92, gridCoverH*0.52)
 		}
 	}
 
 	ui.Column().Style(
-		stInteractiveCard,
-		s.Width(s.Fill), s.Height(s.Fill), s.Padding(8), s.Gap(6), s.Radius(14), s.Overflow(s.Clip),
+		stMediaCard,
+		s.Width(s.Fill), s.Height(s.Fill),
 	).OnClick(func() {
 		a.openLibraryItem(it)
 	}).Children(func() {
@@ -327,40 +404,50 @@ func (a *App) renderUnifiedLibraryCard(it libraryRowItem, videoGrid bool, showMe
 			proxyURL = a.eng.ImageProxyURL(it.CoverURL, it.Referer, it.SourceID)
 		}
 
-		// 封面区
+		// 封面区（混排态左上角叠放介质微标，对齐 UnifiedLibraryScreen.kt）
 		if proxyURL != "" {
-			a.renderCoverBitmap(proxyURL, decodeW, 0, coverH, domainIcon(it.Domain))
+			a.renderCoverWithOverlays(proxyURL, decodeW, 0, coverH, domainIcon(it.Domain), coverOverlaySpec{
+				TopLeftBadge: func() string { return a.domainShortLabel(it.Domain) },
+				TopLeftShow:  showMediaBadge,
+			})
 		} else {
 			// 诗文等无封面作品：排版书脊封面（对齐 UnifiedLibraryScreen.kt）
-			ui.Row().Style(
+			ui.Box().Style(
 				s.Width(s.Fill), s.Height(coverH), s.Radius(10),
 				s.Background(s.Palette.Selection), s.Overflow(s.Clip), s.Shrink(0),
 			).Children(func() {
-				ui.Box().Style(s.Width(6), s.Height(s.Fill), s.Background(s.Palette.Accent), s.Shrink(0))
-				ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.Padding(12, 10), s.Justify(s.SpaceBetween)).Children(func() {
-					ui.Icon(domainIcon(it.Domain)).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.Accent))
-					ui.Text(it.Title).Style(
-						s.FontSize(13.5), s.FontWeight(s.Semibold),
-						s.TextColor(s.Palette.Text), s.LineHeight(1.35),
-					)
+				ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					ui.Box().Style(s.Width(6), s.Height(s.Fill), s.Background(s.Palette.Accent), s.Shrink(0))
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Padding(12, 10), s.Justify(s.SpaceBetween)).Children(func() {
+						ui.Icon(domainIcon(it.Domain)).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.Accent))
+						ui.Text(it.Title).Style(
+							s.Width(s.Fill), s.MinWidth(0),
+							s.FontSize(13.5), s.FontWeight(s.Semibold),
+							s.TextColor(s.Palette.Text), s.LineHeight(1.35), s.MaxLines(3),
+						)
+					})
 				})
+				if showMediaBadge != nil {
+					ui.Show(showMediaBadge, func() {
+						ui.Text(func() string { return a.domainShortLabel(it.Domain) }).Style(
+							s.Position(s.Absolute), s.Top(6), s.Left(6),
+							s.Padding(2, 6), s.Radius(6),
+							s.Background(s.RGBA(0, 0, 0, 0.62)),
+							s.TextColor(s.Hex("#FFFFFF")),
+							s.FontSize(10.5), s.FontWeight(s.Medium),
+							s.SingleLine(true),
+						)
+					})
+				}
 			})
 		}
 
-		// 标题与介质角标
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
-			if isVideo && !videoGrid {
-				ui.Text(it.Title).Style(
-					s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(s.Palette.Text),
-					s.LineHeight(1.3), s.MaxHeight(54), s.Overflow(s.Clip), s.Grow(1), s.MinWidth(0),
-				)
-			} else {
-				ui.Text(it.Title).Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
-			}
-			ui.Show(showMediaBadge, func() {
-				ui.Text(func() string { return a.domainShortLabel(it.Domain) }).Style(stBadge, s.FontSize(10.5), s.Padding(1, 6), s.Shrink(0))
-			})
-		})
+		// 标题（原生两行省略截断，避免溢出遮挡副标题）
+		ui.Text(it.Title).Tooltip(it.Title).Style(
+			s.Width(s.Fill), s.MinWidth(0),
+			s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(s.Palette.Text),
+			s.LineHeight(1.35), s.MaxLines(2),
+		)
 
 		// 副标题（源站 / 进度 / 作者）
 		sub := it.Subtitle
@@ -368,7 +455,7 @@ func (a *App) renderUnifiedLibraryCard(it libraryRowItem, videoGrid bool, showMe
 			sub = it.SourceLabel
 		}
 		if sub != "" {
-			ui.Text(sub).Style(stMuted, s.FontSize(11.5), s.SingleLine(true))
+			ui.Text(sub).Tooltip(sub).Style(stMuted, s.Width(s.Fill), s.FontSize(11.5), s.SingleLine(true))
 		}
 	})
 }
@@ -599,14 +686,16 @@ func (a *App) loadLibraryItems(tab, filter string, remoteSaved []contract.VideoS
 		}
 		if want("literature") {
 			if ids, err := a.eng.Store.ListLiteratureFavorites(); err == nil {
+				metaMap := a.litFavMeta.Peek()
+				var missing []string
 				for idx, id := range ids {
 					title := id
 					author := ""
-					if a.eng.Literature != nil {
-						if w, wErr := a.eng.Literature.GetByID(bgCtx(), id); wErr == nil && w != nil {
-							title = w.Title
-							author = w.Author
-						}
+					if meta, ok := metaMap[id]; ok {
+						title = meta.Title
+						author = meta.Author
+					} else {
+						missing = append(missing, id)
 					}
 					out = append(out, libraryRowItem{
 						Key:        "lf:" + id,
@@ -617,6 +706,9 @@ func (a *App) loadLibraryItems(tab, filter string, remoteSaved []contract.VideoS
 						UpdatedAt:  int64(len(ids) - idx),
 						IsFavorite: true,
 					})
+				}
+				if len(missing) > 0 {
+					a.ensureLitFavMetaLoaded(missing)
 				}
 			}
 		}

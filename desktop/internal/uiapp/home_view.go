@@ -249,33 +249,29 @@ func (a *App) renderHomeView() {
 						ui.Icon(icons.ChevronRight()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.TextMuted))
 					})
 
-					ui.Show(func() bool {
-						sum := a.usageSummary.Get()
-						return sum != nil && sum.TodayTotalMs > 0
-					}, func() {
-						ui.Row().Style(
-							s.Width(s.Fill), s.Height(5), s.Radius(3),
-							s.Background(s.Palette.Background), s.Overflow(s.Clip), s.Gap(2),
-						).Children(func() {
-							for _, cat := range usageCats {
-								cat := cat
-								ui.Box().Style(
-									s.Height(s.Fill),
-									s.Dynamic(func() s.Attr {
-										sum := a.usageSummary.Get()
-										if sum == nil || sum.TodayTotalMs <= 0 {
-											return s.Width(0)
-										}
-										ms := sum.TodayByCategory[cat]
-										if ms <= 0 {
-											return s.Width(0)
-										}
-										pct := float32(ms) * 100 / float32(sum.TodayTotalMs)
-										return s.Of(s.Width(s.Percent(pct)), s.Background(theme.UsageChartFor(c.Theme().Dark).ColorForCategory(string(cat))))
-									}),
-								)
-							}
-						})
+					// 固定渲染 5px 构成条底槽，避免异步统计回包时插入整行将下方指南与文章向下推挤（0 CLS）。
+					ui.Row().Style(
+						s.Width(s.Fill), s.Height(5), s.Radius(3),
+						s.Background(s.Palette.Background), s.Overflow(s.Clip), s.Gap(2),
+					).Children(func() {
+						for _, cat := range usageCats {
+							cat := cat
+							ui.Box().Style(
+								s.Height(s.Fill),
+								s.Dynamic(func() s.Attr {
+									sum := a.usageSummary.Get()
+									if sum == nil || sum.TodayTotalMs <= 0 {
+										return s.Width(0)
+									}
+									ms := sum.TodayByCategory[cat]
+									if ms <= 0 {
+										return s.Width(0)
+									}
+									pct := float32(ms) * 100 / float32(sum.TodayTotalMs)
+									return s.Of(s.Width(s.Percent(pct)), s.Background(theme.UsageChartFor(c.Theme().Dark).ColorForCategory(string(cat))))
+								}),
+							)
+						}
 					})
 				})
 

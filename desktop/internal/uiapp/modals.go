@@ -259,6 +259,7 @@ func (a *App) renderShortcutsModal() {
 		{"→ / Space / PgDn", a.trBind("shortcut_reader_next")},
 		{"[ / ]", a.trBind("shortcut_reader_chapters")},
 		{"Esc", a.trBind("shortcut_reader_esc")},
+		{"Alt + ← / →", a.trBind("shortcut_nav_history")},
 		{"Ctrl + K", a.trBind("shortcut_search")},
 		{"?", a.trBind("shortcut_help")},
 		{"Ctrl + 1 / 2 / 3", func() string {

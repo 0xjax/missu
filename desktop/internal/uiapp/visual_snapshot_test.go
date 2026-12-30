@@ -608,8 +608,8 @@ func TestMineHeaderAlignmentAndOffscreenVisualQA(t *testing.T) {
 		t.Fatalf("expected learned default sort=%q for /today-hot, got=(%q, ok=%v, err=%v)", contract.SortTodayViews, learned, ok, err)
 	}
 	nextPageLabel := fmt.Sprintf("%s (2)", i18n.T(i18n.LangZhHans, "novel_next_page"))
-	if !tt.HasText(nextPageLabel) {
-		t.Fatalf("expected pagination button %q on valid MissAV page 1", nextPageLabel)
+	if tt.HasText(nextPageLabel) {
+		t.Fatalf("manual pagination button %q must NOT appear on auto-paginated MissAV page 1", nextPageLabel)
 	}
 
 	// 打开 Tune 抽屉修改排序与筛选并持久化
@@ -905,8 +905,8 @@ func TestStartupTabAndDataSyncSettingsUI(t *testing.T) {
 		if got := app.activeTab.Peek(); got != RouteExplore {
 			t.Fatalf("activeTab = %v, want RouteExplore", got)
 		}
-		if stack := app.routeStack.Peek(); len(stack) != 1 || stack[0].Kind != RouteExplore {
-			t.Fatalf("routeStack = %+v, want single RouteExplore", stack)
+		if cur := app.peekCurrentRoute(); cur.Kind != RouteExplore {
+			t.Fatalf("currentRoute = %+v, want RouteExplore", cur)
 		}
 
 		tt := ui.NewTester(app.View, 1280, 840)
@@ -947,9 +947,9 @@ func TestStartupTabAndDataSyncSettingsUI(t *testing.T) {
 				_ = eng.Close()
 				t.Fatalf("StartupTab=%q: activeTab = %v, want RouteHome", startupTab, got)
 			}
-			if stack := app.routeStack.Peek(); len(stack) != 1 || stack[0].Kind != RouteHome {
+			if cur := app.peekCurrentRoute(); cur.Kind != RouteHome {
 				_ = eng.Close()
-				t.Fatalf("StartupTab=%q: routeStack = %+v, want single RouteHome", startupTab, stack)
+				t.Fatalf("StartupTab=%q: currentRoute = %+v, want RouteHome", startupTab, cur)
 			}
 
 			tt := ui.NewTester(app.View, 1280, 840)
