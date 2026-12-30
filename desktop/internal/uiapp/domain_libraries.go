@@ -17,7 +17,7 @@ import (
 // 1. 影片库（对齐 VideoLibraryScreen.kt：收藏 / 视频 / 列表 / 片单 4 平级页签 + 影片设置）
 // =============================================================================
 
-func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
+func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab, initialSourceID string) {
 	initIdx := 0
 	switch initialSubTab {
 	case "history", "videos":
@@ -28,9 +28,14 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 		initIdx = 3
 	}
 
+	initSrc := strings.TrimSpace(initialSourceID)
+	if initSrc == "" {
+		initSrc = a.getLastVideoSource()
+	}
+
 	tabSig := ui.NewSignal(initIdx) // 0: saved | 1: videos | 2: lists | 3: playlists
-	savedSourceFilter := ui.NewSignal("")
-	histSourceFilter := ui.NewSignal("")
+	savedSourceFilter := ui.NewSignal(initSrc)
+	histSourceFilter := ui.NewSignal(initSrc)
 	settingsOpen := ui.NewSignal(false)
 
 	// 片单页签状态
@@ -159,6 +164,7 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 				out = append(out, sourceFilterOption{ID: mid, Label: domainBadgeText("videos", mid)})
 			}
 		}
+		sortVideoSourceOptions(out)
 		return out
 	}, func(x, y []sourceFilterOption) bool {
 		if len(x) != len(y) {
@@ -189,11 +195,31 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 
 		out := make([]videoBrowseItem, 0, len(local)+len(remote))
 		seenMissav := make(map[string]struct{})
+		// 优先呈现 MissAV（常用源置前，位于 Hanime1 等本地收藏之前）
+		if src == "" || src == string(contract.VideoSourceMissAV) {
+			for _, v := range remote {
+				seenMissav[v.ID] = struct{}{}
+				out = append(out, videoBrowseItem{
+					Key:          "remote:missav:" + v.ID,
+					SourceID:     contract.VideoSourceMissAV,
+					ID:           v.ID,
+					Title:        v.Title,
+					CoverURL:     v.ThumbnailURL,
+					CoverReferer: "https://missav.ws",
+					Duration:     v.Duration,
+					Badge:        strings.Join(v.Badges, " · "),
+					Subtitle:     domainBadgeText("videos", string(contract.VideoSourceMissAV)),
+				})
+			}
+		}
 		for _, e := range local {
 			if src != "" && e.Source != src {
 				continue
 			}
 			if e.Source == string(contract.VideoSourceMissAV) {
+				if _, dup := seenMissav[e.VideoID]; dup {
+					continue
+				}
 				seenMissav[e.VideoID] = struct{}{}
 			}
 			referer := e.CoverReferer
@@ -213,24 +239,6 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 				Subtitle:     domainBadgeText("videos", e.Source),
 			})
 		}
-		if src == "" || src == string(contract.VideoSourceMissAV) {
-			for _, v := range remote {
-				if _, dup := seenMissav[v.ID]; dup {
-					continue
-				}
-				out = append(out, videoBrowseItem{
-					Key:          "remote:missav:" + v.ID,
-					SourceID:     contract.VideoSourceMissAV,
-					ID:           v.ID,
-					Title:        v.Title,
-					CoverURL:     v.ThumbnailURL,
-					CoverReferer: "https://missav.ws",
-					Duration:     v.Duration,
-					Badge:        strings.Join(v.Badges, " · "),
-					Subtitle:     domainBadgeText("videos", string(contract.VideoSourceMissAV)),
-				})
-			}
-		}
 		return out
 	}, func(_, _ []videoBrowseItem) bool { return false })
 
@@ -245,6 +253,7 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 			seen[e.SourceID] = struct{}{}
 			out = append(out, sourceFilterOption{ID: e.SourceID, Label: domainBadgeText("videos", e.SourceID)})
 		}
+		sortVideoSourceOptions(out)
 		return out
 	}, func(x, y []sourceFilterOption) bool {
 		if len(x) != len(y) {

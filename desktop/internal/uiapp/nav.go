@@ -130,7 +130,8 @@ func encodeRouteLocation(r Route) string {
 		if sub == "" {
 			sub = "saved"
 		}
-		pathStr = "/video_library/" + routeScopeHash(sub)
+		src := strings.TrimSpace(r.SourceID)
+		pathStr = "/video_library/" + routeScopeHash(sub, src)
 	case RouteComicLibrary:
 		pathStr = "/comic_library"
 	case RouteNovelLibrary:
@@ -519,8 +520,27 @@ func (a *App) popRoute() {
 	a.goBack()
 }
 
+func (a *App) setLastVideoSource(src string) {
+	trimmed := strings.TrimSpace(src)
+	if trimmed == "" {
+		return
+	}
+	a.navMu.Lock()
+	a.lastVideoSource = trimmed
+	a.navMu.Unlock()
+}
+
+func (a *App) getLastVideoSource() string {
+	a.navMu.RLock()
+	defer a.navMu.RUnlock()
+	return a.lastVideoSource
+}
+
 // onRouteChanged 处理路由切换后的会话统计状态更新（含成人连续使用提醒重置逻辑）。
 func (a *App) onRouteChanged(r Route) {
+	if (r.Kind == RouteVideoDetail || r.Kind == RouteVideoBrowse) && strings.TrimSpace(r.SourceID) != "" {
+		a.setLastVideoSource(r.SourceID)
+	}
 	now := time.Now()
 	a.usageMu.Lock()
 	a.usageCategory = usageCategoryForRoute(r)
@@ -1051,7 +1071,7 @@ func (a *App) renderRouteContent(ur *ui.Route, r Route) {
 		ur.KeepAlive(false)
 		a.renderVideoDetailView(contract.VideoSourceID(r.SourceID), r.ItemID, r.Title)
 	case RouteVideoLibrary:
-		a.renderVideoLibraryView(ur, r.SubTab)
+		a.renderVideoLibraryView(ur, r.SubTab, r.SourceID)
 	case RoutePlaylistDetail:
 		a.renderPlaylistDetailView(r.ItemID, r.Title)
 	case RouteNovelBrowse:

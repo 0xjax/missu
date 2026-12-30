@@ -33,6 +33,25 @@ type sourceFilterOption struct {
 	Label string
 }
 
+// videoSourceFilterRank 定义影片库来源筛选条排序优先级：MissAV 最前，其次按 contract.AllVideoSources 顺序（确保 MissAV 在 Hanime1 前）。
+func videoSourceFilterRank(id string) int {
+	if id == string(contract.VideoSourceMissAV) {
+		return 0
+	}
+	for i, meta := range contract.AllVideoSources {
+		if string(meta.ID) == id {
+			return i + 1
+		}
+	}
+	return len(contract.AllVideoSources) + 1
+}
+
+func sortVideoSourceOptions(opts []sourceFilterOption) {
+	sort.SliceStable(opts, func(i, j int) bool {
+		return videoSourceFilterRank(opts[i].ID) < videoSourceFilterRank(opts[j].ID)
+	})
+}
+
 type libraryDisplayMode int
 
 const (
@@ -139,6 +158,9 @@ func (a *App) renderLibraryContent(embeddedTab string, initialTab string) {
 			if _, ok := seen[mid]; !ok {
 				out = append(out, sourceFilterOption{ID: mid, Label: domainBadgeText("videos", mid)})
 			}
+		}
+		if dom == "videos" {
+			sortVideoSourceOptions(out)
 		}
 		return out
 	}, func(x, y []sourceFilterOption) bool {
@@ -997,10 +1019,14 @@ func (a *App) loadLibraryItems(tab, filter string, remoteSaved []contract.VideoS
 		}
 		if want("videos") {
 			seenMissav := make(map[string]struct{})
+			var maxLocalVideoTS int64
 			if list, err := a.eng.Store.ListVideoFavorites(); err == nil {
 				for _, e := range list {
 					if e.Source == string(contract.VideoSourceMissAV) {
 						seenMissav[e.VideoID] = struct{}{}
+					}
+					if e.UpdatedAt > maxLocalVideoTS {
+						maxLocalVideoTS = e.UpdatedAt
 					}
 					srcLabel := domainBadgeText("videos", e.Source)
 					sub := srcLabel
@@ -1028,7 +1054,7 @@ func (a *App) loadLibraryItems(tab, filter string, remoteSaved []contract.VideoS
 					})
 				}
 			}
-			// 合并 MissAV 远端收藏（与 Android UnifiedLibraryScreen 一致）
+			// 合并 MissAV 远端收藏（远端接口无时间戳但按最新收藏倒序返回，基准置于本地影片收藏之前以优先呈现 MissAV）
 			missavLabel := domainBadgeText("videos", string(contract.VideoSourceMissAV))
 			for idx, v := range remoteSaved {
 				if _, dup := seenMissav[v.ID]; dup {
@@ -1048,7 +1074,7 @@ func (a *App) loadLibraryItems(tab, filter string, remoteSaved []contract.VideoS
 					Subtitle:    sub,
 					CoverURL:    v.ThumbnailURL,
 					Referer:     "https://missav.ws",
-					UpdatedAt:   int64(len(remoteSaved) - idx),
+					UpdatedAt:   maxLocalVideoTS + int64(len(remoteSaved)-idx),
 					IsFavorite:  true,
 				})
 			}

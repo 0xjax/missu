@@ -375,6 +375,7 @@ func (a *App) renderVideoBrowseView(curRoute Route) {
 	initSourceFilters := loadSavedVideoFilters(initSource, initInSearch, initTag != "")
 
 	// 页面局部状态信号（随路由卸载自动销毁）
+	a.setLastVideoSource(string(initSource))
 	sourceSig := ui.NewSignal(initSource)
 	missavSection := ui.NewSignal(initMissavSec) // hot | new | release | uncensored | actresses | genres | makers | channels | custom
 	prevMissavSec := ui.NewSignal("")            // 从目录/频道进入 custom 前记录上一栏目，支持页内返回目录
@@ -771,6 +772,7 @@ func (a *App) renderVideoBrowseView(curRoute Route) {
 			return
 		}
 		if id, ok := nameToSource[name]; ok {
+			a.setLastVideoSource(string(id))
 			sourceSig.Set(id)
 			activeTag.Set("")
 			filterGroups.Set([]contract.VideoFilterGroup{})
@@ -898,7 +900,12 @@ func (a *App) renderVideoBrowseView(curRoute Route) {
 				18,
 				a.trBind("video_library_title"),
 				a.trBind("video_library_title"),
-				func() { a.pushRoute(Route{Kind: RouteVideoLibrary}) },
+				func() {
+					a.pushRoute(Route{
+						Kind:     RouteVideoLibrary,
+						SourceID: string(sourceSig.Peek()),
+					})
+				},
 			)
 		})
 

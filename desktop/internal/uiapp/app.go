@@ -115,7 +115,8 @@ type App struct {
 	litDetailMu      sync.Mutex
 	litDetailGen     uint64
 
-	// 视频播放全屏、账号与 MissAV 远端收藏缓存状态
+	// 视频播放全屏、最近影片源、账号与 MissAV 远端收藏缓存状态
+	lastVideoSource     string
 	videoFullscreen     *ui.Signal[bool]
 	missavUser          *ui.Signal[*contract.AccountUser]
 	remoteSavedVideos   *ui.Signal[[]contract.VideoSummary]

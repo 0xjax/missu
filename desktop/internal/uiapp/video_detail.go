@@ -1501,7 +1501,7 @@ func (a *App) renderMissavAccountView() {
 			// 快捷跳转影片库（收藏 / 片单）
 			ui.Column().Style(stGroupSurface).Children(func() {
 				ui.Row().Style(stGroupRow, s.Justify(s.SpaceBetween)).OnClick(func() {
-					a.pushRoute(Route{Kind: RouteVideoLibrary, SubTab: "saved"})
+					a.pushRoute(Route{Kind: RouteVideoLibrary, SubTab: "saved", SourceID: string(contract.VideoSourceMissAV)})
 				}).Children(func() {
 					ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 						ui.Icon(icons.Bookmarks()).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
@@ -1511,7 +1511,7 @@ func (a *App) renderMissavAccountView() {
 				})
 				ui.Box().Style(stDivider)
 				ui.Row().Style(stGroupRow, s.Justify(s.SpaceBetween)).OnClick(func() {
-					a.pushRoute(Route{Kind: RouteVideoLibrary, SubTab: "playlists"})
+					a.pushRoute(Route{Kind: RouteVideoLibrary, SubTab: "playlists", SourceID: string(contract.VideoSourceMissAV)})
 				}).Children(func() {
 					ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 						ui.Icon(icons.PlaylistPlay()).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
