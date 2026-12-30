@@ -86,7 +86,7 @@ Android 交付包名 `app.missu`，应用名 `Missu`；Windows x64 桌面端输�
 
 ## Git / Secrets / Tools
 
-- 当前分支提交，不建 PR 或 worktree；用户验收后再提交。`git add` 等本地可恢复操作无需确认；`git commit` 每次确认一次，批准后可与暂存合并执行；push、merge、rebase、reset、分支/标签删除及历史改写逐操作确认，force push / 历史改写必须明确精确命令与范围。不得把一个文件的改动拆进两个提交。
+- 当前分支提交，不建 PR 或 worktree。单任务完成并按受影响端构建通过后，自动在当前分支执行本地 `git add` + `git commit`（不自动 `push`，后续验收若需调整继续追加新提交）；新任务开工改代码前若发现工作区存在上一任务的未提交改动，先提醒并确认是否先提交隔离。push、merge、rebase、reset、分支/标签删除及历史改写逐操作确认，force push / 历史改写必须明确精确命令与范围。不得把一个文件的改动拆进两个提交。
 - 禁止读取 `.env*`、SSH 私钥等秘密文件；禁止在日志、注释、提交、工具输出或命令参数中暴露秘密。需要环境变量值时直接向用户索取。
 - 内容搜索用 Grep，文件定位用 Glob，读写编辑用 Read / Edit / Write；长文件分批处理。
 - `legacy/expo/` 不参与验证。结构变化后同步 `AGENTS.md` / `DESIGN.md` / `docs/android-native.md`。
