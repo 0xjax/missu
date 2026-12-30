@@ -147,8 +147,8 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 			seen[e.Source] = struct{}{}
 			out = append(out, sourceFilterOption{ID: e.Source, Label: domainBadgeText("videos", e.Source)})
 		}
-		// 已登录 MissAV 且远端收藏尚未完成首屏或加载中时提前占位 MissAV 来源选项，消除远端回包后的 38px 垂直 CLS。
-		if len(remote) > 0 || (a.missavUser.Get() != nil && (!a.remoteSavedLoaded.Get() || a.remoteSavedLoading.Get())) {
+		// 已登录 MissAV 时始终常驻 MissAV 来源分组，避免远端回包为空或失败时分组消失并触发 40px 垂直 CLS。
+		if len(remote) > 0 || a.missavUser.Get() != nil {
 			mid := string(contract.VideoSourceMissAV)
 			if _, ok := seen[mid]; !ok {
 				out = append(out, sourceFilterOption{ID: mid, Label: domainBadgeText("videos", mid)})
@@ -392,9 +392,9 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 			ui.DynamicOn(tabSig.Get, func(tab int) {
 				switch tab {
 				case 0:
-					// Tab 0：收藏（本地多源影片收藏 + 分页 MissAV 远端收藏 + 单行 0-CLS 来源筛选条）
+					// Tab 0：收藏（本地多源影片收藏 + 分页 MissAV 远端收藏 + 常驻单行 0-CLS 来源筛选条）
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(10)).Children(func() {
-						ui.Show(func() bool { return len(savedSourcesMemo.Get()) > 1 }, func() {
+						ui.Show(func() bool { return len(savedSourcesMemo.Get()) > 0 }, func() {
 							ui.Row().Style(stHorizontalSubStrip).Children(func() {
 								renderSegmentTab(
 									a.trBind("list_filter_all"),
@@ -413,11 +413,16 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 							})
 						})
 
+						isMissavScope := func() bool {
+							src := activeSavedSrc.Get()
+							return src == "" || src == string(contract.VideoSourceMissAV)
+						}
+
 						ui.Box().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
-							ui.Show(func() bool { return len(savedCardsMemo.Get()) == 0 && a.remoteSavedLoading.Get() }, func() {
+							ui.Show(func() bool { return len(savedCardsMemo.Get()) == 0 && isMissavScope() && a.remoteSavedLoading.Get() }, func() {
 								renderLoadingState(a.loadingTextBind())
 							}, func() {
-								ui.Show(func() bool { return len(savedCardsMemo.Get()) == 0 && a.remoteSavedErr.Get() != "" }, func() {
+								ui.Show(func() bool { return len(savedCardsMemo.Get()) == 0 && isMissavScope() && a.remoteSavedErr.Get() != "" }, func() {
 									renderErrorState(a.remoteSavedErr.Get, a.trBind("common_retry"), func() {
 										a.loadRemoteSavedPage(1, true)
 									})
@@ -439,14 +444,13 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 								a.remoteSavedLoading.Get,
 								func() bool { return len(savedCardsMemo.Get()) > 0 },
 								a.remoteSavedErr.Get,
-								func() bool {
-									src := activeSavedSrc.Get()
-									return src == "" || src == string(contract.VideoSourceMissAV)
-								},
+								isMissavScope,
 								func() {
 									savedPager.ResetAttempt()
 									if np := a.remoteSavedNextPage.Peek(); np > 0 && !a.remoteSavedLoading.Peek() {
 										a.loadRemoteSavedPage(np, false)
+									} else if !a.remoteSavedLoading.Peek() {
+										a.loadRemoteSavedPage(1, true)
 									}
 								},
 							)
@@ -456,7 +460,7 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 				case 1:
 					// Tab 1：视频观看历史（16:9 自适应封面网格 + 播放进度条 + 单行来源筛选）
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(10)).Children(func() {
-						ui.Show(func() bool { return len(histSourcesMemo.Get()) > 1 }, func() {
+						ui.Show(func() bool { return len(histSourcesMemo.Get()) > 0 }, func() {
 							ui.Row().Style(stHorizontalSubStrip).Children(func() {
 								renderSegmentTab(
 									a.trBind("list_filter_all"),
@@ -1503,7 +1507,7 @@ func (a *App) renderComicLibraryView() {
 			})
 		})
 
-		ui.Show(func() bool { return len(sourcesMemo.Get()) > 1 }, func() {
+		ui.Show(func() bool { return len(sourcesMemo.Get()) > 0 }, func() {
 			ui.Row().Style(stHorizontalSubStrip).Children(func() {
 				renderSegmentTab(
 					a.trBind("list_filter_all"),
@@ -1740,7 +1744,7 @@ func (a *App) renderNovelLibraryView() {
 			})
 		})
 
-		ui.Show(func() bool { return len(sourcesMemo.Get()) > 1 }, func() {
+		ui.Show(func() bool { return len(sourcesMemo.Get()) > 0 }, func() {
 			ui.Row().Style(stHorizontalSubStrip).Children(func() {
 				renderSegmentTab(
 					a.trBind("list_filter_all"),

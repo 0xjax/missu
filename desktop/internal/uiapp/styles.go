@@ -471,9 +471,9 @@ func calcVideoGridMetrics(availW float32, single, poster, compactFooter bool) gr
 	if coverH < 96 {
 		coverH = 96
 	}
-	footerH := float32(62) // gap(6) + 2行标题(~36) + 副标题/底留白(20)
+	footerH := float32(72) // gap(6) + 2行CJK标题(~38) + gap(6) + 副标题(~18) + 底余量(4)
 	if compactFooter {
-		footerH = 46 // 无副标题（如片单视频卡）
+		footerH = 48 // 无副标题（如片单视频卡）：gap(6) + 2行标题(~38) + 余量(4)
 	}
 	return gridMetrics{
 		Cols:   cols,
@@ -514,7 +514,7 @@ func calcPosterGridMetrics(availW float32, colsPref int) gridMetrics {
 		Cols:   cols,
 		MinW:   targetMinW,
 		CoverH: coverH,
-		CellH:  coverH + cardPadY*2 + 64,
+		CellH:  coverH + cardPadY*2 + 72,
 	}
 }
 

@@ -112,8 +112,8 @@ func (a *App) renderLibraryContent(embeddedTab string, initialTab string) {
 			seen[it.SourceID] = struct{}{}
 			out = append(out, sourceFilterOption{ID: it.SourceID, Label: it.SourceLabel})
 		}
-		// 影片收藏已登录 MissAV 且远端尚未完成首屏或加载中时预先占位 MissAV 来源选项，避免远端回包时来源条突然冒出引发 CLS。
-		if dom == "videos" && effectiveTab() == "favorites" && a.missavUser.Get() != nil && (!a.remoteSavedLoaded.Get() || a.remoteSavedLoading.Get()) {
+		// 影片收藏已登录 MissAV 时始终常驻 MissAV 来源分组，避免远端回包为空或失败时分组消失并触发垂直 CLS。
+		if dom == "videos" && effectiveTab() == "favorites" && a.missavUser.Get() != nil {
 			mid := string(contract.VideoSourceMissAV)
 			if _, ok := seen[mid]; !ok {
 				out = append(out, sourceFilterOption{ID: mid, Label: domainBadgeText("videos", mid)})
@@ -287,8 +287,8 @@ func (a *App) renderLibraryContent(embeddedTab string, initialTab string) {
 			}
 		})
 
-		// 二级按源站筛选条（单行横向可滚）
-		ui.Show(func() bool { return len(availableSourcesMemo.Get()) > 1 }, func() {
+		// 二级按源站筛选条（单行横向可滚，非空即常驻避免 1↔2 源切换 CLS）
+		ui.Show(func() bool { return len(availableSourcesMemo.Get()) > 0 }, func() {
 			ui.Row().Style(stHorizontalSubStrip).Children(func() {
 				renderSegmentTab(
 					a.trBind("list_filter_all"),
@@ -311,7 +311,8 @@ func (a *App) renderLibraryContent(embeddedTab string, initialTab string) {
 		ui.Box().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 			isVideoFavEmpty := func() bool {
 				dom := a.libFilter.Get()
-				return len(visibleItemsMemo.Get()) == 0 && effectiveTab() == "favorites" && (dom == "all" || dom == "videos")
+				src := activeSourceID.Get()
+				return len(visibleItemsMemo.Get()) == 0 && effectiveTab() == "favorites" && (dom == "all" || dom == "videos") && (src == "" || src == string(contract.VideoSourceMissAV))
 			}
 
 			ui.Show(func() bool { return isVideoFavEmpty() && a.remoteSavedLoading.Get() }, func() {
