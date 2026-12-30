@@ -1036,6 +1036,11 @@ func (a *App) loadRemoteSavedPage(page int, reset bool) {
 			res, callErr = a.eng.Missav.GetSaved(ctx, page)
 			return callErr
 		})
+		// WARNING: 站点对游客/过期会话的 /saved 返回 200 + 空列表（既不 302 也不 401）；
+		// 对齐 Android SavedViewModel：第 1 页返回空时先用记住的凭据确认一次会话再重取，避免把会话过期错报成「还没有收藏」。
+		if err == nil && page == 1 && (res == nil || len(res.Videos) == 0) && a.eng.Missav.ReloginWithRemembered(ctx) {
+			res, err = a.eng.Missav.GetSaved(ctx, page)
+		}
 		a.postUI(func() {
 			a.remoteSavedLoading.Set(false)
 			if err != nil {

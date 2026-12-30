@@ -20,6 +20,20 @@ type ClearableCookieJar interface {
 	Clear()
 }
 
+// SessionClearableCookieJar 支持仅清空指定站点域的会话 Cookie，保留 Cloudflare 验证通行证与其他站点 Cookie。
+type SessionClearableCookieJar interface {
+	ClearHostSessionCookies(host string)
+}
+
+func isCloudflareCookieName(name string) bool {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	return lower == "cf_clearance" ||
+		lower == "__cf_bm" ||
+		lower == "_cfuvid" ||
+		lower == "__cfwaitingroom" ||
+		strings.HasPrefix(lower, "cf_chl_")
+}
+
 type storedCookie struct {
 	Name     string    `json:"name"`
 	Value    string    `json:"value"`
@@ -183,6 +197,35 @@ func (j *DiskCookieJar) Clear() {
 
 	if filePath != "" {
 		_ = j.writeSnapshot(nil)
+	}
+}
+
+// ClearHostSessionCookies 仅清空指定站点域的会话 Cookie，保留 Cloudflare 通行证与其他源站 Cookie。
+func (j *DiskCookieJar) ClearHostSessionCookies(host string) {
+	target := strings.ToLower(strings.TrimSpace(host))
+	if target == "" {
+		return
+	}
+	now := j.now()
+	j.mu.Lock()
+	changed := false
+	for k, sc := range j.entries {
+		if isCloudflareCookieName(sc.Name) {
+			continue
+		}
+		if sc.matchesHost(target) || sc.Domain == target || strings.HasSuffix(sc.Domain, "."+target) {
+			delete(j.entries, k)
+			changed = true
+		}
+	}
+	var snapshot []storedCookie
+	if changed && j.filePath != "" {
+		snapshot = j.snapshotLocked(now)
+	}
+	j.mu.Unlock()
+
+	if changed && j.filePath != "" {
+		_ = j.writeSnapshot(snapshot)
 	}
 }
 

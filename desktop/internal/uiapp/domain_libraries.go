@@ -63,6 +63,11 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 				list, callErr = a.eng.Missav.GetPlaylists(reqCtx)
 				return callErr
 			})
+			// WARNING: 站点对游客/过期会话的 /playlists 返回 200 + 空列表；
+			// 对齐 Android PlaylistsViewModel：空列表时先用记住的凭据确认一次会话再重取。
+			if err == nil && len(list) == 0 && a.eng.Missav.ReloginWithRemembered(reqCtx) {
+				list, err = a.eng.Missav.GetPlaylists(reqCtx)
+			}
 			if reqCtx.Err() != nil {
 				return
 			}
@@ -362,6 +367,15 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 					})
 				})
 
+				// 收藏页签操作：已登录 MissAV 时提供手动刷新按钮
+				ui.Show(func() bool { return tabSig.Get() == 0 && a.missavUser.Get() != nil }, func() {
+					renderIconBtn(
+						icons.Refresh(), 18,
+						a.trBind("playlists_refresh"), a.trBind("playlists_refresh"),
+						func() { a.loadRemoteSavedPage(1, true) },
+					)
+				})
+
 				// 片单页签操作：新建片单 + 刷新
 				ui.Show(func() bool { return tabSig.Get() == 3 && a.missavUser.Get() != nil }, func() {
 					renderPrimaryBtn(a.trBind("playlists_create"), icons.Add(), func() {
@@ -428,7 +442,17 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 									})
 								}, func() {
 									ui.Show(func() bool { return len(savedCardsMemo.Get()) == 0 }, func() {
-										renderEmptyState(icons.FavoriteBorder(), a.trBind("saved_empty_title"), a.trBind("saved_empty_subtitle"), nil, nil)
+										ui.Show(func() bool { return a.missavUser.Get() != nil && isMissavScope() }, func() {
+											renderEmptyState(
+												icons.FavoriteBorder(),
+												a.trBind("saved_empty_title"),
+												a.trBind("saved_empty_subtitle"),
+												a.trBind("playlists_refresh"),
+												func() { a.loadRemoteSavedPage(1, true) },
+											)
+										}, func() {
+											renderEmptyState(icons.FavoriteBorder(), a.trBind("saved_empty_title"), a.trBind("saved_empty_subtitle"), nil, nil)
+										})
 									}, func() {
 										ui.DynamicOn(videoLibMetricsMemo.Get, func(m gridMetrics) {
 											ui.GridView(savedCardsMemo, func(v videoBrowseItem) string { return v.Key }, func(v videoBrowseItem, _ ui.ListRow) {

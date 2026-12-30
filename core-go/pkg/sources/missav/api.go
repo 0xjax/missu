@@ -128,8 +128,11 @@ func (a *API) Login(ctx context.Context, email, password string) (*contract.Acco
 	}
 	payload := string(payloadBytes)
 
+	// NOTE: 仅在登录前清一次本域会话 Cookie（置于 withChallengeRetry 之外），
+	// 既清除失效的旧会话，又避免 Cloudflare 挑战通过重试时误删刚拿到的 cf_clearance 及其他 28 源 Cookie。
+	a.client.ClearSessionCookies()
+
 	body, err := withChallengeRetry(ctx, a, func() (string, error) {
-		a.client.ClearCookies()
 		resp, postErr := a.client.PostJSON(ctx, "/api/login", payload)
 		if postErr != nil {
 			if contract.HasCode(postErr, contract.ErrSessionExpired) {
@@ -167,10 +170,10 @@ func (a *API) CheckSession(ctx context.Context) bool {
 	return true
 }
 
-// Logout 执行 GET `/logout` 并清空本地 Cookie 罐。
+// Logout 执行 GET `/logout` 并清空 MissAV 本域会话 Cookie（保留其他源站与 CF 通行证）。
 func (a *API) Logout(ctx context.Context) {
 	_, _ = a.client.FetchHTML(ctx, "/logout")
-	a.client.ClearCookies()
+	a.client.ClearSessionCookies()
 }
 
 // GetVideoPlaylists 查询影片可加入的片单及当前加入状态（根路径 `/api/playlists/{dvdId}`）。

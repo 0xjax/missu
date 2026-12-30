@@ -91,11 +91,22 @@ func (c *MissavHTTPClient) Config() *contract.RuntimeConfig { return c.cfg }
 // CookieJar 返回关联的 CookieJar。
 func (c *MissavHTTPClient) CookieJar() http.CookieJar { return c.jar }
 
-// ClearCookies 清空 CookieJar（登录前必须调用）。
+// ClearCookies 清空 CookieJar。
 func (c *MissavHTTPClient) ClearCookies() {
 	if clearable, ok := c.jar.(ClearableCookieJar); ok {
 		clearable.Clear()
 	}
+}
+
+// ClearSessionCookies 仅清空 MissAV 本域会话 Cookie，保留 cf_clearance 与其他内容源的 Cookie。
+func (c *MissavHTTPClient) ClearSessionCookies() {
+	if sc, ok := c.jar.(SessionClearableCookieJar); ok {
+		if u, err := url.Parse(c.baseURL); err == nil && u.Hostname() != "" {
+			sc.ClearHostSessionCookies(u.Hostname())
+			return
+		}
+	}
+	c.ClearCookies()
 }
 
 // FetchHTML 请求语言化后的 HTML 页面。
