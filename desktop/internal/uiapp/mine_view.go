@@ -8,9 +8,41 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// renderMineView 渲染「我的」宽屏主从双栏（对齐 MyHomeScreen.kt + DESIGN.md）：
-// 左侧上方为 2 列实时计数 M3E Bento（收藏 / 历史），下方为分组行（使用统计含今日时长摘要 / 全局设置）；
-// 右侧默认停留在本地「设置」（零远程预拉）。MissAV 源站账号入口归位于「影片库 → 影片设置」。
+// 「我的」顶部横向 Bento 目的地卡片静态样式（无边框 M3E 色调分层，悬停选中项不掉色）。
+var (
+	stMineTabBase = s.Of(
+		s.Grow(1),
+		s.MinWidth(140),
+		s.MinHeight(58),
+		s.Padding(12, 16),
+		s.Gap(12),
+		s.Radius(16),
+		s.Direction(s.Horizontal),
+		s.Align(s.Center),
+		s.Justify(s.Start),
+		s.BorderWidth(0),
+		s.Cursor(s.CursorPointer),
+	)
+
+	stMineTabUnselected = s.Of(
+		s.Background(s.Palette.Surface),
+		s.TextColor(s.Palette.Text),
+		s.Hover(s.Background(s.Palette.SurfaceHover)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+	)
+
+	stMineTabSelected = s.Of(
+		s.Background(s.Palette.Selection),
+		s.TextColor(s.Palette.Accent),
+		s.Hover(s.Background(s.Palette.Selection)),
+		s.Pressed(s.Background(s.Palette.Selection)),
+	)
+)
+
+// renderMineView 渲染「我的」全宽垂直工作区：
+// 顶部为紧凑横向 4 卡 M3E Bento 导航条（收藏 / 历史 / 使用时间 / 设置），消除旧版 276px 空旷次级侧栏与重复标题；
+// 下方为铺满全宽的内容区，默认停留在本地「设置」（零远程预拉，对齐 DESIGN.md）。
+// MissAV 源站账号入口归位于「影片库 → 影片设置」。
 func (a *App) renderMineView() {
 	countsMemo := ui.NewMemoFunc(func() [2]int {
 		_ = a.libVer.Get()
@@ -25,157 +57,156 @@ func (a *App) renderMineView() {
 		return fmt.Sprintf("%d", n)
 	}
 
-	renderBentoCard := func(secID, labelKey string, icon func() *ui.SVG, countFn func() int) {
-		selected := func() bool { return a.mineSection.Get() == secID }
-		ui.Column().Style(
-			s.Grow(1), s.MinWidth(0), s.Padding(14), s.Gap(10), s.Radius(16),
-			s.BorderWidth(1), s.Cursor(s.CursorPointer),
-			s.Dynamic(func() s.Attr {
-				if selected() {
-					return s.Of(s.Background(s.Palette.Selection), s.BorderColor(s.Palette.Accent))
+	renderMineTab := func(
+		labelKey string,
+		isSelected func() bool,
+		iconFn func() *ui.SVG,
+		subtitleFn func() string,
+		badgeFn func() string,
+		onClick func(),
+	) {
+		ui.ButtonBase().
+			Label(a.trBind(labelKey)).
+			Style(stMineTabBase, s.Dynamic(func() s.Attr {
+				if isSelected() {
+					return stMineTabSelected
 				}
-				return s.Of(s.Background(s.Palette.Surface), s.BorderColor(s.Palette.Border))
-			}),
-			s.Hover(s.Background(s.Palette.SurfaceHover)),
-		).OnClick(func() {
-			a.mineSection.Set(secID)
-			a.libTab.Set(secID)
-			a.bumpLibrary()
-		}).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-				ui.Icon(icon()).Style(s.Width(20), s.Height(20), s.TextColor(func() s.Color {
-					if selected() {
-						return s.Palette.Accent
-					}
-					return s.Palette.TextMuted
-				}))
-				ui.Text(func() string { return formatCount(countFn()) }).Style(
-					s.FontSize(18), s.FontWeight(s.Bold),
+				return stMineTabUnselected
+			})).
+			OnClick(onClick).
+			Children(func() {
+				ui.Icon(iconFn).Style(
+					s.Width(20), s.Height(20), s.Shrink(0),
 					s.TextColor(func() s.Color {
-						if selected() {
+						if isSelected() {
 							return s.Palette.Accent
 						}
-						return s.Palette.Text
+						return s.Palette.TextMuted
 					}),
 				)
-			})
-			ui.Text(a.trBind(labelKey)).Style(
-				s.FontSize(13.5), s.FontWeight(s.Semibold), s.SingleLine(true),
-				s.TextColor(func() s.Color {
-					if selected() {
-						return s.Palette.Accent
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+					ui.Text(a.trBind(labelKey)).Style(
+						s.FontSize(13.5), s.FontWeight(s.Semibold), s.SingleLine(true),
+						s.TextColor(func() s.Color {
+							if isSelected() {
+								return s.Palette.Accent
+							}
+							return s.Palette.Text
+						}),
+					)
+					if subtitleFn != nil {
+						ui.Text(subtitleFn).Style(
+							s.FontSize(11.5), s.SingleLine(true),
+							s.TextColor(func() s.Color {
+								if isSelected() {
+									return s.Palette.Accent
+								}
+								return s.Palette.TextMuted
+							}),
+						)
 					}
-					return s.Palette.Text
-				}),
-			)
-		})
+				})
+				if badgeFn != nil {
+					ui.Text(badgeFn).Style(
+						s.Padding(3, 9),
+						s.Radius(10),
+						s.FontSize(12.5),
+						s.FontWeight(s.Semibold),
+						s.SingleLine(true),
+						s.Shrink(0),
+						s.Dynamic(func() s.Attr {
+							if isSelected() {
+								return s.Of(s.Background(s.Palette.Surface), s.TextColor(s.Palette.Accent))
+							}
+							return s.Of(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.TextMuted))
+						}),
+					)
+				}
+			})
 	}
 
-	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip)).Children(func() {
-		// 左侧导航栏（276px 宽，Bento 摘要卡 + 分组设置/统计行）
-		ui.Column().Style(
-			s.Width(276),
-			s.Height(s.Fill),
-			s.Padding(20, 14),
-			s.Gap(14),
-			s.Shrink(0),
-			s.BorderWidth(0, 1, 0, 0),
-			s.BorderColor(s.Palette.Border),
-		).Children(func() {
-			ui.Text(a.trBind("nav_account")).Style(stPageTitle, s.Padding(0, 8, 2, 8))
+	favSelected := func() bool { return a.mineSection.Get() == "favorites" }
+	histSelected := func() bool { return a.mineSection.Get() == "history" }
+	statsSelected := func() bool { return a.mineSection.Get() == "stats" }
+	settingsSelected := func() bool {
+		sec := a.mineSection.Get()
+		return sec == "settings" || sec == ""
+	}
 
-			// 收藏 / 历史 实时计数 Bento 双卡
-			ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-				renderBentoCard("favorites", "saved_title", icons.Bookmarks, func() int { return countsMemo.Get()[0] })
-				renderBentoCard("history", "history_title", icons.History, func() int { return countsMemo.Get()[1] })
-			})
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip)).Children(func() {
+		// 1. 顶部紧凑横向 4 卡 Bento 目的地条
+		ui.Box().Style(s.Width(s.Fill), s.Padding(16, 28, 12, 28), s.Shrink(0)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(10), s.Align(s.Stretch)).Children(func() {
+				// 我的收藏
+				renderMineTab(
+					"saved_title",
+					favSelected,
+					func() *ui.SVG {
+						if favSelected() {
+							return icons.BookmarksFilled()
+						}
+						return icons.Bookmarks()
+					},
+					nil,
+					func() string { return formatCount(countsMemo.Get()[0]) },
+					func() {
+						a.mineSection.Set("favorites")
+						a.libTab.Set("favorites")
+						a.bumpLibrary()
+					},
+				)
 
-			// 分组导航面：使用统计（含今日使用时长）与全局设置
-			ui.Column().Style(stGroupSurface).Children(func() {
-				// 使用统计
-				statsSelected := func() bool { return a.mineSection.Get() == "stats" }
-				ui.Row().Style(
-					stGroupRow,
-					s.Dynamic(func() s.Attr {
-						if statsSelected() {
-							return s.Background(s.Palette.Selection)
-						}
-						return s.Of()
-					}),
-				).OnClick(func() {
-					a.mineSection.Set("stats")
-					a.refreshUsageSummaryAsync()
-				}).Children(func() {
-					ui.Icon(icons.BarChart()).Style(s.Width(20), s.Height(20), s.Shrink(0), s.TextColor(func() s.Color {
-						if statsSelected() {
-							return s.Palette.Accent
-						}
-						return s.Palette.TextMuted
-					}))
-					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-						ui.Text(a.trBind("usage_title")).Style(
-							s.FontSize(13.5), s.FontWeight(s.Semibold), s.SingleLine(true),
-							s.TextColor(func() s.Color {
-								if statsSelected() {
-									return s.Palette.Accent
-								}
-								return s.Palette.Text
-							}),
-						)
-						ui.Text(func() string {
-							var ms int64
-							if sum := a.usageSummary.Get(); sum != nil {
-								ms = sum.TodayTotalMs
-							}
-							return a.tr("usage_home_title", a.formatDurationHuman(ms, a.currentLang()))
-						}).Style(stMuted, s.FontSize(11.5), s.SingleLine(true))
-					})
-				})
+				// 历史记录
+				renderMineTab(
+					"history_title",
+					histSelected,
+					icons.History,
+					nil,
+					func() string { return formatCount(countsMemo.Get()[1]) },
+					func() {
+						a.mineSection.Set("history")
+						a.libTab.Set("history")
+						a.bumpLibrary()
+					},
+				)
 
-				ui.Box().Style(stDivider)
+				// 使用时间
+				renderMineTab(
+					"usage_title",
+					statsSelected,
+					icons.BarChart,
+					func() string {
+						var ms int64
+						if sum := a.usageSummary.Get(); sum != nil {
+							ms = sum.TodayTotalMs
+						}
+						return a.formatDurationHuman(ms, a.currentLang())
+					},
+					nil,
+					func() {
+						a.mineSection.Set("stats")
+						a.refreshUsageSummaryAsync()
+					},
+				)
 
-				// 全局设置
-				settingsSelected := func() bool {
-					sec := a.mineSection.Get()
-					return sec == "settings" || sec == ""
-				}
-				ui.Row().Style(
-					stGroupRow,
-					s.Dynamic(func() s.Attr {
-						if settingsSelected() {
-							return s.Background(s.Palette.Selection)
-						}
-						return s.Of()
-					}),
-				).OnClick(func() {
-					a.mineSection.Set("settings")
-				}).Children(func() {
-					ui.Icon(icons.Settings()).Style(s.Width(20), s.Height(20), s.Shrink(0), s.TextColor(func() s.Color {
-						if settingsSelected() {
-							return s.Palette.Accent
-						}
-						return s.Palette.TextMuted
-					}))
-					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-						ui.Text(a.trBind("settings_title")).Style(
-							s.FontSize(13.5), s.FontWeight(s.Semibold), s.SingleLine(true),
-							s.TextColor(func() s.Color {
-								if settingsSelected() {
-									return s.Palette.Accent
-								}
-								return s.Palette.Text
-							}),
-						)
-						ui.Text(func() string {
-							return a.tr("settings_appearance") + " · " + a.tr("settings_language")
-						}).Style(stMuted, s.FontSize(11.5), s.SingleLine(true))
-					})
-				})
+				// 设置
+				renderMineTab(
+					"settings_title",
+					settingsSelected,
+					icons.Settings,
+					func() string {
+						return a.tr("settings_appearance") + " · " + a.tr("settings_language")
+					},
+					nil,
+					func() {
+						a.mineSection.Set("settings")
+					},
+				)
 			})
 		})
 
-		// 右侧内容区（默认停留在本地设置）
-		ui.Box().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.Overflow(s.Clip)).Children(func() {
+		// 2. 下方全宽内容工作区（默认停留在本地设置，零远程预拉）
+		ui.Box().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Overflow(s.Clip)).Children(func() {
 			ui.DynamicOn(a.mineSection.Get, func(sec string) {
 				switch sec {
 				case "favorites":

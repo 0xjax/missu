@@ -34,20 +34,18 @@ var (
 		s.Direction(s.Horizontal),
 		s.Align(s.Center),
 		s.Gap(8),
-		s.Background(s.Palette.Surface),
-		s.BorderWidth(0, 0, 1, 0),
-		s.BorderColor(s.Palette.Border),
+		s.Background(s.Palette.Background),
+		s.BorderWidth(0),
 		s.Shrink(0),
 	)
 
 	stRailBase = s.Of(
 		s.Height(s.Fill),
 		s.Direction(s.Vertical),
-		s.Padding(12, 8),
+		s.Padding(8, 8, 12, 8),
 		s.Gap(6),
-		s.Background(s.Palette.Surface),
-		s.BorderWidth(0, 1, 0, 0),
-		s.BorderColor(s.Palette.Border),
+		s.Background(s.Palette.Background),
+		s.BorderWidth(0),
 		s.Shrink(0),
 	)
 
@@ -78,22 +76,21 @@ var (
 		s.Pressed(s.Background(s.Palette.Selection)),
 	)
 
+	// 无边框 M3E 抬升卡片（通过 Surface 与 Background 色调差建立层级，消除 1px 灰框疲劳）。
 	stCard = s.Of(
-		s.Padding(16),
+		s.Padding(18),
 		s.Gap(10),
-		s.Radius(16),
+		s.Radius(18),
 		s.Background(s.Palette.Surface),
-		s.BorderWidth(1),
-		s.BorderColor(s.Palette.Border),
+		s.BorderWidth(0),
 	)
 
 	stInteractiveCard = s.Of(
-		s.Padding(16),
+		s.Padding(18),
 		s.Gap(8),
-		s.Radius(16),
+		s.Radius(18),
 		s.Background(s.Palette.Surface),
-		s.BorderWidth(1),
-		s.BorderColor(s.Palette.Border),
+		s.BorderWidth(0),
 		s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(s.Palette.SurfaceHover)),
 		s.Pressed(s.Background(s.Palette.SurfacePressed)),
@@ -135,10 +132,9 @@ var (
 
 	stGroupSurface = s.Of(
 		s.Width(s.Fill),
-		s.Radius(16),
+		s.Radius(18),
 		s.Background(s.Palette.Surface),
-		s.BorderWidth(1),
-		s.BorderColor(s.Palette.Border),
+		s.BorderWidth(0),
 		s.Overflow(s.Clip),
 	)
 
@@ -195,11 +191,12 @@ var (
 		s.Shrink(0),
 	)
 
+	// 未选中选项使用 SurfaceHover（即 surfaceContainerHigh），在纯白卡片与暖灰/深色画布上均有明确边界。
 	stTonalOptionUnselected = s.Of(
-		s.Background(s.Palette.Background),
+		s.Background(s.Palette.SurfaceHover),
 		s.TextColor(s.Palette.Text),
-		s.Hover(s.Background(s.Palette.SurfaceHover)),
-		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+		s.Hover(s.Background(s.Palette.SurfacePressed)),
+		s.Pressed(s.Background(s.Palette.Selection)),
 	)
 
 	stTonalOptionSelected = s.Of(
@@ -345,12 +342,112 @@ var (
 	)
 
 	stModalPanel = s.Of(
-		s.Padding(20),
-		s.Gap(14),
-		s.Radius(20),
+		s.Padding(24),
+		s.Gap(16),
+		s.Radius(24),
 		s.Background(s.Palette.Surface),
 		s.BorderWidth(1),
 		s.BorderColor(s.Palette.Border),
+		s.Shadow(s.BoxShadow{Y: 14, Blur: 42, Color: s.RGBA(0, 0, 0, 0.22)}),
+	)
+
+	// 弹窗内部柔和凹陷容器（替代在弹窗内再套 1px 线框卡，保持无边框色调层级）。
+	stModalInset = s.Of(
+		s.Width(s.Fill),
+		s.Padding(16),
+		s.Gap(10),
+		s.Radius(16),
+		s.Background(s.Palette.Background),
+		s.BorderWidth(0),
+	)
+
+	stModalInsetList = s.Of(
+		s.Width(s.Fill),
+		s.Radius(16),
+		s.Background(s.Palette.Background),
+		s.BorderWidth(0),
+		s.Overflow(s.Clip),
+	)
+
+	// 标签 / 实体胶囊样式（区分可点跳转与纯元信息展示）。
+	stTagPillInteractive = s.Of(
+		s.Height(28),
+		s.Padding(0, 11),
+		s.Gap(5),
+		s.Radius(14),
+		s.Direction(s.Horizontal),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Background(s.Palette.Selection),
+		s.TextColor(s.Palette.Accent),
+		s.BorderWidth(0),
+		s.Cursor(s.CursorPointer),
+		s.Shrink(0),
+		s.Hover(s.Opacity(0.84)),
+		s.Pressed(s.Opacity(0.72)),
+	)
+
+	stTagPillStatic = s.Of(
+		s.Height(28),
+		s.Padding(0, 11),
+		s.Gap(5),
+		s.Radius(14),
+		s.Direction(s.Horizontal),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Background(s.Palette.SurfaceHover),
+		s.TextColor(s.Palette.TextMuted),
+		s.BorderWidth(0),
+		s.Shrink(0),
+	)
+
+	// M3E 连体 tonal 分体按钮（对齐 DESIGN.md 详情页 secondaryContainer 动作条）。
+	stSplitBtnBase = s.Of(
+		s.Height(38),
+		s.Padding(0, 16),
+		s.Gap(8),
+		s.Direction(s.Horizontal),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Background(s.Palette.Selection),
+		s.TextColor(s.Palette.Text),
+		s.BorderWidth(0),
+		s.Cursor(s.CursorPointer),
+		s.Shrink(0),
+		s.Hover(s.Opacity(0.86)),
+		s.Pressed(s.Opacity(0.74)),
+		s.Disabled(s.Opacity(0.45), s.Cursor(s.CursorDefault)),
+	)
+
+	stSplitBtnLeft = s.Of(
+		stSplitBtnBase,
+		s.Radius(19, 4, 4, 19),
+	)
+
+	stSplitBtnRight = s.Of(
+		stSplitBtnBase,
+		s.Radius(4, 19, 19, 4),
+	)
+
+	// 右侧贴边浮层抽屉遮罩与面板（基于 ui.DialogBase 原生 Escape / 点击空白关闭与焦点管理）。
+	stDrawerBackdrop = s.Of(
+		s.Direction(s.Horizontal),
+		s.Justify(s.End),
+		s.Align(s.Stretch),
+		s.Padding(0),
+		s.Background(s.RGBA(0, 0, 0, 0.28)),
+	)
+
+	stDrawerPanel = s.Of(
+		s.Direction(s.Vertical),
+		s.Height(s.Fill),
+		s.MaxWidth(s.Percent(92)),
+		s.Background(s.Palette.Surface),
+		s.Radius(20, 0, 0, 20),
+		s.BorderWidth(0, 0, 0, 1),
+		s.BorderColor(s.Palette.Border),
+		s.Shadow(s.BoxShadow{X: -8, Blur: 32, Color: s.RGBA(0, 0, 0, 0.20)}),
+		s.Overflow(s.Clip),
 	)
 
 	stSectionTitle = s.Of(
@@ -425,9 +522,13 @@ func (a *App) contentWidth(horizontalPadding float32) float32 {
 			winW = w
 		}
 	}
-	railW := float32(68)
-	if a.railExpanded.Get() {
-		railW = 200
+	var railW float32
+	if !a.isImmersiveRoute() {
+		if a.effectiveRailExpanded() {
+			railW = railWidthExpanded
+		} else {
+			railW = railWidthCompact
+		}
 	}
 	avail := winW - railW - horizontalPadding*2 - 14
 	if avail < 320 {
@@ -833,6 +934,161 @@ func renderDangerBtn[L ui.StringValue](label L, icon *ui.SVG, onClick func(), ex
 		})
 }
 
+// renderCenteredScrollPage 渲染铺满视口、内容限宽居中的单栏滚动页（保留外缘滚动，供探索/设置/统计/支持页复用）。
+func renderCenteredScrollPage(maxW float32, padY, padX, gap float32, body func()) {
+	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+			ui.Column().Style(
+				s.Width(s.Fill),
+				s.MaxWidth(maxW),
+				s.Padding(padY, padX),
+				s.Gap(gap),
+			).Children(func() {
+				if body != nil {
+					body()
+				}
+			})
+		})
+	})
+}
+
+// renderCenteredScrollPageWithTrack 渲染带滚动进度追踪的限宽居中滚动区（适配顶部进度条下方的阅读视图）。
+func renderCenteredScrollPageWithTrack(scroll *ui.ScrollState, maxW float32, padY, padX, gap float32, body func()) {
+	sv := ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
+	if scroll != nil {
+		sv.TrackScroll(scroll)
+	}
+	sv.Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+			ui.Column().Style(
+				s.Width(s.Fill),
+				s.MaxWidth(maxW),
+				s.Padding(padY, padX),
+				s.Gap(gap),
+			).Children(func() {
+				if body != nil {
+					body()
+				}
+			})
+		})
+	})
+}
+
+// renderTagPill 渲染无边框色调标签/实体胶囊；onClick 非空时可点击跳转，为空时作为静态元信息胶囊。
+func renderTagPill[L ui.StringValue](label L, onClick func(), extraStyles ...s.Attr) ui.Element {
+	if onClick != nil {
+		styles := make([]s.Attr, 0, 1+len(extraStyles))
+		styles = append(styles, stTagPillInteractive)
+		styles = append(styles, extraStyles...)
+		return ui.ButtonBase().
+			Style(styles...).
+			OnClick(onClick).
+			Children(func() {
+				ui.Text(label).Style(s.FontSize(12), s.FontWeight(s.Medium), s.SingleLine(true))
+			})
+	}
+	styles := make([]s.Attr, 0, 1+len(extraStyles))
+	styles = append(styles, stTagPillStatic)
+	styles = append(styles, extraStyles...)
+	return ui.Row().
+		Style(styles...).
+		Children(func() {
+			ui.Text(label).Style(s.FontSize(12), s.FontWeight(s.Medium), s.SingleLine(true))
+		})
+}
+
+// renderSplitActionBar 渲染 M3E 连体 tonal 分体动作栏（子项搭配 stSplitBtnLeft / stSplitBtnRight）。
+func renderSplitActionBar(left func(), right func()) {
+	ui.Row().Style(s.Align(s.Center), s.Gap(2), s.Shrink(0)).Children(func() {
+		if left != nil {
+			left()
+		}
+		if right != nil {
+			right()
+		}
+	})
+}
+
+// renderSideDrawer 基于 ui.DialogBase 渲染右侧贴边全高浮层抽屉（支持点击空白与 Esc 关闭、自动滚动内容）。
+func renderSideDrawer(open *ui.Signal[bool], width float32, title func() string, body func()) {
+	w := width
+	if w <= 0 {
+		w = 380
+	}
+	ui.DialogBase(open, func(backdrop, panel ui.Element) {
+		backdrop.Style(stDrawerBackdrop)
+		panel.Style(stDrawerPanel, s.Width(w))
+
+		// 抽屉顶栏：标题 + 关闭按钮
+		ui.Row().Style(
+			s.Width(s.Fill),
+			s.Padding(18, 16, 14, 22),
+			s.Align(s.Center),
+			s.Justify(s.SpaceBetween),
+			s.Gap(12),
+			s.Shrink(0),
+		).Children(func() {
+			if title != nil {
+				ui.Text(title).Style(
+					s.FontSize(16),
+					s.FontWeight(s.Semibold),
+					s.TextColor(s.Palette.Text),
+					s.SingleLine(true),
+					s.Shrink(1),
+					s.MinWidth(0),
+				)
+			} else {
+				ui.Spacer()
+			}
+			renderIconBtn(icons.Close(), 18, "Close", "Esc", func() {
+				open.Set(false)
+			})
+		})
+
+		ui.Box().Style(stDivider)
+
+		// 抽屉可滚正文区
+		ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
+			ui.Column().Style(
+				s.Width(s.Fill),
+				s.Padding(16, 20, 24, 22),
+				s.Gap(16),
+			).Children(func() {
+				if body != nil {
+					body()
+				}
+			})
+		})
+	})
+}
+
+// renderSectionHeader 渲染设置/探索/内容库通用的区块标题行（支持可选副标题与尾部操作插槽）。
+func renderSectionHeader(title func() string, subtitle func() string, trailing func()) {
+	ui.Row().Style(
+		s.Width(s.Fill),
+		s.Align(s.Center),
+		s.Justify(s.SpaceBetween),
+		s.Gap(12),
+	).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+			if title != nil {
+				ui.Text(title).Style(
+					s.FontSize(14),
+					s.FontWeight(s.Semibold),
+					s.TextColor(s.Palette.Text),
+					s.SingleLine(true),
+				)
+			}
+			if subtitle != nil {
+				ui.Text(subtitle).Style(stMuted, s.FontSize(12), s.LineHeight(1.4))
+			}
+		})
+		if trailing != nil {
+			ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Shrink(0)).Children(trailing)
+		}
+	})
+}
+
 // renderM3Switch 渲染无文字泄漏的 Material 3 滑动开关（基于 ui.ButtonBase，零额外 Effect）。
 func renderM3Switch(checked func() bool, label func() string, onToggle func()) ui.Element {
 	return ui.ButtonBase().
@@ -1135,9 +1391,9 @@ func (a *App) renderCoverWithOverlays(proxyURL string, maxSide int, width, heigh
 		if ov.TopLeftBadge != nil {
 			renderTopLeft := func() {
 				ui.Text(ov.TopLeftBadge).Style(
-					s.Position(s.Absolute), s.Top(6), s.Left(6),
-					s.Padding(2, 6), s.Radius(6),
-					s.Background(s.RGBA(0, 0, 0, 0.62)),
+					s.Position(s.Absolute), s.Top(7), s.Left(7),
+					s.Padding(3, 7), s.Radius(7),
+					s.Background(s.RGBA(12, 12, 14, 0.72)),
 					s.TextColor(s.Hex("#FFFFFF")),
 					s.FontSize(10.5), s.FontWeight(s.Medium),
 					s.SingleLine(true),
@@ -1151,27 +1407,21 @@ func (a *App) renderCoverWithOverlays(proxyURL string, maxSide int, width, heigh
 		}
 
 		if bottomLeft != "" || bottomRight != "" {
-			// 底部柔和暗化垫层，保证亮色封面上角标与时长清晰可读
-			ui.Box().Style(
-				s.Position(s.Absolute), s.Bottom(0), s.Left(0), s.Right(0), s.Height(30),
-				s.Background(s.RGBA(0, 0, 0, 0.34)),
-			)
-
-			bottomInset := float32(6)
+			bottomInset := float32(7)
 			if hasProgress {
-				bottomInset = 7
+				bottomInset = 8
 			}
 			ui.Row().Style(
-				s.Position(s.Absolute), s.Bottom(bottomInset), s.Left(6), s.Right(6),
+				s.Position(s.Absolute), s.Bottom(bottomInset), s.Left(7), s.Right(7),
 				s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(6),
 			).Children(func() {
 				if bottomLeft != "" {
 					bg := ov.BottomLeftBg
 					if bg.A == 0 {
-						bg = s.RGBA(31, 41, 55, 0.88)
+						bg = s.RGBA(12, 12, 14, 0.78)
 					}
 					ui.Text(bottomLeft).Style(
-						s.Padding(2, 6), s.Radius(6),
+						s.Padding(3, 7), s.Radius(7),
 						s.Background(bg),
 						s.TextColor(s.Hex("#FFFFFF")),
 						s.FontSize(10.5), s.FontWeight(s.Medium),
@@ -1182,8 +1432,8 @@ func (a *App) renderCoverWithOverlays(proxyURL string, maxSide int, width, heigh
 				}
 				if bottomRight != "" {
 					ui.Text(bottomRight).Style(
-						s.Padding(2, 6), s.Radius(6),
-						s.Background(s.RGBA(0, 0, 0, 0.78)),
+						s.Padding(3, 7), s.Radius(7),
+						s.Background(s.RGBA(12, 12, 14, 0.78)),
 						s.TextColor(s.Hex("#FFFFFF")),
 						s.FontSize(10.5), s.FontWeight(s.Medium),
 						s.SingleLine(true), s.Shrink(0),

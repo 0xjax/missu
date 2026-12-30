@@ -78,6 +78,29 @@ func (a *App) dictText(kind string) string {
 	}
 }
 
+// 小说章节目录抽屉列表行静态样式（避免在 s.Dynamic 内联 s.Hover）。
+var (
+	stNovelTocRowBase = s.Of(
+		s.Width(s.Fill),
+		s.Padding(9, 12),
+		s.Radius(10),
+		s.Gap(8),
+		s.Align(s.Center),
+		s.Cursor(s.CursorPointer),
+	)
+	stNovelTocRowUnselected = s.Of(
+		s.Background(s.Transparent),
+		s.Hover(s.Background(s.Palette.SurfaceHover)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+	)
+	stNovelTocRowSelected = s.Of(
+		s.Background(s.Palette.Selection),
+		s.TextColor(s.Palette.Accent),
+		s.Hover(s.Background(s.Palette.Selection)),
+		s.Pressed(s.Background(s.Palette.Selection)),
+	)
+)
+
 type novelIndexedChapter struct {
 	OrigIdx int
 	Chapter contract.NovelChapter
@@ -92,8 +115,169 @@ type novelBookPage struct {
 	Paragraphs []string
 }
 
-// paginateNovelChapter 按真实画布宽高、字号、行距、页边距与单/双栏宽度计算每栏可容纳行数与字符宽并切分自然书页。
+// novelRuneWidthEm 按 CJK 全角、窄标点/空格、拉丁字母比例估算单字符视觉宽（em）。
+func novelRuneWidthEm(r rune) float64 {
+	switch {
+	case r == ' ':
+		return 0.28
+	case r == '\t':
+		return 1.12
+	case r == '.' || r == ',' || r == ':' || r == ';' || r == '!' || r == '\'' || r == '`' || r == '|' || r == 'i' || r == 'l' || r == 'I':
+		return 0.34
+	case r == 'f' || r == 'j' || r == 'r' || r == 't' || r == '(' || r == ')' || r == '[' || r == ']' || r == '-' || r == '/' || r == '"' || r == '\\':
+		return 0.40
+	case r == 'm' || r == 'w' || r == 'M' || r == 'W' || r == '@' || r == '%' || r == '&':
+		return 0.78
+	case r >= 'A' && r <= 'Z':
+		return 0.66
+	case r < 128:
+		return 0.56
+	case r >= 0x2018 && r <= 0x201D:
+		// 弯引号
+		return 0.46
+	case r == 0x2013 || r == 0x2014 || r == 0x2026:
+		// 破折号 / 省略号
+		return 0.96
+	case r < 0x0500:
+		// 拉丁扩展 / 希腊 / 西里尔
+		return 0.58
+	default:
+		// CJK 全角字符与中文标点按 1.0em + 2% 避头尾微余量计
+		return 1.02
+	}
+}
+
+// measureNovelTextLines 以贪心折行模拟单段在给定像素宽与字号下的实际行数（兼顾英文按词换行与中文按字换行）。
+func measureNovelTextLines(text string, colW, fs float64, hasIndent bool) int {
+	if len(text) == 0 {
+		return 1
+	}
+	effW := max(fs*4.0, colW*0.985)
+	lines := 1
+	curW := 0.0
+	if hasIndent {
+		curW = 2.0 * fs
+	}
+	wordW := 0.0
+	inWord := false
+
+	flushWord := func() {
+		if !inWord {
+			return
+		}
+		if curW > 0 && curW+wordW > effW {
+			lines++
+			curW = wordW
+		} else {
+			curW += wordW
+		}
+		for curW > effW {
+			lines++
+			curW -= effW
+		}
+		wordW = 0
+		inWord = false
+	}
+
+	for _, r := range text {
+		if r == '\n' {
+			flushWord()
+			lines++
+			curW = 0
+			continue
+		}
+		if r == '\r' {
+			continue
+		}
+		rw := novelRuneWidthEm(r) * fs
+		isWordChar := (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '\'' || r == '-'
+		if isWordChar {
+			inWord = true
+			wordW += rw
+			continue
+		}
+		flushWord()
+		if curW > 0 && curW+rw > effW {
+			lines++
+			if r == ' ' {
+				curW = 0
+			} else {
+				curW = rw
+			}
+		} else {
+			curW += rw
+		}
+	}
+	flushWord()
+	return max(1, lines)
+}
+
+// splitNovelParagraphChunk 从 rs[start:] 切出恰好装入 maxLines 行的自然文本片（英文优先按空格断句）。
+func splitNovelParagraphChunk(rs []rune, start int, colW, fs float64, hasIndent bool, maxLines int) (string, int) {
+	if start >= len(rs) {
+		return "", len(rs)
+	}
+	effW := max(fs*4.0, colW*0.985)
+	budgetLines := max(1, maxLines)
+	lines := 1
+	curW := 0.0
+	if hasIndent {
+		curW = 2.0 * fs
+	}
+	lastSpace := -1
+	end := start
+
+	for i := start; i < len(rs); i++ {
+		r := rs[i]
+		if r == '\n' {
+			lines++
+			curW = 0
+			if lines > budgetLines {
+				break
+			}
+			end = i + 1
+			continue
+		}
+		if r == ' ' {
+			lastSpace = i
+		}
+		rw := novelRuneWidthEm(r) * fs
+		if curW > 0 && curW+rw > effW {
+			lines++
+			if lines > budgetLines {
+				break
+			}
+			curW = rw
+		} else {
+			curW += rw
+		}
+		end = i + 1
+	}
+
+	if end <= start {
+		end = min(len(rs), start+1)
+	}
+	// 若截断点落在英文单词中间，尽量回退到最近空格
+	if end < len(rs) && lastSpace > start && end-lastSpace <= 24 {
+		rNext := rs[end]
+		if (rNext >= 'a' && rNext <= 'z') || (rNext >= 'A' && rNext <= 'Z') {
+			end = lastSpace + 1
+		}
+	}
+	chunk := strings.TrimRight(string(rs[start:end]), " ")
+	nextStart := end
+	for nextStart < len(rs) && rs[nextStart] == ' ' {
+		nextStart++
+	}
+	return chunk, nextStart
+}
+
+// paginateNovelChapter 按真实画布宽高、字号、行距、页边距与单/双栏宽度计算每栏可容纳高度并切分自然书页。
 func paginateNovelChapter(title string, paragraphs []string, fontSize, lineHeight float64, marginMode string, twoCol bool, viewW, viewH float32) []novelBookPage {
+	return paginateNovelChapterWithIndent(title, paragraphs, fontSize, lineHeight, marginMode, twoCol, true, viewW, viewH)
+}
+
+func paginateNovelChapterWithIndent(title string, paragraphs []string, fontSize, lineHeight float64, marginMode string, twoCol, indent bool, viewW, viewH float32) []novelBookPage {
 	if len(paragraphs) == 0 {
 		return []novelBookPage{{Index: 0, StartPara: 0, EndPara: 0, IsFirst: true, Title: title}}
 	}
@@ -117,38 +301,26 @@ func paginateNovelChapter(title string, paragraphs []string, fontSize, lineHeigh
 	usableW := min(maxW, max(280.0, float64(viewW)-64.0))
 	colW := usableW
 	if twoCol {
-		colW = max(240.0, (usableW-33.0)/2.0)
+		// 对应双栏布局：Gap(24) + 1px 中缝线 + Gap(24) = 49px
+		colW = max(240.0, (usableW-49.0)/2.0)
 	}
-	// 扣除上下内边距与翻页底栏高度，留出少量安全余量避免末行溢出
-	usableH := max(180.0, float64(viewH)-96.0)
+	// 精确扣除分页画布上下内边距(22+14)、页码条间距(10)、定高页码条(32)与 6px 抗锯齿余量 = 84px
+	usableH := max(180.0, float64(viewH)-84.0)
 	fs := max(12.0, fontSize)
 	lh := max(1.2, lineHeight)
 	linePx := fs * lh
-	// 中文按 2 个半角单位计，平均半角字宽约 0.54 * fontSize
-	unitsPerLine := max(16, int(math.Floor(colW/(fs*0.54))))
-	maxLinesPerPage := max(5, int(math.Floor(usableH/linePx)))
-
-	// 每段估算占用的视觉行数（含段间距 14px 折算行高）
-	paraGapLines := 14.0 / linePx
-	paraLines := func(p string) float64 {
-		units := 4 // 预留段首缩进宽度
-		for _, r := range p {
-			if r >= 128 {
-				units += 2
-			} else {
-				units++
-			}
-		}
-		lines := math.Ceil(float64(max(1, units)) / float64(unitsPerLine))
-		return lines + paraGapLines
-	}
+	const paraGapPx = 14.0
 
 	var pages []novelBookPage
 	curParas := make([]string, 0, 16)
 	curStart := 0
-	// 首页标题占用约 2.6 行高度
-	usedLines := 2.6
 	isFirst := true
+	usedPx := 0.0
+	if strings.TrimSpace(title) != "" {
+		titleFs := fs + 5.0
+		titleLines := measureNovelTextLines(title, colW, titleFs, false)
+		usedPx = float64(titleLines)*(titleFs*1.38) + paraGapPx
+	}
 
 	flush := func(endPara int) {
 		pg := novelBookPage{
@@ -163,36 +335,63 @@ func paginateNovelChapter(title string, paragraphs []string, fontSize, lineHeigh
 		}
 		pages = append(pages, pg)
 		curParas = curParas[:0]
-		usedLines = 0
+		usedPx = 0
 		isFirst = false
 	}
 
-	pageBudget := float64(maxLinesPerPage)
 	for i, p := range paragraphs {
-		pl := paraLines(p)
-		if len(curParas) > 0 && usedLines+pl > pageBudget {
+		hasIndent := indent && !isASCIIParagraph(p)
+		pLines := measureNovelTextLines(p, colW, fs, hasIndent)
+		pHeight := float64(pLines) * linePx
+		gapBefore := 0.0
+		if len(curParas) > 0 {
+			gapBefore = paraGapPx
+		}
+		if len(curParas) > 0 && usedPx+gapBefore+pHeight > usableH {
 			flush(i - 1)
 			curStart = i
+			gapBefore = 0
 		}
-		// 超长单段按本栏剩余行数拆成自然片段，避免单页溢出
-		if pl > pageBudget && utf8.RuneCountInString(p) > unitsPerLine {
+		// 超长单段按本页剩余可用行数沿自然行/词边界拆分，避免底部裁剪或大片留白
+		if pHeight > usableH && utf8.RuneCountInString(p) > 20 {
 			rs := []rune(p)
-			step := max(40, int(math.Floor(max(3.0, pageBudget-1.0)*float64(unitsPerLine)/2.0)))
-			for off := 0; off < len(rs); off += step {
-				end := min(len(rs), off+step)
-				chunk := string(rs[off:end])
-				cl := paraLines(chunk)
-				if len(curParas) > 0 && usedLines+cl > pageBudget {
+			off := 0
+			firstChunk := true
+			for off < len(rs) {
+				gb := 0.0
+				if len(curParas) > 0 {
+					gb = paraGapPx
+				}
+				remPx := usableH - usedPx - gb
+				remLines := int(math.Floor(remPx / linePx))
+				if remLines < 2 && len(curParas) > 0 {
+					flush(i)
+					curStart = i
+					gb = 0
+					remLines = max(2, int(math.Floor(usableH/linePx)))
+				}
+				if remLines < 1 {
+					remLines = 1
+				}
+				chunkIndent := firstChunk && hasIndent
+				chunk, nextOff := splitNovelParagraphChunk(rs, off, colW, fs, chunkIndent, remLines)
+				if nextOff <= off {
+					break
+				}
+				cLines := measureNovelTextLines(chunk, colW, fs, chunkIndent)
+				curParas = append(curParas, chunk)
+				usedPx += gb + float64(cLines)*linePx
+				off = nextOff
+				firstChunk = false
+				if off < len(rs) {
 					flush(i)
 					curStart = i
 				}
-				curParas = append(curParas, chunk)
-				usedLines += cl
 			}
 			continue
 		}
 		curParas = append(curParas, p)
-		usedLines += pl
+		usedPx += gapBefore + pHeight
 	}
 	if len(curParas) > 0 {
 		flush(len(paragraphs) - 1)
@@ -317,13 +516,14 @@ func (a *App) renderNovelReaderView(route Route) {
 		if nc == nil {
 			return nil
 		}
-		return paginateNovelChapter(
+		return paginateNovelChapterWithIndent(
 			nc.Title,
 			nc.Paragraphs,
 			a.novelFontSize.Get(),
 			a.novelLineHeight.Get(),
 			a.novelMargin.Get(),
 			a.novelTwoCol.Get(),
+			a.novelIndent.Get(),
 			canvasW.Get(),
 			canvasH.Get(),
 		)
@@ -435,6 +635,8 @@ func (a *App) renderNovelReaderView(route Route) {
 			dictResult.Set(nil)
 			dictNotFound.Set(true)
 		}
+		tocOpen.Set(false)
+		typoOpen.Set(false)
 		dictOpen.Set(true)
 	}
 
@@ -480,10 +682,11 @@ func (a *App) renderNovelReaderView(route Route) {
 			curParaSig.Set(targetPara)
 			lastSavedPara = targetPara
 
-			pages := paginateNovelChapter(
+			pages := paginateNovelChapterWithIndent(
 				nc.Title, nc.Paragraphs,
 				a.novelFontSize.Peek(), a.novelLineHeight.Peek(),
 				a.novelMargin.Peek(), a.novelTwoCol.Peek(),
+				a.novelIndent.Peek(),
 				canvasW.Peek(), canvasH.Peek(),
 			)
 			pg := findPageForParagraph(pages, targetPara)
@@ -809,167 +1012,202 @@ func (a *App) renderNovelReaderView(route Route) {
 		return t == theme.NovelThemeFollowApp && c.Theme().Dark
 	}
 
+	barIconColor := func() s.Color { return paletteMemo.Get().Muted }
+	barFgColor := func() s.Color { return paletteMemo.Get().Foreground }
+
 	ui.Column().Style(
 		s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip),
 		s.Background(func() s.Color { return paletteMemo.Get().Background }),
 		s.TextColor(func() s.Color { return paletteMemo.Get().Foreground }),
 	).Children(func() {
-		// 1. 顶部极简阅读器栏（点击正文中央可收起/展开实现纯沉浸阅读）
-		ui.Show(func() bool { return chromeVisible.Get() || tocOpen.Get() || typoOpen.Get() || dictOpen.Get() || loading.Get() || errMsg.Get() != "" }, func() {
+		// 1. 顶部极简阅读器栏（无生硬边框，依靠 NovelPalette 色调差建立安静层级，点击正文中央可收起/展开）
+		ui.Show(func() bool {
+			return chromeVisible.Get() || tocOpen.Get() || typoOpen.Get() || dictOpen.Get() || loading.Get() || errMsg.Get() != ""
+		}, func() {
 			ui.Row().Style(
 				s.Width(s.Fill), s.Height(46), s.Padding(0, 16), s.Gap(8), s.Align(s.Center), s.Shrink(0),
 				s.Background(func() s.Color { return paletteMemo.Get().BarBackground }),
-				s.BorderWidth(0, 0, 1, 0),
-				s.BorderColor(func() s.Color { return paletteMemo.Get().BarBorder }),
 			).Children(func() {
-			renderIconBtn(icons.ArrowBack(), 18, a.trBind("common_back"), a.trBind("common_back"), func() { a.popRoute() })
-			ui.Text(func() string {
-				if nc := contentSig.Get(); nc != nil && nc.Title != "" {
-					return nc.Title
-				}
-				return fallbackTitle
-			}).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
-
-			ui.Text(func() string {
-				total := len(chaptersSig.Get())
-				if total == 0 {
-					return ""
-				}
-				return fmt.Sprintf("%d / %d", curChapIdx.Get()+1, total)
-			}).Style(s.FontSize(12), s.TextColor(func() s.Color { return paletteMemo.Get().Muted }), s.Shrink(0))
-
-			// 收藏
-			renderIconBtn(
-				func() *ui.SVG {
-					if favSig.Get() {
-						return icons.Favorite()
+				renderIconBtn(icons.ArrowBack(), 18, a.trBind("common_back"), a.trBind("common_back"), func() { a.popRoute() }, s.TextColor(barFgColor))
+				ui.Text(func() string {
+					if nc := contentSig.Get(); nc != nil && nc.Title != "" {
+						return nc.Title
 					}
-					return icons.FavoriteBorder()
-				},
-				18,
-				a.trBind("detail_save"),
-				a.trBind("detail_save"),
-				func() {
-					if a.eng == nil || a.eng.Store == nil {
-						return
+					return fallbackTitle
+				}).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(barFgColor), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+
+				ui.Text(func() string {
+					total := len(chaptersSig.Get())
+					if total == 0 {
+						return ""
 					}
-					det := detailSig.Peek()
-					title := fallbackTitle
-					coverURL, coverRef := "", ""
-					if det != nil {
-						title = det.Title
-						if det.Cover != nil {
-							coverURL, coverRef = det.Cover.URL, det.Cover.Referer
+					return fmt.Sprintf("%d / %d", curChapIdx.Get()+1, total)
+				}).Style(s.FontSize(12), s.TextColor(func() s.Color { return paletteMemo.Get().Muted }), s.Shrink(0))
+
+				// 收藏
+				renderIconBtn(
+					func() *ui.SVG {
+						if favSig.Get() {
+							return icons.Favorite()
 						}
-					}
-					next, _ := a.eng.Store.ToggleNovelFavorite(contract.NovelFavoriteEntry{
-						Source: string(sourceID), NovelID: novelID, Title: title,
-						CoverURL: coverURL, CoverReferer: coverRef,
-					})
-					favSig.Set(next)
-					a.bumpLibrary()
-				},
-				s.TextColor(func() s.Color {
-					if favSig.Get() {
-						return s.Palette.Accent
-					}
-					return s.Palette.TextMuted
-				}),
-			)
+						return icons.FavoriteBorder()
+					},
+					18,
+					a.trBind("detail_save"),
+					a.trBind("detail_save"),
+					func() {
+						if a.eng == nil || a.eng.Store == nil {
+							return
+						}
+						det := detailSig.Peek()
+						title := fallbackTitle
+						coverURL, coverRef := "", ""
+						if det != nil {
+							title = det.Title
+							if det.Cover != nil {
+								coverURL, coverRef = det.Cover.URL, det.Cover.Referer
+							}
+						}
+						next, _ := a.eng.Store.ToggleNovelFavorite(contract.NovelFavoriteEntry{
+							Source: string(sourceID), NovelID: novelID, Title: title,
+							CoverURL: coverURL, CoverReferer: coverRef,
+						})
+						favSig.Set(next)
+						a.bumpLibrary()
+					},
+					s.TextColor(func() s.Color {
+						if favSig.Get() {
+							return paletteMemo.Get().Accent
+						}
+						return paletteMemo.Get().Muted
+					}),
+				)
 
-			// 快捷日/夜画布切换（纸感 <-> 夜间炭灰）
-			renderIconBtn(
-				func() *ui.SVG {
-					if isNightTheme() {
-						return icons.LightMode()
-					}
-					return icons.DarkMode()
-				},
-				18,
-				func() string {
-					if isNightTheme() {
-						return a.tr("reader_quick_day")
-					}
-					return a.tr("reader_quick_night")
-				},
-				func() string {
-					if isNightTheme() {
-						return a.tr("reader_quick_day")
-					}
-					return a.tr("reader_quick_night")
-				},
-				func() {
-					if isNightTheme() {
-						a.novelTheme.Set(theme.NovelThemePaper)
-					} else {
-						a.novelTheme.Set(theme.NovelThemeCharcoal)
-					}
-					a.saveReaderPrefs()
-				},
-			)
+				// 快捷日/夜画布切换（纸感 <-> 夜间炭灰）
+				renderIconBtn(
+					func() *ui.SVG {
+						if isNightTheme() {
+							return icons.LightMode()
+						}
+						return icons.DarkMode()
+					},
+					18,
+					func() string {
+						if isNightTheme() {
+							return a.tr("reader_quick_day")
+						}
+						return a.tr("reader_quick_night")
+					},
+					func() string {
+						if isNightTheme() {
+							return a.tr("reader_quick_day")
+						}
+						return a.tr("reader_quick_night")
+					},
+					func() {
+						if isNightTheme() {
+							a.novelTheme.Set(theme.NovelThemePaper)
+						} else {
+							a.novelTheme.Set(theme.NovelThemeCharcoal)
+						}
+						a.saveReaderPrefs()
+					},
+					s.TextColor(barIconColor),
+				)
 
-			// 查看详情
-			renderIconBtn(
-				icons.Info(),
-				18,
-				a.trBind("nav_novels"),
-				a.trBind("nav_novels"),
-				func() {
-					title := fallbackTitle
-					if det := detailSig.Peek(); det != nil && det.Title != "" {
-						title = det.Title
-					}
-					a.pushRoute(Route{
-						Kind:     RouteNovelDetail,
-						SourceID: string(sourceID),
-						ItemID:   novelID,
-						Title:    title,
-					})
-				},
-			)
+				// 查看详情
+				renderIconBtn(
+					icons.Info(),
+					18,
+					a.trBind("nav_novels"),
+					a.trBind("nav_novels"),
+					func() {
+						title := fallbackTitle
+						if det := detailSig.Peek(); det != nil && det.Title != "" {
+							title = det.Title
+						}
+						a.pushRoute(Route{
+							Kind:     RouteNovelDetail,
+							SourceID: string(sourceID),
+							ItemID:   novelID,
+							Title:    title,
+						})
+					},
+					s.TextColor(barIconColor),
+				)
 
-			// 离线查词切换
-			renderIconBtn(
-				icons.Translate(),
-				18,
-				func() string { return a.dictText("title") },
-				func() string { return a.dictText("title") },
-				func() { dictOpen.Set(!dictOpen.Peek()) },
-			)
+				// 离线查词右抽屉
+				renderIconBtn(
+					icons.Translate(),
+					18,
+					func() string { return a.dictText("title") },
+					func() string { return a.dictText("title") },
+					func() {
+						next := !dictOpen.Peek()
+						tocOpen.Set(false)
+						typoOpen.Set(false)
+						dictOpen.Set(next)
+					},
+					s.TextColor(func() s.Color {
+						if dictOpen.Get() {
+							return paletteMemo.Get().Accent
+						}
+						return paletteMemo.Get().Muted
+					}),
+				)
 
-			// 目录按钮（打开时自动滚动定位到当前章节）
-			renderIconBtn(
-				icons.LibraryBooks(),
-				18,
-				a.trBind("comic_chapter_directory"),
-				a.trBind("comic_chapter_directory"),
-				func() {
-					next := !tocOpen.Peek()
-					tocOpen.Set(next)
-					if next {
-						a.postUI(func() {
-							if tocList != nil && tocList.Valid() {
-								curIdx := curChapIdx.Peek()
-								for i, item := range filteredTOCMemo.Peek() {
-									if item.OrigIdx == curIdx {
-										tocList.ScrollTo(i, s.Center)
-										break
+				// 目录右抽屉（打开时自动滚动定位到当前章节）
+				renderIconBtn(
+					icons.LibraryBooks(),
+					18,
+					a.trBind("comic_chapter_directory"),
+					a.trBind("comic_chapter_directory"),
+					func() {
+						next := !tocOpen.Peek()
+						typoOpen.Set(false)
+						dictOpen.Set(false)
+						tocOpen.Set(next)
+						if next {
+							a.postUI(func() {
+								if tocList != nil && tocList.Valid() {
+									curIdx := curChapIdx.Peek()
+									for i, item := range filteredTOCMemo.Peek() {
+										if item.OrigIdx == curIdx {
+											tocList.ScrollTo(i, s.Center)
+											break
+										}
 									}
 								}
-							}
-						})
-					}
-				},
-			)
+							})
+						}
+					},
+					s.TextColor(func() s.Color {
+						if tocOpen.Get() {
+							return paletteMemo.Get().Accent
+						}
+						return paletteMemo.Get().Muted
+					}),
+				)
 
-			// 排版与主题按钮
-			renderIconBtn(
-				icons.FormatSize(),
-				18,
-				a.trBind("reader_typography_title"),
-				a.trBind("reader_typography_title"),
-				func() { typoOpen.Set(!typoOpen.Peek()) },
-			)
+				// 排版与主题右抽屉（左侧正文实时预览）
+				renderIconBtn(
+					icons.FormatSize(),
+					18,
+					a.trBind("reader_typography_title"),
+					a.trBind("reader_typography_title"),
+					func() {
+						next := !typoOpen.Peek()
+						tocOpen.Set(false)
+						dictOpen.Set(false)
+						typoOpen.Set(next)
+					},
+					s.TextColor(func() s.Color {
+						if typoOpen.Get() {
+							return paletteMemo.Get().Accent
+						}
+						return paletteMemo.Get().Muted
+					}),
+				)
 			})
 		})
 
@@ -991,63 +1229,8 @@ func (a *App) renderNovelReaderView(route Route) {
 			})
 		})
 
-		// 2. 主体阅读区 + 可选侧边目录 / 查词面板
+		// 2. 主体阅读画布（目录/排版/词典均收至右侧浮层抽屉，打开不挤压书页重排）
 		ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Overflow(s.Clip)).Children(func() {
-			// 左侧可搜索可排序章节目录
-			ui.Show(tocOpen, func() {
-				ui.Column().Style(
-					s.Width(290), s.Height(s.Fill), s.Shrink(0), s.Padding(12), s.Gap(8),
-					s.Background(func() s.Color { return paletteMemo.Get().BarBackground }),
-					s.BorderWidth(0, 1, 0, 0),
-					s.BorderColor(func() s.Color { return paletteMemo.Get().BarBorder }),
-				).Children(func() {
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-						ui.Text(a.trBind("comic_chapter_directory")).Style(stSectionTitle)
-						renderTonalBtn(
-							func() string {
-								if tocDesc.Get() {
-									return a.tr("comic_order_descending")
-								}
-								return a.tr("comic_order_ascending")
-							},
-							nil,
-							func() {
-								next := !tocDesc.Peek()
-								tocDesc.Set(next)
-								a.setNovelChapterDescending(next)
-							},
-							s.Height(26), s.Padding(0, 10),
-						)
-					})
-					ui.TextInput(tocSearch).
-						Placeholder(a.trBind("reader_search_chapters_hint")).
-						Style(stInput, s.Width(s.Fill), s.Height(32))
-
-					ui.Show(func() bool { return len(filteredTOCMemo.Get()) == 0 }, func() {
-						ui.Text(a.trBind("reader_chapter_search_empty")).Style(stMuted, s.Padding(10, 4))
-					}, func() {
-						tocList = ui.List(filteredTOCMemo, func(it novelIndexedChapter) string { return it.Chapter.ID }, func(it novelIndexedChapter, _ ui.ListRow) {
-							item := it
-							ui.Row().Style(
-								s.Width(s.Fill), s.Padding(8, 10), s.Radius(8), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer),
-								s.Dynamic(func() s.Attr {
-									if curChapIdx.Get() == item.OrigIdx {
-										return s.Of(s.Background(s.Palette.Selection), s.TextColor(s.Palette.Accent))
-									}
-									return s.Of()
-								}),
-							).OnClick(func() {
-								loadChapterByIndex(item.OrigIdx, 0, false)
-								tocOpen.Set(false)
-							}).Children(func() {
-								ui.Text(fmt.Sprintf("%02d", item.OrigIdx+1)).Style(stMuted, s.FontSize(11.5), s.Shrink(0))
-								ui.Text(item.Chapter.Title).Style(s.FontSize(13), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
-							})
-						}).EstimatedRowHeight(38).Style(s.Width(s.Fill), s.Grow(1))
-					})
-				})
-			})
-
 			// 中间正文画布（滚屏模式 / 按真实窗口尺寸动态分页的书页模式 + 点击/滚轮翻页 + 双击/右键离线查词）
 			canvasBox := ui.Box().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.Overflow(s.Clip))
 			canvasSize := canvasBox.Size()
@@ -1208,7 +1391,7 @@ func (a *App) renderNovelReaderView(route Route) {
 												ui.Column().Style(s.Width(s.Fill), s.MaxWidth(maxW), s.Gap(18)).Children(func() {
 													if two {
 														leftIdx := (idx / 2) * 2
-														ui.Row().Style(s.Width(s.Fill), s.Gap(32), s.Align(s.Start)).Children(func() {
+														ui.Row().Style(s.Width(s.Fill), s.Gap(24), s.Align(s.Start)).Children(func() {
 															renderOnePage(pages[leftIdx])
 															ui.Box().Style(s.Width(1), s.Height(s.Fill), s.Background(func() s.Color { return paletteMemo.Get().BarBorder }), s.Shrink(0))
 															if leftIdx+1 < len(pages) {
@@ -1225,8 +1408,8 @@ func (a *App) renderNovelReaderView(route Route) {
 										})
 									})
 
-									// 极简分页页码提示条（沉浸收起栏时仅留一行柔和页码，展开时展示上下页按钮）
-									ui.Row().Style(s.Width(s.Fill), s.MaxWidth(760), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12), s.Shrink(0)).Children(func() {
+									// 定高 32px 极简分页页码提示条（沉浸态隐藏按钮仍保持恒定高度，避免正文跳动）
+									ui.Row().Style(s.Width(s.Fill), s.MaxWidth(760), s.Height(32), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12), s.Shrink(0)).Children(func() {
 										ui.Show(chromeVisible, func() {
 											renderTonalBtn(a.trBind("novel_previous_page"), icons.ArrowBack(), stepPrevPage, s.Height(32))
 										}, func() {
@@ -1342,102 +1525,19 @@ func (a *App) renderNovelReaderView(route Route) {
 				})
 			})
 
-			// 右侧可折叠离线英文查词面板（调用 engine.Dict.Lookup，支持一键查剪贴板，零记录）
-			ui.Show(dictOpen, func() {
-				ui.Column().Style(
-					s.Width(300), s.Height(s.Fill), s.Shrink(0), s.Padding(16), s.Gap(12),
-					s.Background(func() s.Color { return paletteMemo.Get().BarBackground }),
-					s.BorderWidth(0, 0, 0, 1),
-					s.BorderColor(func() s.Color { return paletteMemo.Get().BarBorder }),
-				).Children(func() {
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-						ui.Text(func() string { return a.dictText("title") }).Style(stCardTitle)
-						renderIconBtn(icons.Close(), 18, a.trBind("common_cancel"), a.trBind("common_cancel"), func() { dictOpen.Set(false) })
-					})
-					ui.Text(func() string { return a.dictText("subtitle") }).Style(stMuted)
-					ui.Row().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-						ui.TextInput(dictQuery).
-							Placeholder(func() string { return a.dictText("placeholder") }).
-							OnSubmit(func() { lookupWord(dictQuery.Peek()) }).
-							Style(stInput, s.Grow(1))
-						renderPrimaryBtn(a.trBind("search_open"), nil, func() { lookupWord(dictQuery.Peek()) }, s.Height(36), s.Padding(0, 12))
-					})
-					renderTonalBtn(
-						func() string { return a.dictText("clipboard") },
-						icons.Translate(),
-						func() {
-							if txt := c.Clipboard().Text(); txt != "" {
-								word := strings.TrimSpace(txt)
-								if fields := strings.Fields(word); len(fields) > 0 {
-									word = strings.Trim(fields[0], ".,;:!?\"'()[]{}")
-								}
-								if word != "" {
-									lookupWord(word)
-								}
-							}
-						},
-						s.Width(s.Fill), s.Height(32),
-					)
-
-					ui.Show(func() bool { return dictResult.Get() != nil }, func() {
-						ui.Column().Style(stCard, s.Width(s.Fill), s.Gap(8)).Children(func() {
-							ui.Text(func() string {
-								if e := dictResult.Get(); e != nil {
-									return e.Word
-								}
-								return ""
-							}).Style(s.FontSize(18), s.FontWeight(s.Bold))
-							ui.Show(func() bool {
-								e := dictResult.Get()
-								return e != nil && e.Phonetic != ""
-							}, func() {
-								ui.Text(func() string {
-									if e := dictResult.Get(); e != nil {
-										return "/" + e.Phonetic + "/"
-									}
-									return ""
-								}).Style(stMuted)
-							})
-							ui.Text(func() string {
-								if e := dictResult.Get(); e != nil {
-									return e.Translation
-								}
-								return ""
-							}).Style(s.FontSize(14), s.LineHeight(1.6)).Selectable()
-							ui.Show(func() bool {
-								e := dictResult.Get()
-								return e != nil && e.Definition != ""
-							}, func() {
-								ui.Text(func() string {
-									if e := dictResult.Get(); e != nil {
-										return e.Definition
-									}
-									return ""
-								}).Style(stMuted, s.LineHeight(1.5)).Selectable()
-							})
-						})
-					})
-
-					ui.Show(dictNotFound, func() {
-						ui.Text(func() string { return a.dictText("not_found") }).Style(stMuted)
-					})
-				})
-			})
 		})
 
-		// 3. 底部章内进度控制栏（含实时细进度条 + 可拖动进度滑块，沉浸模式可收起）
+		// 3. 底部章内进度控制栏（无生硬边框 + 实时细进度条 + 上下章切换 + 进度滑块，沉浸模式可收起）
 		ui.Show(func() bool { return chromeVisible.Get() || tocOpen.Get() || typoOpen.Get() || dictOpen.Get() }, func() {
 			ui.Column().Style(
 				s.Width(s.Fill), s.Shrink(0),
 				s.Background(func() s.Color { return paletteMemo.Get().BarBackground }),
-				s.BorderWidth(1, 0, 0, 0),
-				s.BorderColor(func() s.Color { return paletteMemo.Get().BarBorder }),
 			).Children(func() {
 				// 2px 顶部细进度条
-				ui.Box().Style(s.Width(s.Fill), s.Height(2), s.Background(func() s.Color { return paletteMemo.Get().BarBorder })).Children(func() {
+				ui.Box().Style(s.Width(s.Fill), s.Height(2), s.Background(func() s.Color { return paletteMemo.Get().BarBorder.Alpha(0.45) })).Children(func() {
 					ui.Box().Style(
 						s.Height(s.Fill),
-						s.Background(s.Palette.Accent),
+						s.Background(func() s.Color { return paletteMemo.Get().Accent }),
 						s.Dynamic(func() s.Attr {
 							if a.novelPageMode.Get() == "PAGED" {
 								pages := pagesMemo.Get()
@@ -1451,13 +1551,33 @@ func (a *App) renderNovelReaderView(route Route) {
 						}),
 					)
 				})
-				ui.Row().Style(s.Width(s.Fill), s.Height(40), s.Padding(0, 16), s.Gap(12), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Height(42), s.Padding(0, 14), s.Gap(10), s.Align(s.Center)).Children(func() {
+					renderIconBtn(
+						icons.ArrowBack(),
+						16,
+						func() string {
+							if isPagesUnit() {
+								return a.tr("novel_previous_page")
+							}
+							return a.tr("comic_previous_chapter")
+						},
+						func() string {
+							if isPagesUnit() {
+								return a.tr("novel_previous_page")
+							}
+							return a.tr("comic_previous_chapter")
+						},
+						goPrevChapter,
+						s.Width(30), s.Height(30), s.TextColor(barIconColor),
+						s.Disabled(s.Opacity(0.36), s.Cursor(s.CursorDefault)),
+					).Disabled(func() bool { return curChapIdx.Get() <= 0 })
+
 					ui.Text(func() string {
 						if nc := contentSig.Get(); nc != nil {
 							return nc.Title
 						}
 						return fallbackTitle
-					}).Style(s.FontSize(11.5), s.TextColor(func() s.Color { return paletteMemo.Get().Muted }), s.SingleLine(true), s.MaxWidth(240), s.Shrink(1))
+					}).Style(s.FontSize(12), s.TextColor(func() s.Color { return paletteMemo.Get().Muted }), s.SingleLine(true), s.MaxWidth(220), s.Shrink(1))
 
 					ui.Box().Style(s.Grow(1), s.MinWidth(120)).Children(func() {
 						ui.Slider(progressSliderSig, 0, 100).Style(s.Width(s.Fill))
@@ -1470,26 +1590,297 @@ func (a *App) renderNovelReaderView(route Route) {
 								return ""
 							}
 							cur := clampInt(curBookPage.Get(), 0, len(pages)-1)
-							return fmt.Sprintf("P%d / %d", cur+1, len(pages))
+							pct := 100
+							if len(pages) > 1 {
+								pct = int(math.Round(float64(cur) * 100.0 / float64(len(pages)-1)))
+							}
+							return fmt.Sprintf("P%d/%d · %d%%", cur+1, len(pages), pct)
 						}
 						return fmt.Sprintf("%d%%", scrollPctSig.Get())
-					}).Style(s.FontSize(11.5), s.TextColor(func() s.Color { return paletteMemo.Get().Muted }), s.Shrink(0))
+					}).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(func() s.Color { return paletteMemo.Get().Muted }), s.Shrink(0))
+
+					renderIconBtn(
+						icons.ArrowForward(),
+						16,
+						func() string {
+							if isPagesUnit() {
+								return a.tr("novel_next_page")
+							}
+							return a.tr("comic_next_chapter")
+						},
+						func() string {
+							if isPagesUnit() {
+								return a.tr("novel_next_page")
+							}
+							return a.tr("comic_next_chapter")
+						},
+						goNextChapter,
+						s.Width(30), s.Height(30), s.TextColor(barIconColor),
+						s.Disabled(s.Opacity(0.36), s.Cursor(s.CursorDefault)),
+					).Disabled(func() bool { return curChapIdx.Get()+1 >= len(chaptersSig.Get()) })
 				})
 			})
 		})
 	})
 
-	// 排版与 6 套画布主题弹窗（支持换页方式、A-/A+ 字号、行距、字体风格、页边距、双栏书页、段首缩进）
-	ui.Dialog(typoOpen, func(panel ui.Element) {
-		panel.Style(stModalPanel, s.Width(500), s.MaxWidth(s.Percent(92)), s.MaxHeight(640))
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-			ui.Text(a.trBind("reader_typography_title")).Style(stCardTitle)
-			renderIconBtn(icons.Close(), 18, a.trBind("common_cancel"), a.trBind("common_cancel"), func() { typoOpen.Set(false) })
+	// 右侧浮层章节目录抽屉（与 renderSideDrawer 几何一致，固定搜索与排序头 + 虚拟化目录列表）
+	ui.DialogBase(tocOpen, func(backdrop, panel ui.Element) {
+		backdrop.Style(stDrawerBackdrop)
+		panel.Style(stDrawerPanel, s.Width(360))
+
+		ui.Row().Style(
+			s.Width(s.Fill),
+			s.Padding(18, 16, 14, 22),
+			s.Align(s.Center),
+			s.Justify(s.SpaceBetween),
+			s.Gap(8),
+			s.Shrink(0),
+		).Children(func() {
+			ui.Text(func() string {
+				if n := len(chaptersSig.Get()); n > 0 {
+					return fmt.Sprintf("%s (%d)", a.tr("comic_chapter_directory"), n)
+				}
+				return a.tr("comic_chapter_directory")
+			}).Style(s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+
+			ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Shrink(0)).Children(func() {
+				renderTonalBtn(
+					func() string {
+						if tocDesc.Get() {
+							return a.tr("comic_order_descending")
+						}
+						return a.tr("comic_order_ascending")
+					},
+					nil,
+					func() {
+						next := !tocDesc.Peek()
+						tocDesc.Set(next)
+						a.setNovelChapterDescending(next)
+					},
+					s.Height(28), s.Padding(0, 10),
+				)
+				renderIconBtn(icons.Close(), 18, a.trBind("common_cancel"), "Esc", func() { tocOpen.Set(false) })
+			})
 		})
 
-		ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(540)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
-				// 换页方式（滚屏 / 分页）
+		ui.Box().Style(stDivider)
+
+		ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(12, 16, 16, 18), s.Gap(10)).Children(func() {
+			ui.TextInput(tocSearch).
+				Placeholder(a.trBind("reader_search_chapters_hint")).
+				Style(stInput, s.Width(s.Fill), s.Height(34), s.Shrink(0))
+
+			ui.Show(func() bool { return len(filteredTOCMemo.Get()) == 0 }, func() {
+				ui.Text(a.trBind("reader_chapter_search_empty")).Style(stMuted, s.Padding(12, 4))
+			}, func() {
+				tocList = ui.List(filteredTOCMemo, func(it novelIndexedChapter) string { return it.Chapter.ID }, func(it novelIndexedChapter, _ ui.ListRow) {
+					item := it
+					ui.Row().Style(
+						stNovelTocRowBase,
+						s.Dynamic(func() s.Attr {
+							if curChapIdx.Get() == item.OrigIdx {
+								return stNovelTocRowSelected
+							}
+							return stNovelTocRowUnselected
+						}),
+					).OnClick(func() {
+						loadChapterByIndex(item.OrigIdx, 0, false)
+						tocOpen.Set(false)
+					}).Children(func() {
+						ui.Text(fmt.Sprintf("%02d", item.OrigIdx+1)).Style(stMuted, s.FontSize(11.5), s.Shrink(0))
+						ui.Text(item.Chapter.Title).Style(
+							s.FontSize(13.5), s.SingleLine(true), s.Grow(1), s.MinWidth(0),
+							s.TextColor(func() s.Color {
+								if curChapIdx.Get() == item.OrigIdx {
+									return s.Palette.Accent
+								}
+								return s.Palette.Text
+							}),
+						)
+					})
+				}).EstimatedRowHeight(40).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Gap(2))
+			})
+		})
+	})
+
+	// 右侧浮层离线英文词典抽屉（调用 engine.Dict.Lookup，支持一键查剪贴板，零记录，不挤压阅读画布）
+	renderSideDrawer(
+		dictOpen,
+		360,
+		func() string { return a.dictText("title") },
+		func() {
+			ui.Text(func() string { return a.dictText("subtitle") }).Style(stMuted)
+
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+				ui.TextInput(dictQuery).
+					Placeholder(func() string { return a.dictText("placeholder") }).
+					OnSubmit(func() { lookupWord(dictQuery.Peek()) }).
+					Style(stInput, s.Grow(1), s.MinWidth(0))
+				renderPrimaryBtn(a.trBind("search_open"), nil, func() { lookupWord(dictQuery.Peek()) }, s.Height(36), s.Padding(0, 14))
+			})
+
+			renderTonalBtn(
+				func() string { return a.dictText("clipboard") },
+				icons.Translate(),
+				func() {
+					if txt := c.Clipboard().Text(); txt != "" {
+						word := strings.TrimSpace(txt)
+						if fields := strings.Fields(word); len(fields) > 0 {
+							word = strings.Trim(fields[0], ".,;:!?\"'()[]{}")
+						}
+						if word != "" {
+							lookupWord(word)
+						}
+					}
+				},
+				s.Width(s.Fill), s.Height(34),
+			)
+
+			ui.Show(func() bool { return dictResult.Get() != nil }, func() {
+				ui.Column().Style(stModalInset, s.Gap(8)).Children(func() {
+					ui.Text(func() string {
+						if e := dictResult.Get(); e != nil {
+							return e.Word
+						}
+						return ""
+					}).Style(s.FontSize(19), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text))
+					ui.Show(func() bool {
+						e := dictResult.Get()
+						return e != nil && e.Phonetic != ""
+					}, func() {
+						ui.Text(func() string {
+							if e := dictResult.Get(); e != nil {
+								return "/" + e.Phonetic + "/"
+							}
+							return ""
+						}).Style(stMuted)
+					})
+					ui.Text(func() string {
+						if e := dictResult.Get(); e != nil {
+							return e.Translation
+						}
+						return ""
+					}).Style(s.FontSize(14), s.LineHeight(1.65), s.TextColor(s.Palette.Text)).Selectable()
+					ui.Show(func() bool {
+						e := dictResult.Get()
+						return e != nil && e.Definition != ""
+					}, func() {
+						ui.Text(func() string {
+							if e := dictResult.Get(); e != nil {
+								return e.Definition
+							}
+							return ""
+						}).Style(stMuted, s.LineHeight(1.55)).Selectable()
+					})
+				})
+			})
+
+			ui.Show(dictNotFound, func() {
+				ui.Column().Style(stModalInset).Children(func() {
+					ui.Text(func() string { return a.dictText("not_found") }).Style(stMuted)
+				})
+			})
+		},
+	)
+
+	// 排版与 6 套画布主题右侧浮层抽屉（实时预览左侧正文变化，不遮挡书页）
+	renderSideDrawer(
+		typoOpen,
+		380,
+		a.trBind("reader_typography_title"),
+		func() {
+			// 1. 画布主题（6 套画布 + 实时色块预览）
+			themes := []struct {
+				id       string
+				labelKey string
+			}{
+				{theme.NovelThemeFollowApp, "reader_theme_follow"},
+				{theme.NovelThemePaper, "reader_theme_paper"},
+				{theme.NovelThemeSepia, "reader_theme_sepia"},
+				{theme.NovelThemeSage, "reader_theme_sage"},
+				{theme.NovelThemeCharcoal, "reader_theme_charcoal"},
+				{theme.NovelThemeAMOLED, "reader_theme_amoled"},
+			}
+			ui.Column().Style(stModalInset, s.Gap(10)).Children(func() {
+				ui.Text(a.trBind("reader_theme_label")).Style(stSectionTitle)
+				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
+					for _, tm := range themes {
+						tm := tm
+						ui.ButtonBase().
+							Style(stTonalOption, s.Dynamic(func() s.Attr {
+								return tonalOptionActiveAttr(a.novelTheme.Get() == tm.id)
+							})).
+							OnClick(func() {
+								a.novelTheme.Set(tm.id)
+								a.saveReaderPrefs()
+							}).
+							Children(func() {
+								ui.Box().Style(
+									s.Width(12), s.Height(12), s.Radius(6),
+									s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+									s.Background(func() s.Color {
+										tok := theme.TokensFromContext(c)
+										return theme.NovelCanvasPalette(tm.id, c.Theme().Dark, tok).Background
+									}),
+									s.Shrink(0),
+								)
+								ui.Text(a.trBind(tm.labelKey)).Style(s.FontSize(12.5), s.SingleLine(true))
+							})
+					}
+				})
+			})
+
+			// 2. 字号 / 行距 / 字体风格
+			ui.Column().Style(stModalInset, s.Gap(14)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
+						ui.Text(a.trBind("reader_font_size_label")).Style(stSectionTitle)
+						ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+							renderTonalBtn("A-", nil, func() {
+								a.novelFontSize.Set(max(14.0, a.novelFontSize.Peek()-1))
+							}, s.Height(28), s.Padding(0, 10))
+							ui.Text(func() string { return fmt.Sprintf("%.0f px", a.novelFontSize.Get()) }).Style(stBadge)
+							renderTonalBtn("A+", nil, func() {
+								a.novelFontSize.Set(min(28.0, a.novelFontSize.Peek()+1))
+							}, s.Height(28), s.Padding(0, 10))
+						})
+					})
+					ui.Slider(a.novelFontSize, 14, 28).Style(s.Width(s.Fill))
+				})
+
+				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
+						ui.Text(a.trBind("reader_line_height_label")).Style(stSectionTitle)
+						ui.Text(func() string { return fmt.Sprintf("%.0f%%", a.novelLineHeight.Get()*100) }).Style(stBadge)
+					})
+					ui.Slider(a.novelLineHeight, 1.4, 2.2).Style(s.Width(s.Fill))
+				})
+
+				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+					ui.Text(a.trBind("reader_font_family_label")).Style(stSectionTitle)
+					ui.Row().Style(s.Gap(8)).Children(func() {
+						renderTonalOption(
+							a.trBind("reader_font_sans"),
+							func() bool { return a.novelFontFamily.Get() != "SERIF" },
+							func() {
+								a.novelFontFamily.Set("SANS")
+								a.saveReaderPrefs()
+							},
+						)
+						renderTonalOption(
+							a.trBind("reader_font_serif"),
+							func() bool { return a.novelFontFamily.Get() == "SERIF" },
+							func() {
+								a.novelFontFamily.Set("SERIF")
+								a.saveReaderPrefs()
+							},
+						)
+					})
+				})
+			})
+
+			// 3. 换页方式 / 页边距 / 双栏与缩进
+			ui.Column().Style(stModalInset, s.Gap(14)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 					ui.Text(a.trBind("reader_page_mode_label")).Style(stSectionTitle)
 					ui.Row().Style(s.Gap(8)).Children(func() {
@@ -1518,88 +1909,9 @@ func (a *App) renderNovelReaderView(route Route) {
 					})
 				})
 
-				// 6 套阅读器画布主题
-				themes := []struct {
-					id       string
-					labelKey string
-				}{
-					{theme.NovelThemeFollowApp, "reader_theme_follow"},
-					{theme.NovelThemePaper, "reader_theme_paper"},
-					{theme.NovelThemeSepia, "reader_theme_sepia"},
-					{theme.NovelThemeSage, "reader_theme_sage"},
-					{theme.NovelThemeCharcoal, "reader_theme_charcoal"},
-					{theme.NovelThemeAMOLED, "reader_theme_amoled"},
-				}
-				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-					ui.Text(a.trBind("reader_theme_label")).Style(stSectionTitle)
-					ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
-						for _, tm := range themes {
-							tm := tm
-							renderTonalOption(
-								a.trBind(tm.labelKey),
-								func() bool { return a.novelTheme.Get() == tm.id },
-								func() {
-									a.novelTheme.Set(tm.id)
-									a.saveReaderPrefs()
-								},
-							)
-						}
-					})
-				})
-
-				// 字号 (14–28，带 A- / A+ 快捷步进)
-				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-						ui.Text(a.trBind("reader_font_size_label")).Style(stSectionTitle)
-						ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-							renderTonalBtn("A-", nil, func() {
-								a.novelFontSize.Set(max(14.0, a.novelFontSize.Peek()-1))
-							}, s.Height(28), s.Padding(0, 10))
-							ui.Text(func() string { return fmt.Sprintf("%.0f px", a.novelFontSize.Get()) }).Style(stBadge)
-							renderTonalBtn("A+", nil, func() {
-								a.novelFontSize.Set(min(28.0, a.novelFontSize.Peek()+1))
-							}, s.Height(28), s.Padding(0, 10))
-						})
-					})
-					ui.Slider(a.novelFontSize, 14, 28).Style(s.Width(s.Fill))
-				})
-
-				// 行距 (140–220%)
-				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-						ui.Text(a.trBind("reader_line_height_label")).Style(stSectionTitle)
-						ui.Text(func() string { return fmt.Sprintf("%.0f%%", a.novelLineHeight.Get()*100) }).Style(stBadge)
-					})
-					ui.Slider(a.novelLineHeight, 1.4, 2.2).Style(s.Width(s.Fill))
-				})
-
-				// 字体风格（无衬线 / 书刊衬线）
-				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-					ui.Text(a.trBind("reader_font_family_label")).Style(stSectionTitle)
-					ui.Row().Style(s.Gap(8)).Children(func() {
-						renderTonalOption(
-							a.trBind("reader_font_sans"),
-							func() bool { return a.novelFontFamily.Get() != "SERIF" },
-							func() {
-								a.novelFontFamily.Set("SANS")
-								a.saveReaderPrefs()
-							},
-						)
-						renderTonalOption(
-							a.trBind("reader_font_serif"),
-							func() bool { return a.novelFontFamily.Get() == "SERIF" },
-							func() {
-								a.novelFontFamily.Set("SERIF")
-								a.saveReaderPrefs()
-							},
-						)
-					})
-				})
-
-				// 页边距（窄 / 标准 / 宽）
 				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 					ui.Text(a.trBind("reader_margin_label")).Style(stSectionTitle)
-					ui.Row().Style(s.Gap(8)).Children(func() {
+					ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
 						for _, mg := range []struct {
 							id, labelKey string
 						}{
@@ -1620,9 +1932,8 @@ func (a *App) renderNovelReaderView(route Route) {
 					})
 				})
 
-				// 双栏书页（分页模式生效）& 段首缩进
-				ui.Row().Style(s.Width(s.Fill), s.Justify(s.SpaceBetween), s.Align(s.Center)).Children(func() {
-					ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Justify(s.SpaceBetween), s.Align(s.Center), s.Gap(10)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 						ui.Text(a.trBind("reader_two_col_landscape")).Style(s.FontSize(13.5))
 						ui.Text(a.trBind("reader_two_col_landscape_note")).Style(stMuted, s.FontSize(11.5))
 					})
@@ -1640,7 +1951,7 @@ func (a *App) renderNovelReaderView(route Route) {
 					)
 				})
 
-				ui.Row().Style(s.Width(s.Fill), s.Justify(s.SpaceBetween), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Justify(s.SpaceBetween), s.Align(s.Center), s.Gap(10)).Children(func() {
 					ui.Text(a.trBind("reader_first_line_indent")).Style(s.FontSize(13.5))
 					renderM3Switch(
 						a.novelIndent.Get,
@@ -1652,8 +1963,8 @@ func (a *App) renderNovelReaderView(route Route) {
 					)
 				})
 			})
-		})
-	})
+		},
+	)
 }
 
 func absInt(x int) int {

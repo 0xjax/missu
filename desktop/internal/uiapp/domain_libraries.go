@@ -517,7 +517,7 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 					})
 
 				case 2:
-					// Tab 2：列表历史（置顶图钉 + 点击恢复完整筛选口径）
+					// Tab 2：列表历史（无边框色调卡片 + 置顶图钉 + 点击恢复完整筛选口径）
 					ui.Show(func() bool { return len(listHistMemo.Get()) == 0 }, func() {
 						renderEmptyState(icons.LibraryBooks(), a.trBind("history_lists_empty_title"), a.trBind("history_lists_empty_subtitle"), nil, nil)
 					}, func() {
@@ -527,7 +527,7 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 							entry := e
 							ui.Row().Style(
 								stInteractiveCard,
-								s.Width(s.Fill), s.Padding(12, 16), s.Gap(12), s.Align(s.Center),
+								s.Width(s.Fill), s.Padding(14, 18), s.Gap(14), s.Align(s.Center),
 							).OnClick(func() {
 								a.pushRoute(Route{
 									Kind:       RouteVideoBrowse,
@@ -538,11 +538,23 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 									ListFilter: string(entry.Query.Filter),
 								})
 							}).Children(func() {
+								iconBg := s.Palette.SurfaceHover
+								iconFg := s.Palette.TextMuted
+								if entry.Pinned {
+									iconBg = s.Palette.Selection
+									iconFg = s.Palette.Accent
+								}
+								ui.Box().Style(
+									s.Width(36), s.Height(36), s.Radius(11),
+									s.Background(iconBg), s.Align(s.Center), s.Justify(s.Center), s.Shrink(0),
+								).Children(func() {
+									ui.Icon(icons.LibraryBooks()).Style(s.Width(18), s.Height(18), s.TextColor(iconFg))
+								})
 								ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
-									ui.Text(entry.Title).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.SingleLine(true))
+									ui.Text(entry.Title).Style(s.FontSize(14.5), s.FontWeight(s.Semibold), s.SingleLine(true))
 									metaText := a.formatListQueryMeta(entry.Query)
 									if metaText != "" {
-										ui.Text(metaText).Style(stMuted, s.SingleLine(true))
+										ui.Text(metaText).Style(stMuted, s.FontSize(12), s.SingleLine(true))
 									}
 								})
 								renderIconBtn(
@@ -579,7 +591,7 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 									}),
 								)
 							})
-						}).EstimatedRowHeight(68).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8))
+						}).EstimatedRowHeight(74).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(10))
 					})
 
 				default:
@@ -617,7 +629,7 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 										pl := p
 										ui.Row().Style(
 											stInteractiveCard,
-											s.Width(s.Fill), s.Height(s.Fill), s.Padding(14, 16), s.Gap(12), s.Align(s.Center),
+											s.Width(s.Fill), s.Height(s.Fill), s.Padding(16, 18), s.Gap(14), s.Align(s.Center),
 										).OnClick(func() {
 											a.pushRoute(Route{
 												Kind:   RoutePlaylistDetail,
@@ -625,8 +637,13 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 												Title:  pl.Name,
 											})
 										}).Children(func() {
-											ui.Icon(icons.PlaylistPlay()).Style(s.Width(22), s.Height(22), s.TextColor(s.Palette.Accent), s.Shrink(0))
-											ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+											ui.Box().Style(
+												s.Width(40), s.Height(40), s.Radius(12),
+												s.Background(s.Palette.Selection), s.Align(s.Center), s.Justify(s.Center), s.Shrink(0),
+											).Children(func() {
+												ui.Icon(icons.PlaylistPlay()).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
+											})
+											ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
 												ui.Text(pl.Name).Style(s.FontSize(14.5), s.FontWeight(s.Semibold), s.SingleLine(true))
 												var parts []string
 												if strings.TrimSpace(pl.Visibility) != "" {
@@ -636,12 +653,12 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 													parts = append(parts, a.trPeek("playlists_updated", pl.UpdatedAt))
 												}
 												if len(parts) > 0 {
-													ui.Text(strings.Join(parts, " · ")).Style(stMuted, s.SingleLine(true))
+													ui.Text(strings.Join(parts, " · ")).Style(stMuted, s.FontSize(12), s.SingleLine(true))
 												}
 											})
 											ui.Icon(icons.ChevronRight()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.TextMuted), s.Shrink(0))
 										})
-									}).CellSize(320, 76).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(10))
+									}).CellSize(320, 82).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12))
 								})
 							})
 						})
@@ -651,9 +668,9 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 		})
 	})
 
-	// 新建片单对话框（含公开性开关、忙状态与错误提示）
+	// 新建片单对话框（无边框色调凹陷表单区，含公开性开关、忙状态与错误提示）
 	ui.Dialog(createOpen, func(panel ui.Element) {
-		panel.Style(stModalPanel, s.Width(420), s.MaxWidth(s.Percent(92)))
+		panel.Style(stModalPanel, s.Width(430), s.MaxWidth(s.Percent(92)))
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
 			ui.Text(a.trBind("playlists_create")).Style(stCardTitle)
 			renderIconBtn(icons.Close(), 18, a.trBind("common_cancel"), a.trBind("common_cancel"), func() {
@@ -662,13 +679,17 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 				}
 			})
 		})
-		ui.TextInput(createName).Placeholder(a.trBind("playlist_name")).Style(stInput, s.Width(s.Fill))
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-			ui.Text(a.trBind("playlists_public")).Style(s.FontSize(13.5))
-			renderM3Switch(createPublic.Get, a.trBind("playlists_public"), func() {
-				if !createBusy.Peek() {
-					createPublic.Set(!createPublic.Peek())
-				}
+		ui.Column().Style(stModalInset, s.Gap(12)).Children(func() {
+			ui.Text(a.trBind("playlist_name")).Style(stSectionTitle)
+			ui.TextInput(createName).Placeholder(a.trBind("playlist_name")).Style(stInput, s.Width(s.Fill))
+			ui.Box().Style(stDivider)
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
+				ui.Text(a.trBind("playlists_public")).Style(s.FontSize(13.5), s.FontWeight(s.Medium))
+				renderM3Switch(createPublic.Get, a.trBind("playlists_public"), func() {
+					if !createBusy.Peek() {
+						createPublic.Set(!createPublic.Peek())
+					}
+				})
 			})
 		})
 		ui.Show(func() bool { return createErr.Get() != "" }, func() {
@@ -715,97 +736,104 @@ func (a *App) renderVideoLibraryView(ur *ui.Route, initialSubTab string) {
 		})
 	})
 
-	// 影片库专属设置对话框（对齐 VideoLibraryScreen.kt ContentSettingsButton）
-	ui.Dialog(settingsOpen, func(panel ui.Element) {
-		panel.Style(stModalPanel, s.Width(480), s.MaxWidth(s.Percent(92)))
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-			ui.Text(a.trBind("settings_video")).Style(stCardTitle)
-			renderIconBtn(icons.Close(), 18, a.trBind("common_done"), a.trBind("common_done"), func() { settingsOpen.Set(false) })
-		})
-
+	// 影片库专属设置右侧浮层抽屉（对齐 VideoLibraryScreen.kt ContentSettingsButton）
+	renderSideDrawer(settingsOpen, 400, a.trBind("settings_video"), func() {
 		// 显示密度
-		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+		ui.Column().Style(stModalInset, s.Gap(10)).Children(func() {
 			ui.Text(a.trBind("settings_video_columns")).Style(stSectionTitle)
-			ui.Row().Style(s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 				renderTonalOption(
 					a.trBind("settings_video_list_single"),
 					func() bool { return a.settings.Get().SingleColumnVideos },
 					func() { a.updateSettings(func(st *store.AppSettings) { st.SingleColumnVideos = true }) },
+					s.Grow(1),
 				)
 				renderTonalOption(
 					a.trBind("settings_video_list_double"),
 					func() bool { return !a.settings.Get().SingleColumnVideos },
 					func() { a.updateSettings(func(st *store.AppSettings) { st.SingleColumnVideos = false }) },
+					s.Grow(1),
 				)
 			})
 		})
 
-		// 自动播放
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
-			ui.Text(a.trBind("settings_autoplay")).Style(s.FontSize(13.5), s.FontWeight(s.Medium))
-			renderM3Switch(
-				func() bool { return a.settings.Get().Autoplay },
-				a.trBind("settings_autoplay"),
-				func() { a.updateSettings(func(st *store.AppSettings) { st.Autoplay = !st.Autoplay }) },
-			)
-		})
-
-		// 连续使用提醒
-		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+		// 播放与连续使用提醒
+		ui.Column().Style(stModalInset, s.Gap(12)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
-				ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
-					ui.Text(a.trBind("settings_continuous_reminder")).Style(s.FontSize(13.5), s.FontWeight(s.Medium))
-					ui.Text(a.trBind("settings_continuous_reminder_note")).Style(stMuted)
-				})
+				ui.Text(a.trBind("settings_autoplay")).Style(s.FontSize(13.5), s.FontWeight(s.Medium))
 				renderM3Switch(
-					func() bool { return a.settings.Get().ContinuousReminderEnabled },
-					a.trBind("settings_continuous_reminder"),
-					func() {
-						a.updateSettings(func(st *store.AppSettings) {
-							st.ContinuousReminderEnabled = !st.ContinuousReminderEnabled
-						})
-						a.resetAdultReminderSession()
-					},
+					func() bool { return a.settings.Get().Autoplay },
+					a.trBind("settings_autoplay"),
+					func() { a.updateSettings(func(st *store.AppSettings) { st.Autoplay = !st.Autoplay }) },
 				)
 			})
-			ui.Row().Style(s.Wrap(true), s.Gap(6)).Children(func() {
-				for _, mins := range []int{15, 25, 45, 60} {
-					mins := mins
-					renderTonalOption(
-						a.trBind("reminder_minutes", mins),
-						func() bool { return a.settings.Get().ContinuousReminderMinutes == mins },
+
+			ui.Box().Style(stDivider)
+
+			ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+						ui.Text(a.trBind("settings_continuous_reminder")).Style(s.FontSize(13.5), s.FontWeight(s.Medium))
+						ui.Text(a.trBind("settings_continuous_reminder_note")).Style(stMuted, s.LineHeight(1.4))
+					})
+					renderM3Switch(
+						func() bool { return a.settings.Get().ContinuousReminderEnabled },
+						a.trBind("settings_continuous_reminder"),
 						func() {
-							a.updateSettings(func(st *store.AppSettings) { st.ContinuousReminderMinutes = mins })
+							a.updateSettings(func(st *store.AppSettings) {
+								st.ContinuousReminderEnabled = !st.ContinuousReminderEnabled
+							})
 							a.resetAdultReminderSession()
 						},
 					)
-				}
+				})
+				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
+					for _, mins := range []int{15, 25, 45, 60} {
+						mins := mins
+						renderTonalOption(
+							a.trBind("reminder_minutes", mins),
+							func() bool { return a.settings.Get().ContinuousReminderMinutes == mins },
+							func() {
+								a.updateSettings(func(st *store.AppSettings) { st.ContinuousReminderMinutes = mins })
+								a.resetAdultReminderSession()
+							},
+						)
+					}
+				})
 			})
 		})
 
-		ui.Box().Style(stDivider)
-
 		// MissAV 源站账号入口（从「我的」收敛至影片库设置，对齐 DESIGN.md）
-		ui.Row().Style(
-			stInteractiveCard,
-			s.Width(s.Fill), s.Padding(12, 14), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(10),
-		).OnClick(func() {
-			settingsOpen.Set(false)
-			a.pushRoute(Route{Kind: RouteMissavAccount})
-		}).Children(func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Grow(1), s.MinWidth(0)).Children(func() {
-				ui.Icon(icons.Person()).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent), s.Shrink(0))
-				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-					ui.Text(a.trBind("settings_missav_account_login")).Style(s.FontSize(13.5), s.FontWeight(s.Medium))
-					ui.Text(func() string {
-						if a.missavUser.Get() != nil {
-							return a.tr("settings_missav_account_logged_in")
-						}
-						return a.tr("settings_missav_account_note")
-					}).Style(stMuted, s.SingleLine(true))
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			ui.Text(a.trBind("settings_missav_section")).Style(stSectionTitle)
+			ui.Column().Style(stModalInsetList).Children(func() {
+				ui.Row().Style(
+					stGroupRow,
+					s.Padding(14, 16), s.Justify(s.SpaceBetween), s.Gap(12),
+				).OnClick(func() {
+					settingsOpen.Set(false)
+					a.pushRoute(Route{Kind: RouteMissavAccount})
+				}).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Grow(1), s.MinWidth(0)).Children(func() {
+						ui.Box().Style(
+							s.Width(36), s.Height(36), s.Radius(11),
+							s.Background(s.Palette.Selection), s.Align(s.Center), s.Justify(s.Center), s.Shrink(0),
+						).Children(func() {
+							ui.Icon(icons.Person()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.Accent))
+						})
+						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+							ui.Text(a.trBind("settings_missav_account_login")).Style(s.FontSize(13.5), s.FontWeight(s.Semibold), s.SingleLine(true))
+							ui.Text(func() string {
+								if a.missavUser.Get() != nil {
+									return a.tr("settings_missav_account_logged_in")
+								}
+								return a.tr("settings_missav_account_note")
+							}).Style(stMuted, s.FontSize(12), s.SingleLine(true))
+						})
+					})
+					ui.Icon(icons.ChevronRight()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.TextMuted), s.Shrink(0))
 				})
 			})
-			ui.Icon(icons.ChevronRight()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.TextMuted), s.Shrink(0))
 		})
 	})
 }
@@ -1084,7 +1112,7 @@ func (a *App) renderPlaylistDetailView(playlistID, fallbackTitle string) {
 		// 整理模式批量操作条（全选 / 取消选择 / 移出 N 部）
 		ui.Show(func() bool { return managingSig.Get() && len(videosSig.Get()) > 0 }, func() {
 			ui.Row().Style(
-				stCard, s.Width(s.Fill), s.Padding(10, 14), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(10),
+				stCard, s.Width(s.Fill), s.Padding(12, 16), s.Radius(16), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(10),
 			).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					renderTonalBtn(
@@ -1195,7 +1223,7 @@ func (a *App) renderPlaylistDetailView(playlistID, fallbackTitle string) {
 									s.Width(s.Fill), s.Height(s.Fill),
 									s.Dynamic(func() s.Attr {
 										if managingSig.Get() && selectedIDs.Get()[vid.ID] {
-											return s.Of(s.BorderWidth(1), s.BorderColor(s.Palette.Accent), s.Background(s.Palette.Selection))
+											return s.Background(s.Palette.Selection)
 										}
 										return s.Of()
 									}),
@@ -1234,7 +1262,7 @@ func (a *App) renderPlaylistDetailView(playlistID, fallbackTitle string) {
 													if selectedIDs.Get()[vid.ID] {
 														return s.Of(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
 													}
-													return s.Of(s.Background(s.Palette.SurfaceHover), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+													return s.Background(s.Palette.SurfaceHover)
 												}),
 											).Children(func() {
 												ui.Show(func() bool { return selectedIDs.Get()[vid.ID] }, func() {
@@ -1252,7 +1280,7 @@ func (a *App) renderPlaylistDetailView(playlistID, fallbackTitle string) {
 		})
 	})
 
-	// 编辑片单对话框（名称 + 描述 + 公开性 + 底部破坏性删除）
+	// 编辑片单对话框（无边框色调凹陷表单区：名称 + 描述 + 公开性 + 底部破坏性删除）
 	ui.Dialog(editOpen, func(panel ui.Element) {
 		panel.Style(stModalPanel, s.Width(460), s.MaxWidth(s.Percent(92)))
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
@@ -1267,27 +1295,29 @@ func (a *App) renderPlaylistDetailView(playlistID, fallbackTitle string) {
 		ui.Show(editLoading, func() {
 			renderLoadingState(a.loadingTextBind())
 		}, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
-				ui.Text(a.trBind("playlist_name")).Style(stSectionTitle)
-				ui.TextInput(editName).Placeholder(a.trBind("playlist_name")).Style(stInput, s.Width(s.Fill))
+			ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
+				ui.Column().Style(stModalInset, s.Gap(10)).Children(func() {
+					ui.Text(a.trBind("playlist_name")).Style(stSectionTitle)
+					ui.TextInput(editName).Placeholder(a.trBind("playlist_name")).Style(stInput, s.Width(s.Fill))
 
-				ui.Text(a.trBind("playlist_description")).Style(stSectionTitle)
-				ui.TextInput(editDesc).Placeholder(a.trBind("playlist_description")).Style(stInput, s.Width(s.Fill))
+					ui.Text(a.trBind("playlist_description")).Style(stSectionTitle)
+					ui.TextInput(editDesc).Placeholder(a.trBind("playlist_description")).Style(stInput, s.Width(s.Fill))
 
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-					ui.Text(a.trBind("playlists_public")).Style(s.FontSize(13.5))
-					renderM3Switch(editPublic.Get, a.trBind("playlists_public"), func() {
-						if !editSaving.Peek() {
-							editPublic.Set(!editPublic.Peek())
-						}
+					ui.Box().Style(stDivider)
+
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
+						ui.Text(a.trBind("playlists_public")).Style(s.FontSize(13.5), s.FontWeight(s.Medium))
+						renderM3Switch(editPublic.Get, a.trBind("playlists_public"), func() {
+							if !editSaving.Peek() {
+								editPublic.Set(!editPublic.Peek())
+							}
+						})
 					})
 				})
 
 				ui.Show(func() bool { return editErr.Get() != "" }, func() {
 					ui.Text(editErr).Style(s.FontSize(12.5), s.TextColor(s.Palette.Danger))
 				})
-
-				ui.Box().Style(stDivider)
 
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(10)).Children(func() {
 					renderDangerBtn(a.trBind("playlist_delete_action"), icons.Delete(), func() {
@@ -1576,26 +1606,23 @@ func (a *App) renderComicLibraryView() {
 		})
 	})
 
-	// 漫画库列数设置对话框
-	ui.Dialog(settingsOpen, func(panel ui.Element) {
-		panel.Style(stModalPanel, s.Width(420), s.MaxWidth(s.Percent(92)))
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-			ui.Text(a.trBind("settings_comic")).Style(stCardTitle)
-			renderIconBtn(icons.Close(), 18, a.trBind("common_done"), a.trBind("common_done"), func() { settingsOpen.Set(false) })
-		})
-		ui.Text(a.trBind("settings_comic_columns")).Style(stSectionTitle)
-		ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
-			for _, cols := range []int{1, 2, 3} {
-				cols := cols
-				renderTonalOption(
-					func() string { return a.localizedColumnLabel(cols) },
-					func() bool { return a.settings.Get().ComicColumns == cols },
-					func() {
-						a.updateSettings(func(st *store.AppSettings) { st.ComicColumns = cols })
-						settingsOpen.Set(false)
-					},
-				)
-			}
+	// 漫画库列数设置右侧浮层抽屉
+	renderSideDrawer(settingsOpen, 380, a.trBind("settings_comic"), func() {
+		ui.Column().Style(stModalInset, s.Gap(10)).Children(func() {
+			ui.Text(a.trBind("settings_comic_columns")).Style(stSectionTitle)
+			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
+				for _, cols := range []int{1, 2, 3} {
+					cols := cols
+					renderTonalOption(
+						func() string { return a.localizedColumnLabel(cols) },
+						func() bool { return a.settings.Get().ComicColumns == cols },
+						func() {
+							a.updateSettings(func(st *store.AppSettings) { st.ComicColumns = cols })
+							settingsOpen.Set(false)
+						},
+					)
+				}
+			})
 		})
 	})
 }
@@ -1813,26 +1840,23 @@ func (a *App) renderNovelLibraryView() {
 		})
 	})
 
-	// 小说库列数设置对话框
-	ui.Dialog(settingsOpen, func(panel ui.Element) {
-		panel.Style(stModalPanel, s.Width(420), s.MaxWidth(s.Percent(92)))
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-			ui.Text(a.trBind("settings_novel")).Style(stCardTitle)
-			renderIconBtn(icons.Close(), 18, a.trBind("common_done"), a.trBind("common_done"), func() { settingsOpen.Set(false) })
-		})
-		ui.Text(a.trBind("settings_comic_columns")).Style(stSectionTitle)
-		ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
-			for _, cols := range []int{1, 2, 3} {
-				cols := cols
-				renderTonalOption(
-					func() string { return a.localizedColumnLabel(cols) },
-					func() bool { return a.settings.Get().NovelColumns == cols },
-					func() {
-						a.updateSettings(func(st *store.AppSettings) { st.NovelColumns = cols })
-						settingsOpen.Set(false)
-					},
-				)
-			}
+	// 小说库列数设置右侧浮层抽屉
+	renderSideDrawer(settingsOpen, 380, a.trBind("settings_novel"), func() {
+		ui.Column().Style(stModalInset, s.Gap(10)).Children(func() {
+			ui.Text(a.trBind("settings_comic_columns")).Style(stSectionTitle)
+			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
+				for _, cols := range []int{1, 2, 3} {
+					cols := cols
+					renderTonalOption(
+						func() string { return a.localizedColumnLabel(cols) },
+						func() bool { return a.settings.Get().NovelColumns == cols },
+						func() {
+							a.updateSettings(func(st *store.AppSettings) { st.NovelColumns = cols })
+							settingsOpen.Set(false)
+						},
+					)
+				}
+			})
 		})
 	})
 }
@@ -1843,7 +1867,7 @@ func (a *App) renderPosterOrEditorialLibraryGrid(items *ui.Memo[[]libraryRowItem
 		ui.GridView(items, func(it libraryRowItem) string { return it.Key }, func(it libraryRowItem, _ ui.ListRow) {
 			ui.Row().Style(
 				stInteractiveCard,
-				s.Width(s.Fill), s.Height(s.Fill), s.Padding(10, 12), s.Gap(12), s.Align(s.Center),
+				s.Width(s.Fill), s.Height(s.Fill), s.Padding(12, 14), s.Gap(14), s.Align(s.Center),
 			).OnClick(func() {
 				a.openLibraryItem(it)
 			}).Children(func() {
@@ -1855,7 +1879,7 @@ func (a *App) renderPosterOrEditorialLibraryGrid(items *ui.Memo[[]libraryRowItem
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(5)).Children(func() {
 					ui.Text(it.Title).Tooltip(it.Title).Style(s.Width(s.Fill), s.FontSize(14.5), s.FontWeight(s.Semibold), s.LineHeight(1.35), s.MaxLines(2))
 					if it.Subtitle != "" {
-						ui.Text(it.Subtitle).Style(stMuted, s.Width(s.Fill), s.SingleLine(true))
+						ui.Text(it.Subtitle).Style(stMuted, s.FontSize(12), s.Width(s.Fill), s.SingleLine(true))
 					}
 					if it.UpdatedAt > 0 {
 						ui.Text(formatRelativeDate(it.UpdatedAt)).Style(stMuted, s.FontSize(11.5))
@@ -1863,7 +1887,7 @@ func (a *App) renderPosterOrEditorialLibraryGrid(items *ui.Memo[[]libraryRowItem
 				})
 				ui.Icon(icons.ChevronRight()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.TextMuted), s.Shrink(0))
 			})
-		}).CellSize(380, 120).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12))
+		}).CellSize(380, 124).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12))
 		return
 	}
 
@@ -2025,19 +2049,19 @@ func (a *App) renderLiteratureLibraryView() {
 					card := c
 					ui.Row().Style(
 						stInteractiveCard,
-						s.Width(s.Fill), s.Height(s.Fill), s.Padding(14, 16), s.Gap(12), s.Align(s.Center),
+						s.Width(s.Fill), s.Height(s.Fill), s.Padding(14, 18), s.Gap(12), s.Align(s.Center),
 					).OnClick(func() {
 						a.litSelectedID.Set(card.ID)
 						a.pushRoute(Route{Kind: RouteLiterature, ItemID: card.ID, Title: card.Title})
 						a.loadLiteratureWorkAsync(card.ID)
 					}).Children(func() {
-						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(5)).Children(func() {
 							ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 								ui.Text(card.Title).Style(s.FontSize(14.5), s.FontWeight(s.Semibold), s.SingleLine(true), s.Shrink(1))
 								ui.Text(func() string { return a.literatureKindLabel(card.Kind) }).Style(stBadge)
 							})
 							if card.Author != "" {
-								ui.Text(card.Author).Style(stMuted, s.SingleLine(true))
+								ui.Text(card.Author).Style(stMuted, s.FontSize(12), s.SingleLine(true))
 							}
 						})
 						renderIconBtn(
@@ -2065,7 +2089,7 @@ func (a *App) renderLiteratureLibraryView() {
 							}),
 						)
 					})
-				}).CellSize(300, 84).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12))
+				}).CellSize(300, 86).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12))
 			})
 		})
 	})

@@ -7,10 +7,7 @@
 <style>
   :root {
     --accent: #E55A7A;
-    --scrim-top: rgba(0, 0, 0, 0.50);
-    --scrim-bottom: rgba(0, 0, 0, 0.55);
-    --pill-bg: rgba(0, 0, 0, 0.36);
-    --panel-bg: rgba(18, 16, 18, 0.94);
+    --panel-bg: rgba(18, 16, 18, 0.92);
     --panel-border: rgba(255, 255, 255, 0.14);
   }
   * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
@@ -76,135 +73,202 @@
     position: absolute; inset: 0; z-index: 5;
   }
 
-  /* 控件主层：黑半透明挡板 + 纯白图标 */
+  /* 控件主层：黑半透明多段渐变挡板 + 纯白图标，顶部零控件遮挡 */
   #controls {
     position: absolute; inset: 0; z-index: 10;
     pointer-events: none;
-    opacity: 0; transition: opacity 150ms ease;
+    opacity: 0; transition: opacity 160ms ease;
   }
   #controls.visible { opacity: 1; }
+  #controls:not(.visible),
+  #controls:not(.visible) * {
+    pointer-events: none !important;
+  }
   #scrim-top {
-    position: absolute; left: 0; right: 0; top: 0; height: 64px;
-    background: linear-gradient(to bottom, var(--scrim-top), transparent);
+    position: absolute; left: 0; right: 0; top: 0; height: 72px;
+    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.54) 0%, rgba(0, 0, 0, 0.22) 55%, transparent 100%);
   }
   #scrim-bottom {
-    position: absolute; left: 0; right: 0; bottom: 0; height: 84px;
-    background: linear-gradient(to top, var(--scrim-bottom), transparent);
+    position: absolute; left: 0; right: 0; bottom: 0; height: 124px;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0.35) 55%, transparent 100%);
   }
-  .top-bar {
-    position: absolute; top: 6px; left: 10px; right: 10px;
-    display: flex; align-items: center; justify-content: flex-end; gap: 6px;
-    pointer-events: auto;
-  }
+  #stage.fullscreen #scrim-bottom { height: 148px; }
+
   .center-play-wrap {
     position: absolute; inset: 0;
     display: flex; align-items: center; justify-content: center;
     pointer-events: none;
   }
-  .round-btn {
-    width: 38px; height: 38px; border-radius: 50%;
+  .ctrl-btn {
+    width: 36px; height: 36px; border-radius: 50%;
     border: none; padding: 0; margin: 0;
-    background: var(--pill-bg); color: #fff;
+    background: transparent; color: rgba(255, 255, 255, 0.94);
     display: inline-flex; align-items: center; justify-content: center;
     cursor: pointer; pointer-events: auto;
-    transition: background-color 120ms ease, transform 120ms ease;
+    transition: background-color 120ms ease, color 120ms ease, transform 120ms ease;
   }
-  .round-btn:hover { background: rgba(0, 0, 0, 0.58); }
-  .round-btn:active { transform: scale(0.94); }
-  .round-btn.play-center { width: 58px; height: 58px; }
-  .round-btn svg { width: 22px; height: 22px; fill: currentColor; }
-  .round-btn.play-center svg { width: 38px; height: 38px; }
+  .ctrl-btn:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+  .ctrl-btn:active { background: rgba(255, 255, 255, 0.22); transform: scale(0.92); }
+  .ctrl-btn.active { background: rgba(255, 255, 255, 0.18); color: var(--accent); }
+  .ctrl-btn svg { width: 21px; height: 21px; fill: currentColor; }
+
+  .round-btn.play-center {
+    width: 64px; height: 64px; border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.18); padding: 0; margin: 0;
+    background: rgba(0, 0, 0, 0.48); color: #fff;
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.36);
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; pointer-events: auto;
+    transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+  }
+  .round-btn.play-center:hover {
+    background: rgba(0, 0, 0, 0.64);
+    border-color: rgba(255, 255, 255, 0.30);
+    transform: scale(1.04);
+  }
+  .round-btn.play-center:active { transform: scale(0.95); }
+  .round-btn.play-center svg { width: 36px; height: 36px; fill: currentColor; }
 
   .bottom-row {
-    position: absolute; left: 12px; right: 12px; bottom: 18px;
+    position: absolute; left: 16px; right: 16px; bottom: 10px; height: 38px;
     display: flex; align-items: center; gap: 8px;
     pointer-events: auto;
   }
-  #stage.fullscreen .bottom-row { left: 24px; right: 24px; bottom: 34px; }
-  .spacer { flex: 1; }
-  .time-pill {
-    display: inline-flex; align-items: center; gap: 3px;
-    padding: 4px 10px; border-radius: 999px;
-    background: var(--pill-bg); font-size: 12px;
-    font-variant-numeric: tabular-nums; letter-spacing: 0.2px;
-  }
-  .time-pill .cur.seeking { color: var(--accent); font-weight: 600; }
+  #stage.fullscreen .bottom-row { left: 28px; right: 28px; bottom: 16px; height: 42px; gap: 10px; }
+  .spacer { flex: 1; min-width: 8px; }
 
-  .seek-step-group {
+  .time-readout {
     display: inline-flex; align-items: center; gap: 4px;
+    padding: 0 4px;
+    font-size: 12.5px; font-weight: 500;
+    font-variant-numeric: tabular-nums; letter-spacing: 0.2px;
+    color: rgba(255, 255, 255, 0.94);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+    white-space: nowrap;
+  }
+  .time-readout .time-sep,
+  .time-readout .time-dur { color: rgba(255, 255, 255, 0.62); font-weight: 400; }
+  .time-readout .cur.seeking { color: var(--accent); font-weight: 600; }
+
+  /* 一体化磨砂分段步进胶囊（-10m / -1m / +1m / +10m） */
+  .seek-step-group {
+    display: inline-flex; align-items: center; height: 28px;
+    background: rgba(255, 255, 255, 0.10);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 999px; overflow: hidden;
+    margin-left: 4px;
   }
   .step-btn {
-    border: none; border-radius: 999px;
-    padding: 4px 8px; font-size: 11px; font-weight: 500;
-    background: var(--pill-bg); color: rgba(255, 255, 255, 0.92);
+    border: none; background: transparent; height: 100%;
+    padding: 0 9px; font-size: 11px; font-weight: 500;
+    color: rgba(255, 255, 255, 0.88);
     cursor: pointer; pointer-events: auto;
     font-variant-numeric: tabular-nums;
-    transition: background-color 120ms ease, transform 120ms ease;
+    border-right: 1px solid rgba(255, 255, 255, 0.12);
+    transition: background-color 120ms ease, color 120ms ease;
   }
-  .step-btn:hover { background: rgba(0, 0, 0, 0.62); color: #fff; }
-  .step-btn:active { transform: scale(0.94); }
+  .step-btn:last-child { border-right: none; }
+  .step-btn:hover { background: rgba(255, 255, 255, 0.18); color: #fff; }
+  .step-btn:active { background: rgba(255, 255, 255, 0.28); }
 
+  /* 自定义音量滑块组（零原生丑陋 range 外观） */
   .vol-group {
     display: inline-flex; align-items: center; gap: 6px;
-    background: var(--pill-bg); border-radius: 999px;
-    padding: 0 10px 0 0;
+    padding-right: 4px;
   }
-  .vol-group .round-btn { background: transparent; width: 34px; height: 34px; }
+  .vol-group .ctrl-btn { width: 34px; height: 34px; }
   #vol-slider {
-    width: 68px; accent-color: var(--accent); cursor: pointer;
-    height: 4px; margin: 0;
+    -webkit-appearance: none; appearance: none;
+    width: 72px; height: 4px; margin: 0; border-radius: 999px;
+    background: linear-gradient(to right, var(--accent) 0%, var(--accent) 100%, rgba(255, 255, 255, 0.28) 100%, rgba(255, 255, 255, 0.28) 100%);
+    outline: none; cursor: pointer;
+    transition: height 120ms ease;
+  }
+  #vol-slider:hover { height: 5px; }
+  #vol-slider::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 12px; height: 12px; border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+    cursor: pointer;
+    transition: transform 120ms ease, background-color 120ms ease;
+  }
+  #vol-slider:hover::-webkit-slider-thumb {
+    transform: scale(1.16);
+    background: #fff;
+    box-shadow: 0 0 0 2px var(--accent), 0 2px 6px rgba(0, 0, 0, 0.5);
   }
 
-  /* 进度条：内嵌模式常显，全屏跟随控件显隐 */
+  /* 进度条：控件隐藏时内嵌底部贴边 3px 细线；控件显现时抬升至底栏上方（22px 命中区 + 4px→6px 轨道 + 强调光晕滑块） */
   #seek-wrap {
-    position: absolute; left: 0; right: 0; bottom: 0; height: 26px; z-index: 12;
+    position: absolute; left: 0; right: 0; bottom: 0; height: 14px; z-index: 12;
     display: flex; align-items: flex-end; cursor: pointer;
-    padding-bottom: 0; transition: opacity 150ms ease;
+    transition: opacity 150ms ease, bottom 160ms ease, left 160ms ease, right 160ms ease;
+  }
+  #seek-wrap.visible,
+  #seek-wrap.dragging {
+    left: 16px; right: 16px; bottom: 52px; height: 22px;
+    align-items: center;
   }
   #stage.fullscreen #seek-wrap {
-    left: 28px; right: 28px; bottom: 14px;
+    left: 28px; right: 28px; bottom: 64px; height: 24px;
+    align-items: center;
     opacity: 0; pointer-events: none;
   }
-  #stage.fullscreen #seek-wrap.visible {
+  #stage.fullscreen #seek-wrap.visible,
+  #stage.fullscreen #seek-wrap.dragging {
     opacity: 1; pointer-events: auto;
   }
   #seek-track {
     position: relative; width: 100%; height: 3px;
-    background: rgba(255, 255, 255, 0.30); border-radius: 999px;
-    transition: height 120ms ease;
+    background: rgba(255, 255, 255, 0.18); border-radius: 0;
+    transition: height 120ms ease, background-color 140ms ease, border-radius 140ms ease;
   }
-  #seek-wrap:hover #seek-track, #seek-wrap.dragging #seek-track { height: 5px; }
-  #stage.fullscreen #seek-track { height: 5px; }
+  #seek-wrap.visible #seek-track,
+  #seek-wrap.dragging #seek-track,
+  #stage.fullscreen #seek-track {
+    height: 4px;
+    background: rgba(255, 255, 255, 0.28);
+    border-radius: 999px;
+  }
+  #seek-wrap.visible:hover #seek-track,
+  #seek-wrap.dragging #seek-track {
+    height: 6px;
+  }
   #seek-buffered {
     position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
-    background: rgba(255, 255, 255, 0.42); border-radius: 999px;
+    background: rgba(255, 255, 255, 0.38); border-radius: inherit;
   }
   #seek-played {
     position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
-    background: var(--accent); border-radius: 999px;
+    background: var(--accent); border-radius: inherit;
   }
   #seek-thumb {
     position: absolute; top: 50%; left: 0%;
-    width: 12px; height: 12px; margin: -6px 0 0 -6px;
+    width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px;
     border-radius: 50%; background: var(--accent);
+    box-shadow: 0 0 10px var(--accent), 0 0 0 2px rgba(255, 255, 255, 0.88);
     transform: scale(0); transition: transform 120ms ease;
     pointer-events: none;
   }
   #seek-wrap.show-thumb #seek-thumb,
-  #seek-wrap:hover #seek-thumb,
+  #seek-wrap.visible:hover #seek-thumb,
   #seek-wrap.dragging #seek-thumb { transform: scale(1); }
   #stage.fullscreen #seek-thumb { width: 14px; height: 14px; margin: -7px 0 0 -7px; }
 
   /* 雪碧图缩略图预览卡 */
   #sprite-preview {
-    position: absolute; bottom: 30px; left: 0; z-index: 14;
+    position: absolute; bottom: 20px; left: 0; z-index: 14;
     border-radius: 8px; overflow: hidden;
     background-color: #000; background-repeat: no-repeat;
     border: 1px solid rgba(255, 255, 255, 0.26);
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
     pointer-events: none; display: none;
   }
-  #stage.fullscreen #sprite-preview { bottom: 48px; }
+  #stage.controls-open #sprite-preview { bottom: 80px; }
+  #stage.fullscreen #sprite-preview { bottom: 96px; }
   #sprite-time {
     position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%);
     padding: 1px 6px; border-radius: 999px;
@@ -217,22 +281,25 @@
     position: absolute; left: 50%; top: 50%; z-index: 15;
     transform: translate(-50%, -50%);
     padding: 8px 16px; border-radius: 10px;
-    background: rgba(0, 0, 0, 0.58); color: #fff;
+    background: rgba(0, 0, 0, 0.62); color: #fff;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
     font-size: 14px; font-weight: 500;
     pointer-events: none; opacity: 0; transition: opacity 140ms ease;
   }
   #hint-pill.visible { opacity: 1; }
 
-  /* 播放器设置浮层（倍速 / 画质 / 画面填充） */
+  /* 播放器设置浮层（贴靠底栏右侧设置按钮上方，磨砂暗面） */
   #settings-panel {
-    position: absolute; right: 12px; top: 52px; z-index: 20;
-    width: 248px; max-height: calc(100% - 76px); overflow-y: auto;
-    border-radius: 16px; padding: 10px;
+    position: absolute; right: 16px; bottom: 62px; z-index: 20;
+    width: 252px; max-height: calc(100% - 84px); overflow-y: auto;
+    border-radius: 16px; padding: 12px;
     background: var(--panel-bg);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
     border: 1px solid var(--panel-border);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.60);
     display: none; pointer-events: auto;
   }
+  #stage.fullscreen #settings-panel { right: 28px; bottom: 76px; }
   #settings-panel.open { display: block; }
   .setting-group { margin-bottom: 10px; }
   .setting-group:last-child { margin-bottom: 0; }
@@ -290,15 +357,6 @@
     <div id="scrim-top"></div>
     <div id="scrim-bottom"></div>
 
-    <div class="top-bar">
-      <button id="btn-external" class="round-btn" title="外部播放器">
-        <svg viewBox="0 0 24 24"><path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/></svg>
-      </button>
-      <button id="btn-settings" class="round-btn" title="播放器设置">
-        <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
-      </button>
-    </div>
-
     <div class="center-play-wrap">
       <button id="btn-play" class="round-btn play-center" title="播放 / 暂停">
         <svg id="icon-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
@@ -307,10 +365,14 @@
     </div>
 
     <div class="bottom-row">
-      <div class="time-pill">
+      <button id="btn-play-bar" class="ctrl-btn" title="播放 / 暂停">
+        <svg id="icon-play-bar" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        <svg id="icon-pause-bar" viewBox="0 0 24 24" style="display:none"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+      </button>
+      <div class="time-readout">
         <span id="time-cur" class="cur">0:00</span>
-        <span>/</span>
-        <span id="time-dur">0:00</span>
+        <span class="time-sep">/</span>
+        <span id="time-dur" class="time-dur">0:00</span>
       </div>
       <div class="seek-step-group">
         <button class="step-btn" data-seek="-600" title="-10m">-10m</button>
@@ -320,13 +382,19 @@
       </div>
       <div class="spacer"></div>
       <div class="vol-group">
-        <button id="btn-mute" class="round-btn" title="静音">
+        <button id="btn-mute" class="ctrl-btn" title="静音">
           <svg id="icon-vol" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm7-.17v6.34L7.83 13H5v-2h2.83L10 8.83zM16.5 12c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77 0-4.28-2.99-7.86-7-8.77z"/></svg>
           <svg id="icon-muted" viewBox="0 0 24 24" style="display:none"><path d="M4.34 2.93L2.93 4.34 7.29 8.7 7 9H3v6h4l5 5v-6.59l4.18 4.18c-.65.49-1.38.88-2.18 1.11v2.06c1.34-.3 2.57-.92 3.61-1.75l2.05 2.05 1.41-1.41L4.34 2.93zM10 15.17L7.83 13H5v-2h2.83l.88-.88L10 11.41v3.76z"/></svg>
         </button>
         <input id="vol-slider" type="range" min="0" max="1" step="0.05" value="1" />
       </div>
-      <button id="btn-fullscreen" class="round-btn" title="全屏">
+      <button id="btn-external" class="ctrl-btn" title="外部播放器">
+        <svg viewBox="0 0 24 24"><path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/></svg>
+      </button>
+      <button id="btn-settings" class="ctrl-btn" title="播放器设置">
+        <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+      </button>
+      <button id="btn-fullscreen" class="ctrl-btn" title="全屏">
         <svg id="icon-fs-enter" viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
         <svg id="icon-fs-exit" viewBox="0 0 24 24" style="display:none"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/></svg>
       </button>
@@ -505,6 +573,7 @@
   function setControlsVisible(vis) {
     state.controlsVisible = vis;
     controls.classList.toggle("visible", vis);
+    stage.classList.toggle("controls-open", vis);
     seekWrap.classList.toggle("visible", vis);
     seekWrap.classList.toggle("show-thumb", vis);
     stage.classList.toggle("hide-cursor", !vis && state.playing && state.fullscreen);
@@ -537,13 +606,24 @@
     const playing = state.playing;
     $("icon-play").style.display = playing ? "none" : "block";
     $("icon-pause").style.display = playing ? "block" : "none";
+    $("icon-play-bar").style.display = playing ? "none" : "block";
+    $("icon-pause-bar").style.display = playing ? "block" : "none";
+  }
+
+  function updateVolumeSliderFill(val) {
+    const pct = Math.max(0, Math.min(100, Math.round(val * 100)));
+    volSlider.style.background =
+      "linear-gradient(to right, var(--accent) 0%, var(--accent) " + pct +
+      "%, rgba(255, 255, 255, 0.28) " + pct + "%, rgba(255, 255, 255, 0.28) 100%)";
   }
 
   function updateMuteIcons() {
     const muted = video.muted || video.volume === 0;
+    const effectiveVol = muted ? 0 : video.volume;
     $("icon-vol").style.display = muted ? "none" : "block";
     $("icon-muted").style.display = muted ? "block" : "none";
-    volSlider.value = muted ? 0 : video.volume;
+    volSlider.value = effectiveVol;
+    updateVolumeSliderFill(effectiveVol);
   }
 
   function updateFullscreenIcons() {
@@ -627,6 +707,7 @@
     $("lbl-autoplay").textContent = label("autoplay", "自动播放");
     $("btn-error-external").textContent = label("openExternal", "外部播放器打开");
     $("btn-error-retry").textContent = label("retry", "重试");
+    $("btn-external").title = label("openExternal", "外部播放器");
 
     speedChips.innerHTML = "";
     SPEEDS.forEach((sp) => {
@@ -693,6 +774,7 @@
     const next = force !== undefined ? !!force : !state.settingsOpen;
     state.settingsOpen = next;
     settingsPanel.classList.toggle("open", next);
+    $("btn-settings").classList.toggle("active", next);
     if (next) {
       renderSettingsChips();
       setControlsVisible(true);
@@ -1034,6 +1116,7 @@
 
   // 按钮绑定
   $("btn-play").addEventListener("click", (e) => { e.stopPropagation(); togglePlayPause(); });
+  $("btn-play-bar").addEventListener("click", (e) => { e.stopPropagation(); togglePlayPause(); });
   $("btn-mute").addEventListener("click", (e) => { e.stopPropagation(); toggleMute(); });
   $("btn-fullscreen").addEventListener("click", (e) => { e.stopPropagation(); toggleFullscreen(); });
   $("btn-settings").addEventListener("click", (e) => { e.stopPropagation(); toggleSettings(); });
@@ -1216,6 +1299,7 @@
       if (cfg.accentColor) {
         document.documentElement.style.setProperty("--accent", cfg.accentColor);
       }
+      updateMuteIcons();
       video.classList.toggle("fill-crop", !!cfg.fillCrop);
       renderSettingsChips();
       startProgressReporter();

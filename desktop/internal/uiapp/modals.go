@@ -156,18 +156,18 @@ func (a *App) renderQuickSearchModal() {
 				a.quickSearchOpen.Set(false)
 				runTarget(target, q)
 			}).
-			Style(stInput, s.Width(s.Fill))
+			Style(stInput, s.Width(s.Fill), s.Background(s.Palette.Background))
 
 		ui.Text(a.trBind("explore_subtitle")).Style(stMuted)
 
 		// 常规内容入口（点击即选中并跳转；回车沿用当前选定入口）
-		ui.Column().Style(stGroupSurface).Children(func() {
+		ui.Column().Style(stModalInsetList).Children(func() {
 			for idx, t := range regularTargets {
 				t := t
 				isSel := func() bool { return a.quickSearchTarget.Get() == t.id }
 				ui.Row().Style(
 					stGroupRow,
-					s.Padding(10, 14),
+					s.Padding(11, 16),
 					s.Dynamic(func() s.Attr {
 						if isSel() {
 							return s.Background(s.Palette.Selection)
@@ -201,10 +201,10 @@ func (a *App) renderQuickSearchModal() {
 		// 底部独立分隔：成人影片（用户主动触发，无封面预览）
 		ui.Box().Style(stDivider)
 		isAdultSel := func() bool { return a.quickSearchTarget.Get() == adultTarget.id }
-		ui.Column().Style(stGroupSurface).Children(func() {
+		ui.Column().Style(stModalInsetList).Children(func() {
 			ui.Row().Style(
 				stGroupRow,
-				s.Padding(10, 14),
+				s.Padding(11, 16),
 				s.Dynamic(func() s.Attr {
 					if isAdultSel() {
 						return s.Background(s.Palette.Selection)
@@ -280,14 +280,21 @@ func (a *App) renderShortcutsModal() {
 		})
 
 		renderGroup := func(titleKey string, rows []shortcutRow) {
-			ui.Column().Style(s.Grow(1), s.MinWidth(270), s.Gap(8)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(270), s.Gap(10)).Children(func() {
 				ui.Text(a.trBind(titleKey)).Style(stSectionTitle)
-				ui.Column().Style(stGroupSurface).Children(func() {
+				ui.Column().Style(stModalInsetList).Children(func() {
 					for i, r := range rows {
 						r := r
-						ui.Row().Style(s.Width(s.Fill), s.Padding(7, 12), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
+						ui.Row().Style(s.Width(s.Fill), s.Padding(8, 14), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(10)).Children(func() {
 							ui.Text(r.label).Style(s.FontSize(12.5), s.Shrink(1), s.MinWidth(0))
-							ui.Text(r.keys).Style(stBadge, s.Shrink(0))
+							ui.Text(r.keys).Style(
+								stBadge,
+								s.Padding(3, 9),
+								s.Radius(8),
+								s.Background(s.Palette.Surface),
+								s.TextColor(s.Palette.Text),
+								s.Shrink(0),
+							)
 						})
 						if i < len(rows)-1 {
 							ui.Box().Style(stDivider)
@@ -298,7 +305,7 @@ func (a *App) renderShortcutsModal() {
 		}
 
 		ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Align(s.Start), s.Gap(14)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Align(s.Start), s.Gap(16)).Children(func() {
 				renderGroup("shortcuts_section_player", playerShortcuts)
 				renderGroup("shortcuts_section_reader", readerShortcuts)
 			})
@@ -310,10 +317,10 @@ func (a *App) renderConfirmModal() {
 	ui.Dialog(a.confirmOpen, func(panel ui.Element) {
 		panel.Style(stModalPanel, s.Width(420), s.MaxWidth(s.Percent(92)))
 
-		ui.Text(func() string { return a.confirmSpec.Get().Title }).Style(stCardTitle)
-		ui.Text(func() string { return a.confirmSpec.Get().Description }).Style(stMuted, s.LineHeight(1.5))
+		ui.Text(func() string { return a.confirmSpec.Get().Title }).Style(s.FontSize(17), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text))
+		ui.Text(func() string { return a.confirmSpec.Get().Description }).Style(stMuted, s.FontSize(13.5), s.LineHeight(1.6))
 
-		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(10)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Padding(4, 0, 0, 0), s.Justify(s.End), s.Gap(10)).Children(func() {
 			renderTonalBtn(a.trBind("common_cancel"), nil, func() {
 				a.confirmOpen.Set(false)
 			})
@@ -347,19 +354,19 @@ func (a *App) renderContinuousReminderModal() {
 
 		ui.Text(func() string {
 			return a.tr("reminder_usage", a.reminderElapsedMin.Get())
-		}).Style(stBadge, s.AlignSelf(s.Start))
+		}).Style(stBadge, s.Background(s.Palette.Selection), s.TextColor(s.Palette.Accent), s.AlignSelf(s.Start))
 
 		ui.Text(func() string {
 			tk, _ := selectHomeIntroKeys(time.Now(), a.usageSummary.Get())
 			return a.tr(tk)
-		}).Style(s.FontSize(18), s.FontWeight(s.Semibold))
+		}).Style(s.FontSize(18), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text))
 
 		ui.Text(func() string {
 			_, bk := selectHomeIntroKeys(time.Now(), a.usageSummary.Get())
 			return a.tr(bk)
-		}).Style(stMuted, s.LineHeight(1.6))
+		}).Style(stMuted, s.FontSize(13.5), s.LineHeight(1.65))
 
-		ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Justify(s.End), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Padding(4, 0, 0, 0), s.Wrap(true), s.Justify(s.End), s.Gap(8)).Children(func() {
 			renderTonalBtn(a.trBind("reminder_dismiss_session"), nil, func() {
 				a.dismissAdultReminderSession()
 			})
@@ -385,7 +392,7 @@ func (a *App) renderLiteraturePackModal() {
 			renderIconBtn(icons.Close(), 18, a.trBind("common_cancel"), a.trBind("common_cancel"), func() { a.packModalOpen.Set(false) })
 		})
 
-		ui.Column().Style(stCard, s.Width(s.Fill), s.Gap(8)).Children(func() {
+		ui.Column().Style(stModalInset).Children(func() {
 			ui.Text(func() string {
 				st := a.litPackStatus.Get()
 				if st.UsingFull {
@@ -414,7 +421,7 @@ func (a *App) renderLiteraturePackModal() {
 			ui.Show(func() bool { return a.litPackStatus.Get().Downloading }, func() {
 				ui.Box().Style(
 					s.Width(s.Fill), s.Height(8), s.Radius(4),
-					s.Background(s.Palette.Background), s.Overflow(s.Clip),
+					s.Background(s.Palette.SurfaceHover), s.Overflow(s.Clip),
 				).Children(func() {
 					ui.Box().Style(
 						s.Height(s.Fill), s.Background(s.Palette.Accent),

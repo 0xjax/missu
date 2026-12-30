@@ -96,6 +96,37 @@ func (a *App) localizedVideoMetaLabel(key string) string {
 	}
 }
 
+func (a *App) videoInfoSectionTitle() string {
+	switch a.currentLang() {
+	case i18n.LangZhHans:
+		return "影片信息"
+	case i18n.LangZhHant:
+		return "影片資訊"
+	case i18n.LangJA:
+		return "作品情報"
+	default:
+		return "Details"
+	}
+}
+
+func (a *App) videoSynopsisSectionTitle() string {
+	switch a.currentLang() {
+	case i18n.LangZhHans:
+		return "剧情简介"
+	case i18n.LangZhHant:
+		return "劇情簡介"
+	case i18n.LangJA:
+		return "あらすじ"
+	default:
+		return "Synopsis"
+	}
+}
+
+// cleanMetaLabel 去除源站标签尾部可能自带的半角/全角冒号与空白，避免出现「发行日期::」等双冒号缺陷。
+func cleanMetaLabel(raw string) string {
+	return strings.TrimRight(strings.TrimSpace(raw), ":：")
+}
+
 func (a *App) rememberCredentialsLabel() string {
 	switch a.currentLang() {
 	case i18n.LangZhHans:
@@ -130,8 +161,12 @@ type unifiedVideoDetail struct {
 	Saved        bool
 }
 
-// renderVideoDetailView 渲染影片详情双栏页（左 58% WebView2 统一控条 HLS/MP4 播放器；右 42% 动作/信息/选集/梗概）。
+// renderVideoDetailView 渲染影片详情影院双栏页：
+// - 左侧影院主栏：严格 16:9 影院舞台（杜绝超大黑边）+ 紧贴舞台下方的锚定决策块（标题 / 副信息 / M3E 连体分体动作栏 / 外部播放器）+ 选集网格；
+// - 右侧信息栏：自适应 340~380px，展示无双冒号的结构化键值元数据卡、可点击标签胶囊与完整剧情简介；
+// - 全屏模式：隐藏右栏与下方决策区并归零舞台圆角与内边距，保持 playerHost 在同一棵节点位置不卸载重载。
 func (a *App) renderVideoDetailView(sourceID contract.VideoSourceID, videoID, fallbackTitle string) {
+	c := ui.Current()
 	detailSig := ui.NewSignalFunc[*unifiedVideoDetail](nil, func(x, y *unifiedVideoDetail) bool { return x == y })
 	loading := ui.NewSignal(true)
 	errMsg := ui.NewSignal("")
@@ -699,58 +734,344 @@ func (a *App) renderVideoDetailView(sourceID contract.VideoSourceID, videoID, fa
 
 	fetchDetail()
 
+	openExternalPlayer := func() {
+		if urlStr := strings.TrimSpace(currentPlayURL.Peek()); urlStr != "" {
+			ref := currentPlayReferer.Peek()
+			go func() { _ = platform.OpenExternalPlayerWithHeaders(urlStr, ref, "") }()
+		}
+	}
+
+	loadVideoPlaylists := func() {
+		d := detailSig.Peek()
+		if d == nil || a.eng == nil || a.eng.Missav == nil {
+			return
+		}
+		playlistsLoading.Set(true)
+		playlistsErr.Set("")
+		go func() {
+			var pls []contract.VideoPlaylist
+			err := a.eng.Missav.WithAuthRetry(reqCtx, func() error {
+				var callErr error
+				// NOTE: GetVideoPlaylists 需传入影片番号 d.ID，而非收藏接口的 numeric InternalID。
+				pls, callErr = a.eng.Missav.GetVideoPlaylists(reqCtx, d.ID)
+				return callErr
+			})
+			if reqCtx.Err() != nil {
+				return
+			}
+			a.postUI(func() {
+				playlistsLoading.Set(false)
+				if err != nil {
+					playlistsErr.Set(a.formatUserErrorPeek(err))
+					return
+				}
+				videoPlaylists.Set(pls)
+			})
+		}()
+	}
+
+	rightPanelWidth := func(winW float32) float32 {
+		if winW > 0 && winW < 1180 {
+			return 340
+		}
+		return 380
+	}
+
+	calcStageHeight := func() float32 {
+		winW := float32(1280)
+		winH := float32(800)
+		if c != nil {
+			sz := c.Size().Get()
+			if sz.Width > 0 {
+				winW = sz.Width
+			}
+			if sz.Height > 0 {
+				winH = sz.Height
+			}
+		}
+		railW := railWidthCompact
+		if a.effectiveRailExpanded() {
+			railW = railWidthExpanded
+		}
+		stageW := winW - railW - rightPanelWidth(winW) - 36 // 舞台左右外留白：左 20 + 右 16
+		if stageW < 320 {
+			stageW = 320
+		}
+		rawH := stageW * 9 / 16
+		maxH := winH - 180
+		if maxH < 320 {
+			maxH = 320
+		}
+		if rawH < 280 {
+			rawH = 280
+		}
+		if rawH > maxH {
+			rawH = maxH
+		}
+		return float32(int(rawH + 0.5))
+	}
+
 	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip)).Children(func() {
-		// 左侧（58% 或全屏 100%）：嵌入式播放器 + 播放控制条 + ±1m/±10m 进度调节面板
+		// 左侧影院主栏（非全屏占 ~68–72% 宽；全屏隐藏右栏后无缝占满 100%）
 		ui.Column().Style(
+			s.Grow(1),
+			s.MinWidth(0),
 			s.Height(s.Fill),
-			s.Background(s.Hex("#000000")),
 			s.Dynamic(func() s.Attr {
 				if a.videoFullscreen.Get() {
-					return s.Width(s.Fill)
+					return s.Background(s.Hex("#000000"))
 				}
-				return s.Width(s.Percent(58))
+				return s.Background(s.Palette.Background)
 			}),
 		).Children(func() {
-			// WebView2 播放画面（无可用播放地址时展示友好提示）
-			ui.Box().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
-				ui.Show(func() bool {
-					return !loading.Get() && errMsg.Get() == "" && strings.TrimSpace(currentPlayURL.Get()) == "" && !epSwitching.Get()
-				}, func() {
-					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
-						ui.Icon(icons.Movie()).Style(s.Width(36), s.Height(36), s.TextColor(s.Hex("#999999")))
-						ui.Text(a.trBind("detail_no_playback")).Style(s.FontSize(14), s.TextColor(s.Hex("#E5E5E5")))
+			// 顶部 16:9 影院舞台（CRITICAL: 全屏切换仅变更外框样式，绝不卸载重挂 playerHost，避免播放中断重载）
+			ui.Box().Style(
+				s.Width(s.Fill),
+				s.Dynamic(func() s.Attr {
+					if a.videoFullscreen.Get() {
+						return s.Of(s.Grow(1), s.MinHeight(0), s.Padding(0))
+					}
+					return s.Of(s.Shrink(0), s.Padding(16, 16, 0, 20))
+				}),
+			).Children(func() {
+				ui.Box().Style(
+					s.Width(s.Fill),
+					s.Background(s.Hex("#000000")),
+					s.Overflow(s.Clip),
+					s.Dynamic(func() s.Attr {
+						if a.videoFullscreen.Get() {
+							return s.Of(s.Height(s.Fill), s.Radius(0))
+						}
+						return s.Of(s.Height(calcStageHeight()), s.Radius(14))
+					}),
+				).Children(func() {
+					ui.Show(func() bool {
+						return !loading.Get() && errMsg.Get() == "" && strings.TrimSpace(currentPlayURL.Get()) == "" && !epSwitching.Get()
+					}, func() {
+						ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
+							ui.Icon(icons.Movie()).Style(s.Width(36), s.Height(36), s.TextColor(s.Hex("#999999")))
+							ui.Text(a.trBind("detail_no_playback")).Style(s.FontSize(14), s.TextColor(s.Hex("#E5E5E5")))
+						})
+					}, func() {
+						playerHost.Element(a.Window())
 					})
-				}, func() {
-					playerHost.Element(a.Window())
 				})
 			})
 
-			// 播放器错误提示（支持一键唤起外部播放器 mpv/系统默认；播放控条已统一收敛至 player.html，消除重复原生底栏）
-			ui.Show(func() bool { return playerErr.Get() != "" }, func() {
-				ui.Row().Style(s.Width(s.Fill), s.Padding(8, 14), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Background(s.RGBA(180, 40, 40, 0.85))).Children(func() {
-					ui.Text(playerErr).Style(s.FontSize(12.5), s.TextColor(s.Hex("#FFFFFF")), s.SingleLine(true))
-					renderMediaPillBtn(func() string { return a.externalPlayerLabel() }, func() {
-						if urlStr := currentPlayURL.Peek(); urlStr != "" {
-							ref := currentPlayReferer.Peek()
-							go func() { _ = platform.OpenExternalPlayerWithHeaders(urlStr, ref, "") }()
-						}
+			// 舞台下方区域（非全屏可见）：错误提示横幅 + 锚定决策块（标题/元信息/连体分体动作栏/外部播放器）+ 选集网格
+			ui.Show(func() bool { return !a.videoFullscreen.Get() }, func() {
+				ui.Show(func() bool { return playerErr.Get() != "" }, func() {
+					ui.Box().Style(s.Width(s.Fill), s.Padding(10, 16, 0, 20), s.Shrink(0)).Children(func() {
+						ui.Row().Style(
+							s.Width(s.Fill),
+							s.Padding(9, 14),
+							s.Radius(12),
+							s.Gap(12),
+							s.Align(s.Center),
+							s.Justify(s.SpaceBetween),
+							s.Background(s.RGBA(180, 40, 40, 0.88)),
+						).Children(func() {
+							ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Grow(1), s.MinWidth(0)).Children(func() {
+								ui.Icon(icons.Warning()).Style(s.Width(16), s.Height(16), s.TextColor(s.Hex("#FFFFFF")), s.Shrink(0))
+								ui.Text(playerErr).Style(s.FontSize(12.5), s.TextColor(s.Hex("#FFFFFF")), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+							})
+							renderMediaPillBtn(func() string { return a.externalPlayerLabel() }, openExternalPlayer)
+						})
+					})
+				})
+
+				ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Padding(14, 16, 24, 20), s.Gap(14)).Children(func() {
+						ui.Show(loading, func() {
+							if strings.TrimSpace(fallbackTitle) != "" {
+								ui.Text(fallbackTitle).Style(
+									s.FontSize(19),
+									s.FontWeight(s.Semibold),
+									s.LineHeight(1.38),
+									s.TextColor(s.Palette.Text),
+								)
+							}
+						}, func() {
+							ui.DynamicOn(func() string {
+								if d := detailSig.Get(); d != nil {
+									return d.ID
+								}
+								return ""
+							}, func(_ string) {
+								d := detailSig.Peek()
+								if d == nil {
+									return
+								}
+
+								// 锚定决策块：标题 + 源站/时长/当前集副信息 + M3E 连体分体动作栏 + 外部播放器
+								ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
+									ui.Text(d.Title).Style(
+										s.FontSize(19),
+										s.FontWeight(s.Semibold),
+										s.LineHeight(1.38),
+										s.TextColor(s.Palette.Text),
+									).Selectable()
+
+									// 副信息行：源站微标 + 时长 + 当前分集
+									ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Align(s.Center), s.Gap(8)).Children(func() {
+										ui.Text(domainBadgeText("videos", string(d.Source))).Style(stBadge)
+										if dur := strings.TrimSpace(d.Duration); dur != "" {
+											ui.Text(dur).Style(stMuted, s.SingleLine(true))
+										}
+										if len(d.Episodes) > 1 {
+											ui.Text(func() string {
+												curID := activeEpisodeID.Get()
+												for _, ep := range d.Episodes {
+													if ep.ID == curID && strings.TrimSpace(ep.Title) != "" {
+														return "· " + strings.TrimSpace(ep.Title)
+													}
+												}
+												return ""
+											}).Style(stMuted, s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+										}
+									})
+
+									// 动作条：MissAV 使用 M3E 连体 tonal 分体按钮（收藏 | 片单），其他源使用单收藏按钮；右侧紧随外部播放器按钮
+									ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Align(s.Center), s.Gap(10)).Children(func() {
+										favTooltip := func() string {
+											if savedSig.Get() {
+												return a.tr("detail_saved")
+											}
+											return a.tr("detail_save")
+										}
+										renderFavIcon := func() {
+											ui.Icon(func() *ui.SVG {
+												if savedSig.Get() {
+													return icons.Favorite()
+												}
+												return icons.FavoriteBorder()
+											}).Style(s.Width(18), s.Height(18), s.Shrink(0), s.Dynamic(func() s.Attr {
+												if savedSig.Get() {
+													return s.TextColor(s.Palette.Accent)
+												}
+												return s.TextColor(s.Palette.Text)
+											}))
+										}
+
+										if d.Source == contract.VideoSourceMissAV {
+											renderSplitActionBar(
+												func() {
+													ui.ButtonBase().
+														Style(stSplitBtnLeft).
+														Label(favTooltip).
+														Tooltip(favTooltip).
+														OnClick(toggleFavorite).
+														Children(func() {
+															renderFavIcon()
+															// 对齐 DESIGN.md：标签固定为「收藏」不随状态跳宽，状态由实心强调色爱心与 Tooltip 表达
+															ui.Text(a.trBind("detail_save")).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.SingleLine(true))
+														})
+												},
+												func() {
+													ui.ButtonBase().
+														Style(stSplitBtnRight).
+														Label(a.trBind("detail_add_to_playlist")).
+														Tooltip(a.trBind("detail_add_to_playlist")).
+														OnClick(func() {
+															playlistModalOpen.Set(true)
+															loadVideoPlaylists()
+														}).
+														Children(func() {
+															ui.Icon(icons.PlaylistAdd()).Style(s.Width(18), s.Height(18), s.Shrink(0))
+															ui.Text(a.trBind("detail_playlist")).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.SingleLine(true))
+														})
+												},
+											)
+										} else {
+											ui.ButtonBase().
+												Style(
+													stTonalBtn,
+													s.Height(38),
+													s.Padding(0, 16),
+													s.Gap(8),
+													s.Radius(19),
+													s.Dynamic(func() s.Attr {
+														if savedSig.Get() {
+															return s.Background(s.Palette.Selection)
+														}
+														return s.Background(s.Palette.SurfaceHover)
+													}),
+												).
+												Label(favTooltip).
+												Tooltip(favTooltip).
+												OnClick(toggleFavorite).
+												Children(func() {
+													renderFavIcon()
+													ui.Text(a.trBind("detail_save")).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.SingleLine(true))
+												})
+										}
+
+										renderTonalBtn(
+											func() string { return a.externalPlayerLabel() },
+											icons.OpenInNew(),
+											openExternalPlayer,
+											s.Height(38),
+											s.Padding(0, 16),
+											s.Radius(19),
+										).Disabled(func() bool {
+											return strings.TrimSpace(currentPlayURL.Get()) == ""
+										})
+									})
+
+									ui.Show(func() bool { return favErrSig.Get() != "" }, func() {
+										ui.Text(favErrSig).Style(s.FontSize(12.5), s.TextColor(s.Palette.Danger))
+									})
+								})
+
+								// 多集选集网格（影视 / 番剧 / Hanime1，支持独立分集与在途请求取消）
+								if len(d.Episodes) > 1 {
+									ui.Column().Style(stCard, s.Padding(16), s.Width(s.Fill), s.Gap(10)).Children(func() {
+										ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
+											ui.Text(func() string { return fmt.Sprintf("%s (%d)", a.tr("video_episodes_title"), len(d.Episodes)) }).Style(stSectionTitle)
+											ui.Show(epSwitching, func() {
+												ui.Spinner().Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
+											})
+										})
+										ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
+											for _, ep := range d.Episodes {
+												ep := ep
+												renderTonalOption(
+													ep.Title,
+													func() bool { return activeEpisodeID.Get() == ep.ID },
+													func() { switchEpisode(ep) },
+													s.Height(32), s.Padding(0, 14),
+												)
+											}
+										})
+									})
+								}
+							})
+						})
 					})
 				})
 			})
 		})
 
-		// 右侧（42%，全屏隐藏）：标题 + 收藏/片单动作条 + 8 信息行 + 选集 + 梗概
+		// 右侧信息栏（全屏隐藏；宽窗 380px / 窄窗 340px）：结构化键值元数据卡 + 非 MissAV 元数据与标签胶囊 + 完整剧情简介
 		ui.Show(func() bool { return !a.videoFullscreen.Get() }, func() {
 			ui.ScrollView().Style(
-				s.Width(s.Percent(42)), s.Height(s.Fill),
-				s.BorderWidth(0, 0, 0, 1), s.BorderColor(s.Palette.Border),
+				s.Height(s.Fill),
+				s.Shrink(0),
+				s.Dynamic(func() s.Attr {
+					winW := float32(1280)
+					if c != nil {
+						if w := c.Size().Get().Width; w > 0 {
+							winW = w
+						}
+					}
+					return s.Width(rightPanelWidth(winW))
+				}),
 			).Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.Padding(20, 22), s.Gap(16)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(16, 20, 20, 12), s.Gap(14)).Children(func() {
 					ui.Show(func() bool { return errMsg.Get() != "" }, func() {
 						renderErrorState(errMsg.Get, a.trBind("common_retry"), fetchDetail)
 					}, func() {
 						ui.Show(loading, func() {
-							ui.Text(fallbackTitle).Style(stCardTitle)
 							renderLoadingState(a.loadingTextBind())
 						}, func() {
 							ui.DynamicOn(func() string {
@@ -764,136 +1085,79 @@ func (a *App) renderVideoDetailView(sourceID contract.VideoSourceID, videoID, fa
 									return
 								}
 
-								// 标题、来源/当前集副标题与动作条（收藏 + 片单）
-								ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
-									ui.Text(d.Title).Style(s.FontSize(18), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text)).Selectable()
-									if d.Source != contract.VideoSourceMissAV {
-										ui.Text(func() string {
-											srcName := domainBadgeText("videos", string(d.Source))
-											curID := activeEpisodeID.Get()
-											if curID != "" {
-												for _, ep := range d.Episodes {
-													if ep.ID == curID && ep.Title != "" {
-														return srcName + " · " + ep.Title
-													}
-												}
-											}
-											return srcName
-										}).Style(stMuted, s.SingleLine(true))
-									}
-								})
-
-								ui.Row().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
-									ui.ButtonBase().Style(stTonalBtn, s.Grow(1)).OnClick(toggleFavorite).Children(func() {
-										ui.Icon(func() *ui.SVG {
-											if savedSig.Get() {
-												return icons.Favorite()
-											}
-											return icons.FavoriteBorder()
-										}).Style(s.Width(18), s.Height(18), s.Shrink(0), s.TextColor(func() s.Color {
-											if savedSig.Get() {
-												return s.Palette.Accent
-											}
-											return s.Palette.TextMuted
-										}))
-										ui.Text(func() string {
-											if savedSig.Get() {
-												return a.tr("detail_saved")
-											}
-											return a.tr("detail_save")
-										}).Style(s.FontSize(13.5), s.FontWeight(s.Medium))
-									})
-
-									if d.Source == contract.VideoSourceMissAV {
-										loadVideoPlaylists := func() {
-											if a.eng == nil || a.eng.Missav == nil {
-												return
-											}
-											playlistsLoading.Set(true)
-											playlistsErr.Set("")
-											go func() {
-												var pls []contract.VideoPlaylist
-												err := a.eng.Missav.WithAuthRetry(reqCtx, func() error {
-													var callErr error
-													// NOTE: GetVideoPlaylists 需传入影片番号 d.ID，而非收藏接口的 numeric InternalID。
-													pls, callErr = a.eng.Missav.GetVideoPlaylists(reqCtx, d.ID)
-													return callErr
-												})
-												if reqCtx.Err() != nil {
-													return
-												}
-												a.postUI(func() {
-													playlistsLoading.Set(false)
-													if err != nil {
-														playlistsErr.Set(a.formatUserErrorPeek(err))
-														return
-													}
-													videoPlaylists.Set(pls)
-												})
-											}()
-										}
-										renderTonalBtn(
-											a.trBind("detail_playlist"),
-											icons.PlaylistAdd(),
-											func() {
-												playlistModalOpen.Set(true)
-												loadVideoPlaylists()
-											},
-											s.Grow(1),
-										)
-									}
-								})
-
-								ui.Show(func() bool { return favErrSig.Get() != "" }, func() {
-									ui.Text(favErrSig).Style(s.FontSize(12.5), s.TextColor(s.Palette.Danger))
-								})
-
-								// 多集选集列表（影视 / 番剧 / Hanime1，支持独立分集与在途请求取消）
-								if len(d.Episodes) > 1 {
-									ui.Column().Style(stCard, s.Width(s.Fill), s.Gap(10)).Children(func() {
-										ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-											ui.Text(func() string { return fmt.Sprintf("%s (%d)", a.tr("video_episodes_title"), len(d.Episodes)) }).Style(stSectionTitle)
-											ui.Show(epSwitching, func() {
-												ui.Spinner().Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
-											})
-										})
-										ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
-											for _, ep := range d.Episodes {
-												ep := ep
-												renderTonalOption(
-													ep.Title,
-													func() bool { return activeEpisodeID.Get() == ep.ID },
-													func() { switchEpisode(ep) },
-													s.Height(30), s.Padding(0, 12),
-												)
-											}
-										})
-									})
-								}
-
-								// MissAV 8 行结构化信息块（路径直达对应列表，番号剥除版本后缀搜多版本）
+								// MissAV 结构化 2 列键值信息卡（去除末尾冒号杜绝双冒号；可点击项使用 renderTagPill 交互胶囊；超长纯文本独立成块）
 								if len(d.Info) > 0 {
-									ui.Column().Style(stCard, s.Width(s.Fill), s.Gap(8)).Children(func() {
+									ui.Column().Style(stCard, s.Width(s.Fill), s.Gap(10)).Children(func() {
+										ui.Text(func() string { return a.videoInfoSectionTitle() }).Style(stSectionTitle)
 										for _, row := range d.Info {
 											row := row
-											ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6), s.Align(s.Center)).Children(func() {
-												ui.Text(row.Label+":").Style(stMuted, s.Shrink(0))
-												for _, val := range row.Values {
-													val := val
-													if val.Path != "" {
-														ui.Text(val.Text).Style(s.FontSize(13), s.TextColor(s.Palette.Accent), s.Cursor(s.CursorPointer)).
-															OnClick(func() {
+											if len(row.Values) == 0 {
+												continue
+											}
+											lbl := cleanMetaLabel(row.Label)
+
+											// 超长单值纯文本（如日文原标题）放入柔和次级块，避免左侧 72px 标签与长段文字割裂折行
+											isLongPlain := len(row.Values) == 1 &&
+												row.Values[0].Path == "" &&
+												searchableVideoCode(row.Values[0].Text, d.ID) == "" &&
+												len([]rune(strings.TrimSpace(row.Values[0].Text))) > 24
+											if isLongPlain {
+												valText := strings.TrimSpace(row.Values[0].Text)
+												ui.Column().Style(
+													s.Width(s.Fill),
+													s.Padding(10, 12),
+													s.Radius(12),
+													s.Background(s.Palette.Background),
+													s.Gap(4),
+												).Children(func() {
+													if lbl != "" {
+														ui.Text(lbl).Style(s.FontSize(11.5), s.FontWeight(s.Medium), s.TextColor(s.Palette.TextMuted))
+													}
+													ui.Text(valText).Style(s.FontSize(12.5), s.LineHeight(1.55), s.TextColor(s.Palette.Text)).Selectable()
+												})
+												continue
+											}
+
+											hasInteractive := false
+											for _, val := range row.Values {
+												if val.Path != "" || searchableVideoCode(val.Text, d.ID) != "" {
+													hasInteractive = true
+													break
+												}
+											}
+											labelTopPad := float32(2)
+											if hasInteractive {
+												labelTopPad = 5
+											}
+
+											ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Start)).Children(func() {
+												ui.Text(lbl).Style(
+													s.Width(72),
+													s.Shrink(0),
+													s.FontSize(12.5),
+													s.FontWeight(s.Medium),
+													s.TextColor(s.Palette.TextMuted),
+													s.Padding(labelTopPad, 0, 0, 0),
+												)
+												ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Wrap(true), s.Gap(6), s.Align(s.Center)).Children(func() {
+													for _, val := range row.Values {
+														val := val
+														valText := strings.TrimSpace(val.Text)
+														if valText == "" {
+															continue
+														}
+														if val.Path != "" {
+															renderTagPill(valText, func() {
 																a.pushRoute(Route{
 																	Kind:     RouteVideoBrowse,
 																	Category: string(contract.VideoCategoryAdult),
 																	SourceID: string(contract.VideoSourceMissAV),
 																	ListPath: val.Path,
-																	Title:    val.Text,
+																	Title:    valText,
 																})
 															})
-													} else if code := searchableVideoCode(val.Text, d.ID); code != "" {
-														ui.Text(val.Text).Style(s.FontSize(13), s.TextColor(s.Palette.Accent), s.Cursor(s.CursorPointer)).
-															OnClick(func() {
+														} else if code := searchableVideoCode(valText, d.ID); code != "" {
+															renderTagPill(valText, func() {
 																a.pushRoute(Route{
 																	Kind:     RouteVideoBrowse,
 																	Category: string(contract.VideoCategoryAdult),
@@ -902,23 +1166,32 @@ func (a *App) renderVideoDetailView(sourceID contract.VideoSourceID, videoID, fa
 																	Title:    code,
 																})
 															})
-													} else {
-														ui.Text(val.Text).Style(s.FontSize(13), s.TextColor(s.Palette.Text)).Selectable()
+														} else {
+															ui.Text(valText).Style(s.FontSize(13), s.LineHeight(1.45), s.TextColor(s.Palette.Text)).Selectable()
+														}
 													}
-												}
+												})
 											})
 										}
 									})
 								}
 
-								// 非 MissAV 元数据与可点击标签/发布者（绑定当前源并走 SearchTag）
+								// 非 MissAV 元数据与可点击发布方/标签卡（同样采用 2 列键值对齐与 renderTagPill）
 								if d.Publisher != "" || len(d.Metadata) > 0 || len(d.Tags) > 0 {
-									ui.Column().Style(stCard, s.Width(s.Fill), s.Gap(8)).Children(func() {
-										if d.Publisher != "" {
-											ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-												ui.Text(a.trBind("video_meta_publisher")).Style(stMuted)
-												ui.Text(d.Publisher).Style(s.FontSize(13), s.TextColor(s.Palette.Accent), s.Cursor(s.CursorPointer)).
-													OnClick(func() {
+									ui.Column().Style(stCard, s.Width(s.Fill), s.Gap(10)).Children(func() {
+										ui.Text(func() string { return a.videoInfoSectionTitle() }).Style(stSectionTitle)
+										if pub := strings.TrimSpace(d.Publisher); pub != "" {
+											ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Start)).Children(func() {
+												ui.Text(func() string { return cleanMetaLabel(a.tr("video_meta_publisher")) }).Style(
+													s.Width(72),
+													s.Shrink(0),
+													s.FontSize(12.5),
+													s.FontWeight(s.Medium),
+													s.TextColor(s.Palette.TextMuted),
+													s.Padding(5, 0, 0, 0),
+												)
+												ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Wrap(true), s.Gap(6), s.Align(s.Center)).Children(func() {
+													renderTagPill(pub, func() {
 														cat := contract.VideoCategoryMoviesTV
 														if m, ok := contract.VideoSourceByID(d.Source); ok {
 															cat = m.Category
@@ -927,46 +1200,86 @@ func (a *App) renderVideoDetailView(sourceID contract.VideoSourceID, videoID, fa
 															Kind:     RouteVideoBrowse,
 															Category: string(cat),
 															SourceID: string(d.Source),
-															Tag:      d.Publisher,
-															Title:    d.Publisher,
+															Tag:      pub,
+															Title:    pub,
 														})
 													})
+												})
 											})
 										}
 										for _, mp := range d.Metadata {
 											mp := mp
-											ui.Row().Style(s.Gap(6)).Children(func() {
-												ui.Text(func() string { return a.localizedVideoMetaLabel(mp.Key) + ":" }).Style(stMuted)
-												ui.Text(mp.Value).Style(s.FontSize(13))
+											valText := strings.TrimSpace(mp.Value)
+											if valText == "" {
+												continue
+											}
+											if len([]rune(valText)) > 28 {
+												ui.Column().Style(
+													s.Width(s.Fill),
+													s.Padding(10, 12),
+													s.Radius(12),
+													s.Background(s.Palette.Background),
+													s.Gap(4),
+												).Children(func() {
+													ui.Text(func() string { return cleanMetaLabel(a.localizedVideoMetaLabel(mp.Key)) }).Style(
+														s.FontSize(11.5),
+														s.FontWeight(s.Medium),
+														s.TextColor(s.Palette.TextMuted),
+													)
+													ui.Text(valText).Style(s.FontSize(12.5), s.LineHeight(1.55), s.TextColor(s.Palette.Text)).Selectable()
+												})
+												continue
+											}
+											ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Start)).Children(func() {
+												ui.Text(func() string { return cleanMetaLabel(a.localizedVideoMetaLabel(mp.Key)) }).Style(
+													s.Width(72),
+													s.Shrink(0),
+													s.FontSize(12.5),
+													s.FontWeight(s.Medium),
+													s.TextColor(s.Palette.TextMuted),
+													s.Padding(2, 0, 0, 0),
+												)
+												ui.Text(valText).Style(s.Grow(1), s.MinWidth(0), s.FontSize(13), s.LineHeight(1.45), s.TextColor(s.Palette.Text)).Selectable()
 											})
 										}
 										if len(d.Tags) > 0 {
-											ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
-												for _, tag := range d.Tags {
-													tag := tag
-													renderTonalOption(tag, nil, func() {
-														cat := contract.VideoCategoryMoviesTV
-														if m, ok := contract.VideoSourceByID(d.Source); ok {
-															cat = m.Category
+											ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(4, 0, 0, 0)).Children(func() {
+												ui.Text(func() string { return cleanMetaLabel(a.tr("video_tags_label")) }).Style(
+													s.FontSize(12.5),
+													s.FontWeight(s.Medium),
+													s.TextColor(s.Palette.TextMuted),
+												)
+												ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
+													for _, tag := range d.Tags {
+														tag := strings.TrimSpace(tag)
+														if tag == "" {
+															continue
 														}
-														a.pushRoute(Route{
-															Kind:     RouteVideoBrowse,
-															Category: string(cat),
-															SourceID: string(d.Source),
-															Tag:      tag,
-															Title:    tag,
+														renderTagPill(tag, func() {
+															cat := contract.VideoCategoryMoviesTV
+															if m, ok := contract.VideoSourceByID(d.Source); ok {
+																cat = m.Category
+															}
+															a.pushRoute(Route{
+																Kind:     RouteVideoBrowse,
+																Category: string(cat),
+																SourceID: string(d.Source),
+																Tag:      tag,
+																Title:    tag,
+															})
 														})
-													}, s.Height(28), s.Padding(0, 10))
-												}
+													}
+												})
 											})
 										}
 									})
 								}
 
-								// 完整剧情梗概（对齐 DESIGN.md：底部完整展示，不截断）
-								if strings.TrimSpace(d.Description) != "" {
-									ui.Column().Style(stCard, s.Width(s.Fill), s.Gap(6)).Children(func() {
-										ui.Text(d.Description).Style(s.FontSize(13.5), s.LineHeight(1.65), s.TextColor(s.Palette.TextMuted)).Selectable()
+								// 完整剧情梗概（对齐 DESIGN.md：完整展示不截断）
+								if desc := strings.TrimSpace(d.Description); desc != "" {
+									ui.Column().Style(stCard, s.Width(s.Fill), s.Gap(8)).Children(func() {
+										ui.Text(func() string { return a.videoSynopsisSectionTitle() }).Style(stSectionTitle)
+										ui.Text(desc).Style(s.FontSize(13.5), s.LineHeight(1.72), s.TextColor(s.Palette.Text)).Selectable()
 									})
 								}
 							})
@@ -977,7 +1290,7 @@ func (a *App) renderVideoDetailView(sourceID contract.VideoSourceID, videoID, fa
 		})
 	})
 
-	// 加入片单弹窗（MissAV 专属：含加载/错误/重试与单项防重点击锁）
+	// 加入片单弹窗（MissAV 专属：采用无边框 stModalInsetList 列表，含加载/错误/重试与单项防重点击锁）
 	ui.Dialog(playlistModalOpen, func(panel ui.Element) {
 		panel.Style(stModalPanel, s.Width(420), s.MaxWidth(s.Percent(92)))
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
@@ -988,77 +1301,53 @@ func (a *App) renderVideoDetailView(sourceID contract.VideoSourceID, videoID, fa
 			renderLoadingState(a.loadingTextBind())
 		}, func() {
 			ui.Show(func() bool { return playlistsErr.Get() != "" }, func() {
-				renderErrorState(playlistsErr.Get, a.trBind("common_retry"), func() {
-					d := detailSig.Peek()
-					if d == nil || a.eng == nil || a.eng.Missav == nil {
-						return
-					}
-					playlistsLoading.Set(true)
-					playlistsErr.Set("")
-					go func() {
-						var pls []contract.VideoPlaylist
-						err := a.eng.Missav.WithAuthRetry(reqCtx, func() error {
-							var callErr error
-							pls, callErr = a.eng.Missav.GetVideoPlaylists(reqCtx, d.ID)
-							return callErr
-						})
-						if reqCtx.Err() != nil {
-							return
-						}
-						a.postUI(func() {
-							playlistsLoading.Set(false)
-							if err != nil {
-								playlistsErr.Set(a.formatUserErrorPeek(err))
-								return
-							}
-							videoPlaylists.Set(pls)
-						})
-					}()
-				})
+				renderErrorState(playlistsErr.Get, a.trBind("common_retry"), loadVideoPlaylists)
 			}, func() {
 				ui.Show(func() bool { return len(videoPlaylists.Get()) == 0 }, func() {
 					ui.Text(a.trBind("detail_no_playlists")).Style(stMuted)
 				}, func() {
-					ui.Column().Style(stGroupSurface).Children(func() {
-						ui.For(videoPlaylists, func(p contract.VideoPlaylist) string { return p.Key }, func(p contract.VideoPlaylist) {
-							pl := p
-							ui.Row().Style(stGroupRow, s.Padding(10, 14)).OnClick(func() {
-								d := detailSig.Peek()
-								if d == nil || playlistPendingKey.Peek() != "" {
-									return
-								}
-								playlistPendingKey.Set(pl.Key)
-								targetAdded := !pl.Added
-								go func() {
-									err := a.eng.Missav.WithAuthRetry(reqCtx, func() error {
-										return a.eng.Missav.SetPlaylistMembership(reqCtx, d.ID, pl.Key, targetAdded)
-									})
-									var refreshed []contract.VideoPlaylist
-									if err == nil {
-										refreshed, _ = a.eng.Missav.GetVideoPlaylists(reqCtx, d.ID)
-									}
-									if reqCtx.Err() != nil {
+					ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(340)).Children(func() {
+						ui.Column().Style(stModalInsetList).Children(func() {
+							ui.For(videoPlaylists, func(p contract.VideoPlaylist) string { return p.Key }, func(p contract.VideoPlaylist) {
+								pl := p
+								ui.Row().Style(stGroupRow, s.Padding(11, 14)).OnClick(func() {
+									d := detailSig.Peek()
+									if d == nil || playlistPendingKey.Peek() != "" {
 										return
 									}
-									a.postUI(func() {
-										playlistPendingKey.Set("")
-										if err != nil {
-											playlistsErr.Set(a.formatUserErrorPeek(err))
+									playlistPendingKey.Set(pl.Key)
+									targetAdded := !pl.Added
+									go func() {
+										err := a.eng.Missav.WithAuthRetry(reqCtx, func() error {
+											return a.eng.Missav.SetPlaylistMembership(reqCtx, d.ID, pl.Key, targetAdded)
+										})
+										var refreshed []contract.VideoPlaylist
+										if err == nil {
+											refreshed, _ = a.eng.Missav.GetVideoPlaylists(reqCtx, d.ID)
+										}
+										if reqCtx.Err() != nil {
 											return
 										}
-										if refreshed != nil {
-											videoPlaylists.Set(refreshed)
+										a.postUI(func() {
+											playlistPendingKey.Set("")
+											if err != nil {
+												playlistsErr.Set(a.formatUserErrorPeek(err))
+												return
+											}
+											if refreshed != nil {
+												videoPlaylists.Set(refreshed)
+											}
+										})
+									}()
+								}).Children(func() {
+									ui.Text(pl.Name).Style(s.FontSize(13.5), s.Grow(1), s.MinWidth(0))
+									ui.Show(func() bool { return playlistPendingKey.Get() == pl.Key }, func() {
+										ui.Spinner().Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
+									}, func() {
+										if pl.Added {
+											ui.Icon(icons.Check()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.Accent))
 										}
 									})
-								}()
-							}).Children(func() {
-								ui.Text(pl.Name).Style(s.FontSize(13.5), s.Grow(1))
-								ui.Show(func() bool { return playlistPendingKey.Get() == pl.Key }, func() {
-									ui.Spinner().Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
-								}, func() {
-									if pl.Added {
-										ui.Icon(icons.Check()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.Accent))
-									}
 								})
 							})
 						})
@@ -1112,125 +1401,123 @@ func (a *App) renderMissavAccountView() {
 		}()
 	}
 
-	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(820), s.Padding(24, 32), s.Gap(18)).Children(func() {
-			ui.Text(a.trBind("account_title")).Style(stPageTitle)
-			ui.Text(a.trBind("settings_missav_account_note")).Style(stMuted)
+	renderCenteredScrollPage(760, 28, 32, 18, func() {
+		ui.Text(a.trBind("account_title")).Style(stPageTitle)
+		ui.Text(a.trBind("settings_missav_account_note")).Style(stMuted)
 
-			ui.Show(func() bool { return a.missavUser.Get() == nil }, func() {
-				// 未登录：登录表单（凭据经 Windows DPAPI 加密保存）
-				ui.Column().Style(stCard, s.Width(s.Fill), s.MaxWidth(460), s.Gap(12)).Children(func() {
-					ui.Text(a.trBind("login_title")).Style(stCardTitle)
-					ui.Text(a.trBind("login_subtitle")).Style(stMuted)
+		ui.Show(func() bool { return a.missavUser.Get() == nil }, func() {
+			// 未登录：登录表单（凭据经 Windows DPAPI 加密保存）
+			ui.Column().Style(stCard, s.Width(s.Fill), s.MaxWidth(520), s.Gap(12)).Children(func() {
+				ui.Text(a.trBind("login_title")).Style(stCardTitle)
+				ui.Text(a.trBind("login_subtitle")).Style(stMuted)
 
-					ui.TextInput(emailSig).Placeholder(a.trBind("login_email")).Style(stInput, s.Width(s.Fill))
-					ui.TextInput(passSig).
-						Password(true).
-						Placeholder(a.trBind("login_password")).
-						OnSubmit(submitLogin).
-						Style(stInput, s.Width(s.Fill))
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(10)).Children(func() {
-						ui.Text(func() string { return a.rememberCredentialsLabel() }).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
-						renderM3Switch(
-							rememberSig.Get,
-							func() string { return a.rememberCredentialsLabel() },
-							func() { rememberSig.Set(!rememberSig.Peek()) },
-						)
-					})
-					ui.Text(a.trBind("login_cookie_note")).Style(stMuted, s.FontSize(11.5))
-
-					ui.Show(func() bool { return msgSig.Get() != "" }, func() {
-						ui.Text(msgSig).Style(s.FontSize(12.5), s.TextColor(s.Palette.Danger))
-					})
-
-					renderPrimaryBtn(
-						func() string {
-							if busySig.Get() {
-								return a.tr("login_submitting")
-							}
-							return a.tr("login_submit")
-						},
-						nil,
-						submitLogin,
-						s.Width(s.Fill),
-					).Disabled(busySig.Get)
+				ui.TextInput(emailSig).Placeholder(a.trBind("login_email")).Style(stInput, s.Width(s.Fill))
+				ui.TextInput(passSig).
+					Password(true).
+					Placeholder(a.trBind("login_password")).
+					OnSubmit(submitLogin).
+					Style(stInput, s.Width(s.Fill))
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(10)).Children(func() {
+					ui.Text(func() string { return a.rememberCredentialsLabel() }).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+					renderM3Switch(
+						rememberSig.Get,
+						func() string { return a.rememberCredentialsLabel() },
+						func() { rememberSig.Set(!rememberSig.Peek()) },
+					)
 				})
-			}, func() {
-				// 已登录：资料卡 + 退出登录 + 直达影片库收藏/片单
-				ui.Row().Style(stCard, s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
-					ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Grow(1), s.MinWidth(0)).Children(func() {
-						ui.Box().Style(
-							s.Width(42), s.Height(42), s.Radius(21),
-							s.Background(s.Palette.Selection),
-							s.Align(s.Center), s.Justify(s.Center), s.Shrink(0),
-						).Children(func() {
-							ui.Text(func() string {
-								if u := a.missavUser.Get(); u != nil {
-									src := strings.TrimSpace(u.Username)
-									if src == "" {
-										src = strings.TrimSpace(u.Email)
-									}
-									if src != "" {
-										return strings.ToUpper(string([]rune(src)[0]))
-									}
-								}
-								return "M"
-							}).Style(s.FontSize(16), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent))
-						})
-						ui.Column().Style(s.Gap(4), s.Grow(1), s.MinWidth(0)).Children(func() {
-							ui.Text(func() string {
-								if u := a.missavUser.Get(); u != nil {
-									if u.Username != "" {
-										return u.Username + " (" + u.Email + ")"
-									}
-									return u.Email
-								}
-								return ""
-							}).Style(stCardTitle, s.SingleLine(true))
-							ui.Text(a.trBind("account_logged_in")).Style(stMuted)
-						})
-					})
-					renderDangerBtn(a.trBind("account_logout"), nil, func() {
-						go func() {
-							if a.eng != nil {
-								a.eng.Missav.Logout(context.Background())
-								if a.eng.Store != nil {
-									_ = a.eng.Store.ClearProfile()
-								}
-							}
-							if a.paths != nil {
-								_ = platform.NewCredentialsProvider(a.paths).Clear()
-							}
-							a.postUI(func() {
-								a.missavUser.Set(nil)
-								a.clearRemoteSavedCache()
-								a.bumpLibrary()
-							})
-						}()
-					})
+				ui.Text(a.trBind("login_cookie_note")).Style(stMuted, s.FontSize(11.5))
+
+				ui.Show(func() bool { return msgSig.Get() != "" }, func() {
+					ui.Text(msgSig).Style(s.FontSize(12.5), s.TextColor(s.Palette.Danger))
 				})
 
-				// 快捷跳转影片库（收藏 / 片单）
-				ui.Column().Style(stGroupSurface).Children(func() {
-					ui.Row().Style(stGroupRow, s.Justify(s.SpaceBetween)).OnClick(func() {
-						a.pushRoute(Route{Kind: RouteVideoLibrary, SubTab: "saved"})
-					}).Children(func() {
-						ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-							ui.Icon(icons.Bookmarks()).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
-							ui.Text(a.trBind("account_saved")).Style(s.FontSize(14), s.FontWeight(s.Medium))
-						})
-						ui.Icon(icons.ChevronRight()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.TextMuted))
+				renderPrimaryBtn(
+					func() string {
+						if busySig.Get() {
+							return a.tr("login_submitting")
+						}
+						return a.tr("login_submit")
+					},
+					nil,
+					submitLogin,
+					s.Width(s.Fill),
+				).Disabled(busySig.Get)
+			})
+		}, func() {
+			// 已登录：资料卡 + 退出登录 + 直达影片库收藏/片单
+			ui.Row().Style(stCard, s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Grow(1), s.MinWidth(0)).Children(func() {
+					ui.Box().Style(
+						s.Width(42), s.Height(42), s.Radius(21),
+						s.Background(s.Palette.Selection),
+						s.Align(s.Center), s.Justify(s.Center), s.Shrink(0),
+					).Children(func() {
+						ui.Text(func() string {
+							if u := a.missavUser.Get(); u != nil {
+								src := strings.TrimSpace(u.Username)
+								if src == "" {
+									src = strings.TrimSpace(u.Email)
+								}
+								if src != "" {
+									return strings.ToUpper(string([]rune(src)[0]))
+								}
+							}
+							return "M"
+						}).Style(s.FontSize(16), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent))
 					})
-					ui.Box().Style(stDivider)
-					ui.Row().Style(stGroupRow, s.Justify(s.SpaceBetween)).OnClick(func() {
-						a.pushRoute(Route{Kind: RouteVideoLibrary, SubTab: "playlists"})
-					}).Children(func() {
-						ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-							ui.Icon(icons.PlaylistPlay()).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
-							ui.Text(a.trBind("account_playlists")).Style(s.FontSize(14), s.FontWeight(s.Medium))
-						})
-						ui.Icon(icons.ChevronRight()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.TextMuted))
+					ui.Column().Style(s.Gap(4), s.Grow(1), s.MinWidth(0)).Children(func() {
+						ui.Text(func() string {
+							if u := a.missavUser.Get(); u != nil {
+								if u.Username != "" {
+									return u.Username + " (" + u.Email + ")"
+								}
+								return u.Email
+							}
+							return ""
+						}).Style(stCardTitle, s.SingleLine(true))
+						ui.Text(a.trBind("account_logged_in")).Style(stMuted)
 					})
+				})
+				renderDangerBtn(a.trBind("account_logout"), nil, func() {
+					go func() {
+						if a.eng != nil {
+							a.eng.Missav.Logout(context.Background())
+							if a.eng.Store != nil {
+								_ = a.eng.Store.ClearProfile()
+							}
+						}
+						if a.paths != nil {
+							_ = platform.NewCredentialsProvider(a.paths).Clear()
+						}
+						a.postUI(func() {
+							a.missavUser.Set(nil)
+							a.clearRemoteSavedCache()
+							a.bumpLibrary()
+						})
+					}()
+				})
+			})
+
+			// 快捷跳转影片库（收藏 / 片单）
+			ui.Column().Style(stGroupSurface).Children(func() {
+				ui.Row().Style(stGroupRow, s.Justify(s.SpaceBetween)).OnClick(func() {
+					a.pushRoute(Route{Kind: RouteVideoLibrary, SubTab: "saved"})
+				}).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+						ui.Icon(icons.Bookmarks()).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
+						ui.Text(a.trBind("account_saved")).Style(s.FontSize(14), s.FontWeight(s.Medium))
+					})
+					ui.Icon(icons.ChevronRight()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.TextMuted))
+				})
+				ui.Box().Style(stDivider)
+				ui.Row().Style(stGroupRow, s.Justify(s.SpaceBetween)).OnClick(func() {
+					a.pushRoute(Route{Kind: RouteVideoLibrary, SubTab: "playlists"})
+				}).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+						ui.Icon(icons.PlaylistPlay()).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
+						ui.Text(a.trBind("account_playlists")).Style(s.FontSize(14), s.FontWeight(s.Medium))
+					})
+					ui.Icon(icons.ChevronRight()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.TextMuted))
 				})
 			})
 		})

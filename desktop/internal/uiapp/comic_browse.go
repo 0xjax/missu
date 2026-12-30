@@ -170,6 +170,18 @@ func (a *App) renderComicBrowseView(curRoute Route) {
 		return calcPosterGridMetrics(a.contentWidth(22), cols)
 	})
 
+	aggComicMetricsMemo := ui.NewMemo(func() gridMetrics {
+		innerW := a.contentWidth(22) - 36
+		if innerW < 280 {
+			innerW = 280
+		}
+		colsPref := a.settings.Get().ComicColumns
+		if colsPref < 2 {
+			colsPref = 2
+		}
+		return calcPosterGridMetrics(innerW, colsPref)
+	})
+
 	var loadPage func(page int, reset bool)
 	pager := newScrollAutoPager(autoPagerOptions{
 		RowHeight: func() float32 { return comicMetricsMemo.Get().CellH },
@@ -355,8 +367,8 @@ func (a *App) renderComicBrowseView(curRoute Route) {
 	}
 
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16, 22), s.Gap(12)).Children(func() {
-		// 1. 顶部工具栏
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+		// 1. 顶部工具栏（统一 36px 高度）
+		ui.Row().Style(s.Width(s.Fill), s.Height(36), s.Align(s.Center), s.Gap(8), s.Shrink(0)).Children(func() {
 			ui.Select(selectedSourceName, sourceNames).
 				Label(a.trBind("nav_comics")).
 				Style(s.Width(176), s.Height(36))
@@ -400,6 +412,7 @@ func (a *App) renderComicBrowseView(curRoute Route) {
 						searchAll.Set(!searchAll.Peek())
 						loadPage(1, true)
 					},
+					s.Height(36), s.Radius(18),
 				)
 
 				renderIconBtn(
@@ -613,11 +626,19 @@ func (a *App) renderComicBrowseView(curRoute Route) {
 									} else if len(grp.Items) == 0 {
 										ui.Text(a.trBind("comic_empty")).Style(stMuted)
 									} else {
-										ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(10)).Children(func() {
-											limit := min(len(grp.Items), 6)
-											for i := 0; i < limit; i++ {
-												a.renderComicCard(grp.Items[i], false, 180)
-											}
+										ui.DynamicOn(aggComicMetricsMemo.Get, func(m gridMetrics) {
+											ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Start)).Children(func() {
+												limit := min(len(grp.Items), m.Cols)
+												for i := 0; i < limit; i++ {
+													card := grp.Items[i]
+													ui.Box().Style(s.Basis(0), s.Grow(1), s.MinWidth(0), s.Height(m.CellH)).Children(func() {
+														a.renderComicCardWithHeight(card, false, 0, m.CoverH)
+													})
+												}
+												for i := limit; i < m.Cols; i++ {
+													ui.Box().Style(s.Basis(0), s.Grow(1), s.MinWidth(0))
+												}
+											})
 										})
 									}
 								})
@@ -658,34 +679,38 @@ func (a *App) renderComicBrowseView(curRoute Route) {
 		})
 	})
 
-	// Tune 弹窗
-	ui.Dialog(tuneOpen, func(panel ui.Element) {
-		panel.Style(stModalPanel, s.Width(420), s.MaxWidth(s.Percent(92)))
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-			ui.Text(a.trBind("settings_comic_columns")).Style(stCardTitle)
-			renderIconBtn(icons.Close(), 18, a.trBind("common_cancel"), a.trBind("common_cancel"), func() { tuneOpen.Set(false) })
+	// Tune 右侧抽屉（列数 1/2/3 + 源站细粒度筛选组）
+	renderSideDrawer(tuneOpen, 400, a.trBind("toolbar_options"), func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
+			renderSectionHeader(a.trBind("settings_comic_columns"), nil, nil)
+			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
+				for _, cols := range []int{1, 2, 3} {
+					cols := cols
+					renderTonalOption(
+						func() string { return a.localizedColumnLabel(cols) },
+						func() bool { return a.settings.Get().ComicColumns == cols },
+						func() {
+							a.updateSettings(func(st *store.AppSettings) { st.ComicColumns = cols })
+							tuneOpen.Set(false)
+						},
+					)
+				}
+			})
 		})
-		ui.Row().Style(s.Gap(8)).Children(func() {
-			for _, cols := range []int{1, 2, 3} {
-				cols := cols
-				renderTonalOption(
-					func() string { return a.localizedColumnLabel(cols) },
-					func() bool { return a.settings.Get().ComicColumns == cols },
-					func() {
-						a.updateSettings(func(st *store.AppSettings) { st.ComicColumns = cols })
-						tuneOpen.Set(false)
-					},
-				)
-			}
-		})
+
 		ui.DynamicOn(func() int { return len(filterGroups.Get()) }, func(n int) {
 			if n == 0 {
 				return
 			}
-			for _, grp := range filterGroups.Peek() {
+			groups := filterGroups.Peek()
+			for _, grp := range groups {
+				// L4 栏已直出 Primary 主筛选组，多组筛选时抽屉避免重复
+				if len(groups) > 1 && grp.Primary {
+					continue
+				}
 				grp := grp
-				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-					ui.Text(grp.Title).Style(stSectionTitle)
+				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+					renderSectionHeader(func() string { return grp.Title }, nil, nil)
 					ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
 						for _, opt := range grp.Options {
 							opt := opt
@@ -709,7 +734,7 @@ func (a *App) renderComicBrowseView(curRoute Route) {
 									tuneOpen.Set(false)
 									loadPage(1, true)
 								},
-								s.Height(30),
+								s.Height(32),
 							)
 						}
 					})
@@ -821,7 +846,7 @@ func (a *App) renderComicDetailView(ur *ui.Route, sourceID contract.ComicSourceI
 	chapSearch := ui.NewSignal("")
 	chapDesc := ui.NewSignal(initDesc)
 	chapPage := ui.NewSignal(0)
-	var chapList *ui.ListElement[contract.ComicChapter, string]
+	var chapGrid *ui.GridElement[contract.ComicChapter, string]
 
 	reqCtx, cancelReq := context.WithCancel(context.Background())
 	ui.OnCleanup(cancelReq)
@@ -976,10 +1001,10 @@ func (a *App) renderComicDetailView(ur *ui.Route, sourceID contract.ComicSourceI
 			renderLoadingState(a.loadingTextBind())
 		}, func() {
 			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip)).Children(func() {
-				// 左侧信息栏
+				// 左侧氛围信息面板（无边框 Surface 色调层级 + 柔和 Selection 顶栏头图 + 凹陷简介卡）
 				ui.ScrollView().Style(
-					s.Width(380), s.MinWidth(320), s.Height(s.Fill), s.Shrink(0),
-					s.BorderWidth(0, 1, 0, 0), s.BorderColor(s.Palette.Border),
+					s.Width(372), s.MinWidth(340), s.Height(s.Fill), s.Shrink(0),
+					s.Background(s.Palette.Surface), s.BorderWidth(0),
 				).Children(func() {
 					ui.DynamicOn(func() string {
 						if d := detailSig.Get(); d != nil {
@@ -991,28 +1016,43 @@ func (a *App) renderComicDetailView(ur *ui.Route, sourceID contract.ComicSourceI
 						if d == nil {
 							return
 						}
-						ui.Column().Style(s.Width(s.Fill), s.Padding(22), s.Gap(14)).Children(func() {
-							ui.Row().Style(s.Width(s.Fill), s.Gap(14), s.Align(s.Start)).Children(func() {
+						ui.Column().Style(s.Width(s.Fill), s.Padding(20), s.Gap(16)).Children(func() {
+							// 氛围头图卡：柔和主调底衬 + 120×166 封面 + 标题/作者/来源与状态胶囊
+							ui.Row().Style(stDetailHeroBanner).Children(func() {
 								proxyURL := ""
 								if d.Cover != nil && d.Cover.URL != "" && a.eng != nil {
 									proxyURL = a.eng.ImageProxyURL(d.Cover.URL, d.Cover.Referer, string(sourceID))
 								}
-								a.renderCoverBitmap(proxyURL, 280, 114, 158, icons.AutoStories())
-								ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(6)).Children(func() {
-									ui.Text(d.Title).Style(s.FontSize(18), s.FontWeight(s.Bold))
+								a.renderCoverBitmap(proxyURL, 320, 120, 166, icons.AutoStories())
+								ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(8)).Children(func() {
+									ui.Text(d.Title).Tooltip(d.Title).Style(
+										s.Width(s.Fill), s.FontSize(18), s.FontWeight(s.Bold),
+										s.LineHeight(1.3), s.TextColor(s.Palette.Text),
+									)
 									if len(d.Authors) > 0 {
-										ui.Text(strings.Join(d.Authors, " · ")).Style(stMuted)
+										ui.Text(strings.Join(d.Authors, " · ")).Style(
+											stMuted, s.Width(s.Fill), s.LineHeight(1.4),
+										)
 									}
-									ui.Row().Style(s.Wrap(true), s.Gap(6)).Children(func() {
-										ui.Text(domainBadgeText("comics", string(sourceID))).Style(stBadge)
-										if d.Status != "" {
-											ui.Text(d.Status).Style(stBadge)
+									ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
+										renderTagPill(
+											domainBadgeText("comics", string(sourceID)), nil,
+											s.Height(24), s.Padding(0, 9),
+											s.Background(s.Palette.Surface), s.TextColor(s.Palette.Accent),
+										)
+										if strings.TrimSpace(d.Status) != "" {
+											renderTagPill(
+												d.Status, nil,
+												s.Height(24), s.Padding(0, 9),
+												s.Background(s.Palette.Surface), s.TextColor(s.Palette.TextMuted),
+											)
 										}
 									})
 								})
 							})
 
-							ui.Row().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
+							// 主操作栏：通栏 40px M3E 主强调续读按钮 + 40×40 色调收藏按钮
+							ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
 								renderPrimaryBtn(
 									func() string {
 										if lc := lastChapID.Get(); lc != "" {
@@ -1024,7 +1064,7 @@ func (a *App) renderComicDetailView(ur *ui.Route, sourceID contract.ComicSourceI
 										}
 										return a.tr("comic_start_reading")
 									},
-									nil,
+									icons.AutoStories(),
 									func() {
 										if len(d.Chapters) == 0 {
 											return
@@ -1042,11 +1082,28 @@ func (a *App) renderComicDetailView(ur *ui.Route, sourceID contract.ComicSourceI
 										}
 										openChapter(target, page)
 									},
-									s.Grow(1),
+									s.Grow(1), s.Height(40), s.Radius(20),
 								)
 
-								ui.ButtonBase().Style(stTonalBtn, s.Width(42), s.Padding(0)).
-									Label(a.trBind("detail_save")).
+								ui.ButtonBase().
+									Style(stDetailFavBase, s.Dynamic(func() s.Attr {
+										if favSig.Get() {
+											return stDetailFavSaved
+										}
+										return stDetailFavUnsaved
+									})).
+									Label(func() string {
+										if favSig.Get() {
+											return a.tr("detail_saved")
+										}
+										return a.tr("detail_save")
+									}).
+									Tooltip(func() string {
+										if favSig.Get() {
+											return a.tr("detail_saved")
+										}
+										return a.tr("detail_save")
+									}).
 									OnClick(func() {
 										if a.eng != nil && a.eng.Store != nil {
 											coverURL, coverRef := "", ""
@@ -1066,32 +1123,33 @@ func (a *App) renderComicDetailView(ur *ui.Route, sourceID contract.ComicSourceI
 											return icons.Favorite()
 										}
 										return icons.FavoriteBorder()
-									}).Style(s.Width(18), s.Height(18), s.TextColor(func() s.Color {
-										if favSig.Get() {
-											return s.Palette.Accent
-										}
-										return s.Palette.TextMuted
-									}))
+									}).Style(s.Width(19), s.Height(19), s.Shrink(0))
 								})
 							})
 
 							if len(d.Tags) > 0 {
 								ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
 									for _, tg := range d.Tags {
-										ui.Text(tg).Style(stBadge)
+										renderTagPill(tg, nil)
 									}
 								})
 							}
-							if d.Description != "" {
-								ui.Text(d.Description).Style(s.FontSize(13.5), s.LineHeight(1.7), s.TextColor(s.Palette.TextMuted)).Selectable()
+
+							if desc := strings.TrimSpace(d.Description); desc != "" {
+								ui.Column().Style(stModalInset, s.Padding(16, 18), s.Gap(6)).Children(func() {
+									ui.Text(desc).Style(
+										s.Width(s.Fill), s.FontSize(13.5), s.LineHeight(1.75),
+										s.TextColor(s.Palette.TextMuted),
+									).Selectable()
+								})
 							}
 						})
 					})
 				})
 
-				// 右侧章节目录
-				ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.Padding(20), s.Gap(12)).Children(func() {
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+				// 右侧多列紧凑章节目录（搜章 + 定位 + 正倒序 + 单行横向百章快跳条 + 响应式多列 GridView）
+				ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.Padding(20, 22), s.Gap(12)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Shrink(0)).Children(func() {
 						ui.Text(func() string {
 							n := 0
 							if d := detailSig.Get(); d != nil {
@@ -1102,7 +1160,7 @@ func (a *App) renderComicDetailView(ur *ui.Route, sourceID contract.ComicSourceI
 
 						ui.TextInput(chapSearch).
 							Placeholder(a.trBind("reader_search_chapters_hint")).
-							Style(stInput, s.Grow(1), s.MaxWidth(280))
+							Style(stInput, s.Height(34), s.Grow(1), s.MaxWidth(280))
 
 						ui.Show(func() bool { return lastChapID.Get() != "" }, func() {
 							renderTonalBtn(a.trBind("reader_locate_last_chapter"), nil, func() {
@@ -1125,14 +1183,14 @@ func (a *App) renderComicDetailView(ur *ui.Route, sourceID contract.ComicSourceI
 											localIdx = pos
 										}
 										a.postUI(func() {
-											if chapList != nil && chapList.Valid() {
-												chapList.ScrollTo(localIdx, s.Center, ui.Smooth)
+											if chapGrid != nil && chapGrid.Valid() {
+												chapGrid.ScrollTo(localIdx, s.Center, ui.Smooth)
 											}
 										})
 										break
 									}
 								}
-							}, s.Height(32), s.Padding(0, 12))
+							}, s.Height(34), s.Padding(0, 12))
 						})
 
 						renderTonalBtn(
@@ -1151,10 +1209,11 @@ func (a *App) renderComicDetailView(ur *ui.Route, sourceID contract.ComicSourceI
 									_ = a.eng.Store.SetComicChapterDescending(next)
 								}
 							},
-							s.Height(32),
+							s.Height(34), s.Padding(0, 12),
 						)
 					})
 
+					// 超过 100 话时使用单行横向可滚分段快跳条（杜绝多行 Chip 墙）
 					ui.DynamicOn(func() string {
 						d := detailSig.Get()
 						if d == nil || len(d.Chapters) <= 100 || strings.TrimSpace(chapSearch.Get()) != "" {
@@ -1175,7 +1234,7 @@ func (a *App) renderComicDetailView(ur *ui.Route, sourceID contract.ComicSourceI
 							return
 						}
 						desc := chapDesc.Peek()
-						ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(4)).Children(func() {
+						ui.Row().Style(stHorizontalSubStrip).Children(func() {
 							for b := 0; b < buckets; b++ {
 								idx := b
 								startNum := idx*100 + 1
@@ -1197,24 +1256,42 @@ func (a *App) renderComicDetailView(ur *ui.Route, sourceID contract.ComicSourceI
 					})
 
 					ui.Box().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
-						chapList = ui.List(filteredChapters, func(ch contract.ComicChapter) string { return ch.ID }, func(ch contract.ComicChapter, _ ui.ListRow) {
+						chapGrid = ui.GridView(filteredChapters, func(ch contract.ComicChapter) string { return ch.ID }, func(ch contract.ComicChapter, _ ui.ListRow) {
 							chap := ch
-							ui.Row().Style(
-								stInteractiveCard,
-								s.Width(s.Fill), s.Padding(10, 14), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Radius(10),
-								s.Dynamic(func() s.Attr {
-									if lastChapID.Get() == chap.ID {
-										return s.Of(s.BorderColor(s.Palette.Accent), s.Background(s.Palette.Selection))
+							isLast := func() bool { return lastChapID.Get() == chap.ID }
+							ui.Row().
+								Tooltip(chap.Title).
+								Style(stChapterCellBase, s.Dynamic(func() s.Attr {
+									if isLast() {
+										return stChapterCellActive
 									}
-									return s.Of()
-								}),
-							).OnClick(func() { openChapter(chap, 0) }).Children(func() {
-								ui.Text(chap.Title).Style(s.FontSize(13.5), s.SingleLine(true), s.Shrink(1))
-								ui.Show(func() bool { return lastChapID.Get() == chap.ID }, func() {
-									ui.Text(a.trBind("reader_last_read_badge")).Style(stBadge)
+									return stChapterCellNormal
+								})).
+								OnClick(func() { openChapter(chap, 0) }).
+								Children(func() {
+									ui.Show(isLast, func() {
+										ui.Box().Style(
+											s.Width(6), s.Height(6), s.Radius(3),
+											s.Background(s.Palette.Accent), s.Shrink(0),
+										)
+									})
+									ui.Text(chap.Title).Style(
+										s.FontSize(13), s.SingleLine(true), s.Grow(1), s.MinWidth(0),
+										s.Dynamic(func() s.Attr {
+											if isLast() {
+												return s.FontWeight(s.Semibold)
+											}
+											return s.FontWeight(s.Regular)
+										}),
+									)
+									ui.Show(isLast, func() {
+										ui.Text(a.trBind("reader_last_read_badge")).Style(
+											s.FontSize(10.5), s.FontWeight(s.Semibold),
+											s.TextColor(s.Palette.Accent), s.SingleLine(true), s.Shrink(0),
+										)
+									})
 								})
-							})
-						}).EstimatedRowHeight(46).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6))
+						}).CellSize(228, 44).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8))
 					})
 				})
 			})

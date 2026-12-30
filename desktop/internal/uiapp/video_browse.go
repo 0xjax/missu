@@ -497,6 +497,14 @@ func (a *App) renderVideoBrowseView(curRoute Route) {
 		)
 	})
 
+	aggVideoMetricsMemo := ui.NewMemo(func() gridMetrics {
+		innerW := a.contentWidth(22) - 36
+		if innerW < 280 {
+			innerW = 280
+		}
+		return calcVideoGridMetrics(innerW, false, false, false)
+	})
+
 	videoPager = newScrollAutoPager(autoPagerOptions{
 		RowHeight: func() float32 { return videoMetricsMemo.Get().CellH },
 		CanLoadMore: func() bool {
@@ -511,7 +519,7 @@ func (a *App) renderVideoBrowseView(curRoute Route) {
 		},
 	})
 	dirPager = newScrollAutoPager(autoPagerOptions{
-		ThresholdPx: 78,
+		ThresholdPx: 82,
 		CanLoadMore: func() bool {
 			return nextPage.Get() > 0 && !searchAllSources.Get() && errMsg.Get() == "" && loadMoreErr.Get() == "" && isDirMode()
 		},
@@ -782,8 +790,8 @@ func (a *App) renderVideoBrowseView(curRoute Route) {
 	})
 
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16, 22), s.Gap(12)).Children(func() {
-		// 1. 顶部工具栏：源站下拉 + 搜索框 + 范围切换 + 刷新 + Tune + 影片库
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+		// 1. 顶部工具栏：源站下拉 + 搜索框 + 范围切换 + 刷新 + Tune + 影片库（统一 36px 高度）
+		ui.Row().Style(s.Width(s.Fill), s.Height(36), s.Align(s.Center), s.Gap(8), s.Shrink(0)).Children(func() {
 			ui.Select(selectedSourceName, sourceNames).
 				Label(a.trBind("video_meta_source")).
 				Style(s.Width(176), s.Height(36))
@@ -849,6 +857,7 @@ func (a *App) renderVideoBrowseView(curRoute Route) {
 						}
 						loadPage(1, true)
 					},
+					s.Height(36), s.Radius(18),
 				)
 
 				renderIconBtn(
@@ -894,7 +903,9 @@ func (a *App) renderVideoBrowseView(curRoute Route) {
 		})
 
 		// 1b. 非 MissAV 源标签检索条（可退出返回常规浏览）
-		ui.Show(func() bool { return strings.TrimSpace(activeTag.Get()) != "" && sourceSig.Get() != contract.VideoSourceMissAV }, func() {
+		ui.Show(func() bool {
+			return strings.TrimSpace(activeTag.Get()) != "" && sourceSig.Get() != contract.VideoSourceMissAV
+		}, func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 				ui.Row().Style(
 					s.Padding(4, 12), s.Radius(16), s.Gap(6), s.Align(s.Center),
@@ -1124,12 +1135,19 @@ func (a *App) renderVideoBrowseView(curRoute Route) {
 									} else if len(grp.Items) == 0 {
 										ui.Text(a.trBind("search_empty_title")).Style(stMuted)
 									} else {
-										ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(10)).Children(func() {
-											limit := min(len(grp.Items), 6)
-											for i := 0; i < limit; i++ {
-												it := grp.Items[i]
-												a.renderVideoCardTile(it, 210)
-											}
+										ui.DynamicOn(aggVideoMetricsMemo.Get, func(m gridMetrics) {
+											ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Start)).Children(func() {
+												limit := min(len(grp.Items), m.Cols)
+												for i := 0; i < limit; i++ {
+													it := grp.Items[i]
+													ui.Box().Style(s.Basis(0), s.Grow(1), s.MinWidth(0), s.Height(m.CellH)).Children(func() {
+														a.renderVideoCardTileWithHeight(it, 0, m.CoverH)
+													})
+												}
+												for i := limit; i < m.Cols; i++ {
+													ui.Box().Style(s.Basis(0), s.Grow(1), s.MinWidth(0))
+												}
+											})
 										})
 									}
 								})
@@ -1155,7 +1173,11 @@ func (a *App) renderVideoBrowseView(curRoute Route) {
 						}, func() {
 							ui.GridView(dirItems, func(d contract.DirectoryItem) string { return d.Path + "|" + d.Name }, func(d contract.DirectoryItem, _ ui.ListRow) {
 								item := d
-								ui.Row().Style(stInteractiveCard, s.Width(s.Fill), s.Height(s.Fill), s.Padding(10, 12), s.Gap(10), s.Align(s.Center)).
+								ui.Row().Style(
+									stInteractiveCard,
+									s.Width(s.Fill), s.Height(s.Fill), s.Padding(12, 14), s.Gap(12),
+									s.Radius(16), s.Align(s.Center),
+								).
 									OnClick(func() {
 										prevMissavSec.Set(missavSection.Peek())
 										missavCustomPath.Set(item.Path)
@@ -1165,38 +1187,48 @@ func (a *App) renderVideoBrowseView(curRoute Route) {
 										loadPage(1, true)
 									}).Children(func() {
 									if item.ImageURL != "" && a.eng != nil {
-										a.renderCoverBitmap(a.eng.ImageProxyURL(item.ImageURL, "https://missav.ws", "missav"), 128, 46, 46, icons.Person())
+										ui.Box().Style(
+											s.Width(48), s.Height(48), s.Radius(24),
+											s.Overflow(s.Clip), s.Shrink(0),
+										).Children(func() {
+											a.renderCoverBitmap(a.eng.ImageProxyURL(item.ImageURL, "https://missav.ws", "missav"), 128, 48, 48, icons.Person())
+										})
 									} else if missavSection.Peek() == "actresses" {
 										initial := "?"
 										if rs := []rune(strings.TrimSpace(item.Name)); len(rs) > 0 {
 											initial = strings.ToUpper(string(rs[0]))
 										}
+										seed := item.Path + "|" + item.Name
 										ui.Box().Style(
-											s.Width(46), s.Height(46), s.Radius(23),
-											s.Background(s.Palette.Selection), s.Align(s.Center), s.Justify(s.Center), s.Shrink(0),
+											s.Width(48), s.Height(48), s.Radius(24),
+											s.Align(s.Center), s.Justify(s.Center), s.Shrink(0),
+											s.Dynamic(func() s.Attr {
+												_ = a.settings.Get().ThemeMode
+												bg, fg := missavDirAvatarTone(seed, a.IsDarkTheme())
+												return s.Of(s.Background(bg), s.TextColor(fg))
+											}),
 										).Children(func() {
-											ui.Text(initial).Style(s.FontSize(15), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent))
+											ui.Text(initial).Style(s.FontSize(16), s.FontWeight(s.Bold))
 										})
 									}
-										ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-											if missavSection.Peek() == "actresses" {
-												ui.Text(item.Name).Tooltip(item.Name).Style(s.Width(s.Fill), s.FontSize(13.5), s.FontWeight(s.Semibold), s.SingleLine(true))
-											} else {
-												ui.Text(item.Name).Tooltip(item.Name).Style(s.Width(s.Fill), s.FontSize(13.5), s.FontWeight(s.Semibold), s.LineHeight(1.3), s.MaxLines(2))
-											}
-											var meta []string
-											if strings.TrimSpace(item.CountText) != "" {
-												meta = append(meta, item.CountText)
-											}
-											if strings.TrimSpace(item.DebutText) != "" {
-												meta = append(meta, item.DebutText)
-											}
-											if len(meta) > 0 {
-												ui.Text(strings.Join(meta, " · ")).Style(stMuted, s.Width(s.Fill), s.SingleLine(true))
-											}
-										})
+									ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+										ui.Text(item.Name).Tooltip(item.Name).Style(
+											s.Width(s.Fill), s.FontSize(13.5), s.FontWeight(s.Semibold),
+											s.TextColor(s.Palette.Text), s.LineHeight(1.3), s.MaxLines(2),
+										)
+										var meta []string
+										if strings.TrimSpace(item.CountText) != "" {
+											meta = append(meta, item.CountText)
+										}
+										if strings.TrimSpace(item.DebutText) != "" {
+											meta = append(meta, item.DebutText)
+										}
+										if len(meta) > 0 {
+											ui.Text(strings.Join(meta, " · ")).Style(stMuted, s.Width(s.Fill), s.SingleLine(true))
+										}
+									})
 								})
-							}).CellSize(214, 78).TrackScroll(dirPager.ScrollState()).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(10))
+							}).CellSize(224, 82).TrackScroll(dirPager.ScrollState()).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(10))
 						})
 					}, func() {
 						ui.Show(isChan, func() {
@@ -1206,8 +1238,9 @@ func (a *App) renderVideoBrowseView(curRoute Route) {
 								ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 									ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
 										ui.For(navGroups, func(g contract.NavGroup) string { return g.Title }, func(g contract.NavGroup) {
-											ui.Column().Style(stCard, s.Width(s.Fill), s.Gap(10)).Children(func() {
-												ui.Text(g.Title).Style(stCardTitle)
+											ui.Column().Style(stCard, s.Width(s.Fill), s.Gap(12)).Children(func() {
+												title := g.Title
+												renderSectionHeader(func() string { return title }, nil, nil)
 												ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
 													for _, ni := range g.Items {
 														ni := ni
@@ -1218,7 +1251,7 @@ func (a *App) renderVideoBrowseView(curRoute Route) {
 															missavSection.Set("custom")
 															restoreMissavQuery()
 															loadPage(1, true)
-														}, s.Height(30))
+														}, s.Height(32))
 													}
 												})
 											})
@@ -1268,68 +1301,166 @@ func (a *App) renderVideoBrowseView(curRoute Route) {
 		})
 	})
 
-	// Tune 筛选抽屉弹窗（按当前栏目精准切换：女优目录 3 档排序+4 组筛选 / MissAV 列表 7 档排序+3 档过滤 / 非 MissAV 次级筛选组）
-	ui.Dialog(tuneOpen, func(panel ui.Element) {
-		panel.Style(stModalPanel, s.Width(540), s.MaxWidth(s.Percent(92)), s.MaxHeight(620))
-
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-			ui.Text(func() string {
-				if sourceSig.Get() == contract.VideoSourceMissAV && !searchActive.Get() && missavSection.Get() == "actresses" {
-					return a.tr("video_filter_title")
-				}
-				return a.tr("toolbar_options")
-			}).Style(stCardTitle)
-			renderIconBtn(icons.Close(), 18, a.trBind("common_cancel"), a.trBind("common_cancel"), func() { tuneOpen.Set(false) })
-		})
-
-		ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(520)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
-				// 网格显示密度（大卡片 / 标准）
-				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-					ui.Text(a.trBind("settings_video_columns")).Style(stSectionTitle)
-					ui.Row().Style(s.Gap(8)).Children(func() {
-						renderTonalOption(
-							a.trBind("settings_video_list_single"),
-							func() bool { return a.settings.Get().SingleColumnVideos },
-							func() { a.updateSettings(func(st *store.AppSettings) { st.SingleColumnVideos = true }) },
-						)
-						renderTonalOption(
-							a.trBind("settings_video_list_double"),
-							func() bool { return !a.settings.Get().SingleColumnVideos },
-							func() { a.updateSettings(func(st *store.AppSettings) { st.SingleColumnVideos = false }) },
-						)
-					})
+	// Tune 右侧筛选抽屉（按当前栏目精准切换：女优目录 3 档排序+4 组筛选 / MissAV 列表 7 档排序+3 档过滤 / 非 MissAV 次级筛选组）
+	renderSideDrawer(
+		tuneOpen,
+		400,
+		func() string {
+			if sourceSig.Get() == contract.VideoSourceMissAV && !searchActive.Get() && missavSection.Get() == "actresses" {
+				return a.tr("video_filter_title")
+			}
+			return a.tr("toolbar_options")
+		},
+		func() {
+			// 网格显示密度（大卡片 / 标准）
+			ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
+				renderSectionHeader(a.trBind("settings_video_columns"), nil, nil)
+				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
+					renderTonalOption(
+						a.trBind("settings_video_list_single"),
+						func() bool { return a.settings.Get().SingleColumnVideos },
+						func() { a.updateSettings(func(st *store.AppSettings) { st.SingleColumnVideos = true }) },
+					)
+					renderTonalOption(
+						a.trBind("settings_video_list_double"),
+						func() bool { return !a.settings.Get().SingleColumnVideos },
+						func() { a.updateSettings(func(st *store.AppSettings) { st.SingleColumnVideos = false }) },
+					)
 				})
+			})
 
-				ui.Show(func() bool { return sourceSig.Get() == contract.VideoSourceMissAV }, func() {
-					// 女优目录：3 档排序 + 4 组筛选（身高/罩杯/年龄/出道年份）+ 清空按钮
-					ui.Show(func() bool { return !searchActive.Get() && missavSection.Get() == "actresses" }, func() {
-						actressSorts := []struct {
-							val string
+			ui.Show(func() bool { return sourceSig.Get() == contract.VideoSourceMissAV }, func() {
+				// 女优目录：3 档排序 + 4 组筛选（身高/罩杯/年龄/出道年份）+ 清空按钮
+				ui.Show(func() bool { return !searchActive.Get() && missavSection.Get() == "actresses" }, func() {
+					actressSorts := []struct {
+						val string
+						key string
+					}{
+						{contract.ActressSortVideos, "sort_videos"},
+						{contract.ActressSortDebut, "sort_debut"},
+						{contract.ActressSortRanking, "sort_ranking"},
+					}
+					ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+						renderSectionHeader(a.trBind("list_sort_title"), nil, func() {
+							ui.Show(func() bool { return len(actressFilters.Get()) > 0 }, func() {
+								renderTonalBtn(a.trBind("common_clear"), nil, func() {
+									if actressSort.Peek() == contract.ActressSortRanking {
+										return
+									}
+									actressFilters.Set(map[string]string{})
+									loadPage(1, true)
+								}, s.Height(28), s.Padding(0, 10)).Disabled(func() bool { return actressSort.Get() == contract.ActressSortRanking })
+							})
+						})
+						ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
+							for _, so := range actressSorts {
+								so := so
+								renderTonalOption(
+									a.trBind(so.key),
+									func() bool { return actressSort.Get() == so.val },
+									func() {
+										actressSort.Set(so.val)
+										tuneOpen.Set(false)
+										loadPage(1, true)
+									},
+								)
+							}
+						})
+					})
+
+					// 4 组女优筛选（本月排行时站点不支持筛选，置灰禁用）
+					for _, sec := range contract.ActressFilterSections() {
+						sec := sec
+						ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+							renderSectionHeader(func() string { return a.actressFilterSectionLabel(sec.Key) }, nil, nil)
+							ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
+								renderTonalOption(
+									a.trBind("list_filter_all"),
+									func() bool { return actressFilters.Get()[sec.Key] == "" },
+									func() {
+										if actressSort.Peek() == contract.ActressSortRanking {
+											return
+										}
+										next := cloneMap(actressFilters.Peek())
+										delete(next, sec.Key)
+										actressFilters.Set(next)
+										loadPage(1, true)
+									},
+									s.Height(30), s.Padding(0, 12),
+								).Disabled(func() bool { return actressSort.Get() == contract.ActressSortRanking })
+
+								for _, opt := range sec.Options {
+									opt := opt
+									renderTonalOption(
+										func() string { return a.actressFilterOptionLabel(sec.Key, opt.Value) },
+										func() bool { return actressFilters.Get()[sec.Key] == opt.Value },
+										func() {
+											if actressSort.Peek() == contract.ActressSortRanking {
+												return
+											}
+											next := cloneMap(actressFilters.Peek())
+											if next[sec.Key] == opt.Value {
+												delete(next, sec.Key)
+											} else {
+												next[sec.Key] = opt.Value
+											}
+											actressFilters.Set(next)
+											loadPage(1, true)
+										},
+										s.Height(30), s.Padding(0, 12),
+									).Disabled(func() bool { return actressSort.Get() == contract.ActressSortRanking })
+								}
+							})
+						})
+					}
+				}, func() {
+					// 常规视频列表（排除 genres / makers / channels 目录页）
+					isVideoList := func() bool {
+						if searchActive.Get() {
+							return true
+						}
+						sec := missavSection.Get()
+						return sec != "genres" && sec != "makers" && sec != "channels"
+					}
+					ui.Show(isVideoList, func() {
+						// MissAV 7 档排序 + 3 档过滤（反映已探测到的默认排序）
+						sorts := []struct {
+							val contract.VideoListSort
 							key string
 						}{
-							{contract.ActressSortVideos, "sort_videos"},
-							{contract.ActressSortDebut, "sort_debut"},
-							{contract.ActressSortRanking, "sort_ranking"},
+							{contract.SortDefault, "list_sort_default"},
+							{contract.SortReleasedAt, "list_sort_released_at"},
+							{contract.SortPublishedAt, "list_sort_published_at"},
+							{contract.SortSaved, "list_sort_saved"},
+							{contract.SortTodayViews, "list_sort_today_views"},
+							{contract.SortWeeklyViews, "list_sort_weekly_views"},
+							{contract.SortMonthlyViews, "list_sort_monthly_views"},
+							{contract.SortViews, "list_sort_views"},
 						}
-						ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-							ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-								ui.Text(a.trBind("list_sort_title")).Style(stSectionTitle)
-								ui.Show(func() bool { return len(actressFilters.Get()) > 0 }, func() {
-									renderTonalBtn(a.trBind("common_clear"), nil, func() {
-										actressFilters.Set(map[string]string{})
-										loadPage(1, true)
-									}, s.Height(28), s.Padding(0, 10))
-								})
-							})
-							ui.Row().Style(s.Wrap(true), s.Gap(6)).Children(func() {
-								for _, so := range actressSorts {
+						ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+							renderSectionHeader(a.trBind("list_sort_title"), nil, nil)
+							ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
+								for _, so := range sorts {
 									so := so
 									renderTonalOption(
 										a.trBind(so.key),
-										func() bool { return actressSort.Get() == so.val },
+										func() bool {
+											cur := missavSort.Get()
+											if cur == contract.SortDefault && missavDetectedSort.Get() != "" && so.val == missavDetectedSort.Get() {
+												return true
+											}
+											return cur == so.val
+										},
 										func() {
-											actressSort.Set(so.val)
+											missavSort.Set(so.val)
+											if a.eng != nil && a.eng.Store != nil {
+												path := missavCurrentPath(missavSection.Peek(), missavCustomPath.Peek(), searchActive.Peek(), searchDraft.Peek())
+												_ = a.eng.Store.SetListQuery(contract.VideoListQuery{
+													Path:   path,
+													Sort:   so.val,
+													Filter: missavFilter.Peek(),
+												})
+											}
 											tuneOpen.Set(false)
 											loadPage(1, true)
 										},
@@ -1338,195 +1469,122 @@ func (a *App) renderVideoBrowseView(curRoute Route) {
 							})
 						})
 
-						// 4 组女优筛选（本月排行时站点不支持筛选，置灰禁用）
-						for _, sec := range contract.ActressFilterSections() {
-							sec := sec
-							ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-								ui.Text(func() string { return a.actressFilterSectionLabel(sec.Key) }).Style(stSectionTitle)
-								ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
+						filters := []struct {
+							val contract.VideoListFilter
+							key string
+						}{
+							{contract.FilterAll, "list_filter_all"},
+							{contract.FilterIndividual, "list_filter_individual"},
+							{contract.FilterMultiple, "list_filter_multiple"},
+							{contract.FilterChineseSubtitle, "list_filter_chinese_subtitle"},
+						}
+						ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+							renderSectionHeader(a.trBind("video_filter"), nil, nil)
+							ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
+								for _, f := range filters {
+									f := f
 									renderTonalOption(
-										a.trBind("list_filter_all"),
-										func() bool { return actressFilters.Get()[sec.Key] == "" },
+										a.trBind(f.key),
+										func() bool { return missavFilter.Get() == f.val },
 										func() {
-											if actressSort.Peek() == contract.ActressSortRanking {
-												return
+											missavFilter.Set(f.val)
+											if a.eng != nil && a.eng.Store != nil {
+												path := missavCurrentPath(missavSection.Peek(), missavCustomPath.Peek(), searchActive.Peek(), searchDraft.Peek())
+												_ = a.eng.Store.SetListQuery(contract.VideoListQuery{
+													Path:   path,
+													Sort:   missavSort.Peek(),
+													Filter: f.val,
+												})
 											}
-											next := cloneMap(actressFilters.Peek())
-											delete(next, sec.Key)
-											actressFilters.Set(next)
+											tuneOpen.Set(false)
 											loadPage(1, true)
 										},
-										s.Height(28), s.Padding(0, 10),
-									).Disabled(func() bool { return actressSort.Get() == contract.ActressSortRanking })
-
-									for _, opt := range sec.Options {
-										opt := opt
-										renderTonalOption(
-											func() string { return a.actressFilterOptionLabel(sec.Key, opt.Value) },
-											func() bool { return actressFilters.Get()[sec.Key] == opt.Value },
-											func() {
-												if actressSort.Peek() == contract.ActressSortRanking {
-													return
-												}
-												next := cloneMap(actressFilters.Peek())
-												if next[sec.Key] == opt.Value {
-													delete(next, sec.Key)
-												} else {
-													next[sec.Key] = opt.Value
-												}
-												actressFilters.Set(next)
-												loadPage(1, true)
-											},
-											s.Height(28), s.Padding(0, 10),
-										).Disabled(func() bool { return actressSort.Get() == contract.ActressSortRanking })
-									}
-								})
-							})
-						}
-					}, func() {
-						// 常规视频列表（排除 genres / makers / channels 目录页）
-						isVideoList := func() bool {
-							if searchActive.Get() {
-								return true
-							}
-							sec := missavSection.Get()
-							return sec != "genres" && sec != "makers" && sec != "channels"
-						}
-						ui.Show(isVideoList, func() {
-							// MissAV 7 档排序 + 3 档过滤（反映已探测到的默认排序）
-							sorts := []struct {
-								val contract.VideoListSort
-								key string
-							}{
-								{contract.SortDefault, "list_sort_default"},
-								{contract.SortReleasedAt, "list_sort_released_at"},
-								{contract.SortPublishedAt, "list_sort_published_at"},
-								{contract.SortSaved, "list_sort_saved"},
-								{contract.SortTodayViews, "list_sort_today_views"},
-								{contract.SortWeeklyViews, "list_sort_weekly_views"},
-								{contract.SortMonthlyViews, "list_sort_monthly_views"},
-								{contract.SortViews, "list_sort_views"},
-							}
-							ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-								ui.Text(a.trBind("list_sort_title")).Style(stSectionTitle)
-								ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
-									for _, so := range sorts {
-										so := so
-										renderTonalOption(
-											a.trBind(so.key),
-											func() bool {
-												cur := missavSort.Get()
-												if cur == contract.SortDefault && missavDetectedSort.Get() != "" && so.val == missavDetectedSort.Get() {
-													return true
-												}
-												return cur == so.val
-											},
-											func() {
-												missavSort.Set(so.val)
-												if a.eng != nil && a.eng.Store != nil {
-													path := missavCurrentPath(missavSection.Peek(), missavCustomPath.Peek(), searchActive.Peek(), searchDraft.Peek())
-													_ = a.eng.Store.SetListQuery(contract.VideoListQuery{
-														Path:   path,
-														Sort:   so.val,
-														Filter: missavFilter.Peek(),
-													})
-												}
-												tuneOpen.Set(false)
-												loadPage(1, true)
-											},
-										)
-									}
-								})
-							})
-
-							filters := []struct {
-								val contract.VideoListFilter
-								key string
-							}{
-								{contract.FilterAll, "list_filter_all"},
-								{contract.FilterIndividual, "list_filter_individual"},
-								{contract.FilterMultiple, "list_filter_multiple"},
-								{contract.FilterChineseSubtitle, "list_filter_chinese_subtitle"},
-							}
-							ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-								ui.Text(a.trBind("video_filter")).Style(stSectionTitle)
-								ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
-									for _, f := range filters {
-										f := f
-										renderTonalOption(
-											a.trBind(f.key),
-											func() bool { return missavFilter.Get() == f.val },
-											func() {
-												missavFilter.Set(f.val)
-												if a.eng != nil && a.eng.Store != nil {
-													path := missavCurrentPath(missavSection.Peek(), missavCustomPath.Peek(), searchActive.Peek(), searchDraft.Peek())
-													_ = a.eng.Store.SetListQuery(contract.VideoListQuery{
-														Path:   path,
-														Sort:   missavSort.Peek(),
-														Filter: f.val,
-													})
-												}
-												tuneOpen.Set(false)
-												loadPage(1, true)
-											},
-										)
-									}
-								})
+									)
+								}
 							})
 						})
 					})
-				}, func() {
-					// 非 MissAV 源动态筛选组（跳过已展示在 L4 条的主筛选组，避免重复）
-					ui.DynamicOn(func() int { return len(filterGroups.Get()) }, func(n int) {
-						if n == 0 {
-							return
+				})
+			}, func() {
+				// 非 MissAV 源动态筛选组（跳过已展示在 L4 条的主筛选组，避免重复）
+				ui.DynamicOn(func() int { return len(filterGroups.Get()) }, func(n int) {
+					if n == 0 {
+						return
+					}
+					groups := filterGroups.Peek()
+					primaryID := groups[0].ID
+					for _, g := range groups {
+						if g.Primary {
+							primaryID = g.ID
+							break
 						}
-						groups := filterGroups.Peek()
-						primaryID := groups[0].ID
-						for _, g := range groups {
-							if g.Primary {
-								primaryID = g.ID
-								break
-							}
+					}
+					src := sourceSig.Peek()
+					for _, grp := range groups {
+						if len(groups) > 1 && grp.ID == primaryID {
+							continue
 						}
-						src := sourceSig.Peek()
-						for _, grp := range groups {
-							if len(groups) > 1 && grp.ID == primaryID {
-								continue
-							}
-							grp := grp
-							ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-								ui.Text(func() string { return a.localizedVideoFilterGroupTitle(grp) }).Style(stSectionTitle)
-								ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
-									for _, opt := range grp.Options {
-										opt := opt
-										renderTonalOption(
-											func() string { return a.localizedVideoFilterOptionTitle(src, grp.ID, opt) },
-											func() bool {
-												cur := sourceFilters.Get()[grp.ID]
-												if cur == "" {
-													cur = grp.Selected
-												}
-												return cur == opt.ID
-											},
-											func() {
-												next := cloneMap(sourceFilters.Peek())
-												next[grp.ID] = opt.ID
-												sourceFilters.Set(next)
-												persistVideoFilters(next)
-												tuneOpen.Set(false)
-												loadPage(1, true)
-											},
-										)
-									}
-								})
+						grp := grp
+						ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+							renderSectionHeader(func() string { return a.localizedVideoFilterGroupTitle(grp) }, nil, nil)
+							ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
+								for _, opt := range grp.Options {
+									opt := opt
+									renderTonalOption(
+										func() string { return a.localizedVideoFilterOptionTitle(src, grp.ID, opt) },
+										func() bool {
+											cur := sourceFilters.Get()[grp.ID]
+											if cur == "" {
+												cur = grp.Selected
+											}
+											return cur == opt.ID
+										},
+										func() {
+											next := cloneMap(sourceFilters.Peek())
+											next[grp.ID] = opt.ID
+											sourceFilters.Set(next)
+											persistVideoFilters(next)
+											tuneOpen.Set(false)
+											loadPage(1, true)
+										},
+										s.Height(32),
+									)
+								}
 							})
-						}
-					})
+						})
+					}
 				})
 			})
-		})
-	})
+		},
+	)
+}
+
+// missavDirAvatarTone 按条目哈希稳定分配 4 档柔和 M3E 容器底色与前景色，避免无头像占位千篇一律。
+func missavDirAvatarTone(seed string, dark bool) (bg, fg s.Color) {
+	var h uint32 = 2166136261
+	for i := 0; i < len(seed); i++ {
+		h ^= uint32(seed[i])
+		h *= 16777619
+	}
+	switch h % 4 {
+	case 0:
+		return s.Palette.Selection, s.Palette.Accent
+	case 1:
+		if dark {
+			return s.RGBA(96, 165, 250, 0.18), s.Hex("#93C5FD")
+		}
+		return s.RGBA(37, 99, 235, 0.12), s.Hex("#1D4ED8")
+	case 2:
+		if dark {
+			return s.RGBA(251, 191, 36, 0.18), s.Hex("#FCD34D")
+		}
+		return s.RGBA(217, 119, 6, 0.13), s.Hex("#B45309")
+	default:
+		if dark {
+			return s.RGBA(52, 211, 153, 0.18), s.Hex("#6EE7B7")
+		}
+		return s.RGBA(5, 150, 105, 0.12), s.Hex("#047857")
+	}
 }
 
 func cloneMap(in map[string]string) map[string]string {

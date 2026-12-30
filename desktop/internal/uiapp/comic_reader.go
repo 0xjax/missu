@@ -16,6 +16,29 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// 漫画章节目录抽屉列表行静态样式（避免在 s.Dynamic 内联 s.Hover）。
+var (
+	stComicTocRowBase = s.Of(
+		s.Width(s.Fill),
+		s.Padding(9, 12),
+		s.Radius(10),
+		s.Gap(8),
+		s.Align(s.Center),
+		s.Cursor(s.CursorPointer),
+	)
+	stComicTocRowUnselected = s.Of(
+		s.Background(s.Transparent),
+		s.Hover(s.Background(s.Palette.SurfaceHover)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+	)
+	stComicTocRowSelected = s.Of(
+		s.Background(s.Palette.Selection),
+		s.TextColor(s.Palette.Accent),
+		s.Hover(s.Background(s.Palette.Selection)),
+		s.Pressed(s.Background(s.Palette.Selection)),
+	)
+)
+
 type comicPageRow struct {
 	Index     int
 	ProxyURL  string
@@ -60,9 +83,9 @@ func (c *comicChapterCache) Put(id string, imgs []contract.ComicImage) {
 }
 
 // renderComicReaderView 渲染沉浸式漫画阅读器：
-// - 隐藏导航轨；支持 WEBTOON（条漫无缝/留白竖滚，实时追踪可视页、进度落盘、滑块跳页、离屏显存回收与章末下一话卡）、
-//   LTR / RTL 单页翻页；
-// - 支持断点 initialPage 恢复、6 话内存 LRU + 后台预取下一话、单图错误重试、顶栏收藏与详情跳转、可搜正倒序目录与缩放持久化。
+//   - 隐藏导航轨；支持 WEBTOON（条漫无缝/留白竖滚，实时追踪可视页、进度落盘、滑块跳页、离屏显存回收与章末下一话卡）、
+//     LTR / RTL 单页翻页；
+//   - 支持断点 initialPage 恢复、6 话内存 LRU + 后台预取下一话、单图错误重试、顶栏收藏与详情跳转、可搜正倒序目录与缩放持久化。
 func (a *App) renderComicReaderView(route Route) {
 	sourceID := contract.ComicSourceID(route.SourceID)
 	mangaID := route.ItemID
@@ -453,11 +476,13 @@ func (a *App) renderComicReaderView(route Route) {
 
 	renderChapterEndCard := func() {
 		ui.Column().Style(
-			s.Width(s.Fill), s.Padding(36, 24), s.Gap(12), s.Align(s.Center), s.Justify(s.Center),
+			s.Width(s.Fill), s.Padding(40, 24, 92, 24), s.Gap(12), s.Align(s.Center), s.Justify(s.Center),
 		).Children(func() {
+			// 深色半透明媒体卡片底衬（在纯黑 / 深灰 / 浅白三种画布下均保持高对比度清晰可读）
 			ui.Column().Style(
-				s.Width(s.Fill), s.MaxWidth(480), s.Padding(22, 24), s.Gap(12), s.Radius(18),
-				s.Background(s.RGBA(255, 255, 255, 0.08)),
+				s.Width(s.Fill), s.MaxWidth(480), s.Padding(24, 26), s.Gap(14), s.Radius(20),
+				s.Background(s.RGBA(14, 14, 18, 0.86)),
+				s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.28)}),
 				s.Align(s.Center),
 			).Children(func() {
 				ui.Text(func() string {
@@ -468,7 +493,7 @@ func (a *App) renderComicReaderView(route Route) {
 						title = chaps[idx].Title
 					}
 					return a.tr("comic_chapter_finished", title)
-				}).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(s.Hex("#FFFFFF")))
+				}).Style(s.FontSize(14.5), s.FontWeight(s.Semibold), s.TextColor(theme.AdaptiveMediaOnOverlay))
 
 				ui.Show(func() bool { return curChapIdx.Get()+1 < len(chaptersSig.Get()) }, func() {
 					renderPrimaryBtn(
@@ -484,455 +509,571 @@ func (a *App) renderComicReaderView(route Route) {
 						func() { loadChapter(curChapIdx.Peek()+1, 0) },
 					)
 				}, func() {
-					ui.Text(a.trBind("comic_last_chapter")).Style(s.FontSize(13), s.TextColor(s.Hex("#B0B0B0")))
+					ui.Text(a.trBind("comic_last_chapter")).Style(s.FontSize(13), s.TextColor(s.RGBA(255, 255, 255, 0.70)))
 				})
 			})
 		})
 	}
 
-	ui.Column().Style(
+	chromeShown := func() bool {
+		return chromeVisible.Get() || tocOpen.Get() || settingsOpen.Get() || loading.Get() || errMsg.Get() != ""
+	}
+
+	ui.Box().Style(
 		s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip),
 		s.Background(func() s.Color { return theme.ComicCanvasBackground(a.comicBg.Get()) }),
 	).Children(func() {
-		// 1. 顶部媒体挡板栏（点击画布中央可收起/展开，实现真正沉浸阅读）
-		ui.Show(func() bool { return chromeVisible.Get() || tocOpen.Get() || settingsOpen.Get() || loading.Get() || errMsg.Get() != "" }, func() {
-			ui.Row().Style(
-				s.Width(s.Fill), s.Height(46), s.Padding(0, 14), s.Gap(8), s.Align(s.Center), s.Shrink(0),
-				s.Background(theme.AdaptiveMediaOverlay),
-				s.TextColor(theme.AdaptiveMediaOnOverlay),
-			).Children(func() {
-			renderMediaIconBtn(icons.ArrowBack(), 18, a.trBind("common_back"), a.trBind("common_back"), func() { a.popRoute() })
-			ui.Text(func() string {
-				title := fallbackTitle
-				if det := detailSig.Get(); det != nil && det.Title != "" {
-					title = det.Title
+		// 1. 全出血漫画画布主区域（显隐顶底浮层与开关右抽屉均零跳动）
+		canvasBox := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip))
+		canvasSize := canvasBox.Size()
+		canvasBox.OnScroll(func(ev ui.ScrollEvent) bool {
+			// Ctrl + 滚轮缩放画布
+			if ev.Mods&ui.Ctrl != 0 && ev.DY != 0 {
+				step := 0.15
+				if ev.DY > 0 {
+					step = -0.15
 				}
-				chaps := chaptersSig.Get()
-				idx := curChapIdx.Get()
-				if idx >= 0 && idx < len(chaps) {
-					return title + " · " + chaps[idx].Title
-				}
-				return title
-			}).Style(s.FontSize(13.5), s.FontWeight(s.Semibold), s.TextColor(theme.AdaptiveMediaOnOverlay), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
-
-			// 缩放调节（点击百分比复位 100% 并持久化）
-			renderMediaPillBtn("-", func() {
-				z := max(0.5, a.comicZoom.Peek()-0.15)
-				a.comicZoom.Set(z)
+				next := math.Round(max(0.5, min(2.0, a.comicZoom.Peek()+step))*100) / 100
+				a.comicZoom.Set(next)
 				a.saveReaderPrefs()
-			}, s.Width(30), s.Padding(0))
-			renderMediaPillBtn(
-				func() string { return fmt.Sprintf("%.0f%%", a.comicZoom.Get()*100) },
-				func() {
-					a.comicZoom.Set(1.0)
-					a.saveReaderPrefs()
-				},
-				s.Padding(0, 8),
-			)
-			renderMediaPillBtn("+", func() {
-				z := min(2.0, a.comicZoom.Peek()+0.15)
-				a.comicZoom.Set(z)
-				a.saveReaderPrefs()
-			}, s.Width(30), s.Padding(0))
-
-			// 收藏切换
-			renderMediaIconBtn(
-				func() *ui.SVG {
-					if favSig.Get() {
-						return icons.Favorite()
-					}
-					return icons.FavoriteBorder()
-				},
-				18,
-				a.trBind("detail_save"),
-				a.trBind("detail_save"),
-				func() {
-					if a.eng == nil || a.eng.Store == nil {
-						return
-					}
-					det := detailSig.Peek()
-					title := fallbackTitle
-					coverURL, coverRef := "", ""
-					if det != nil {
-						title = det.Title
-						if det.Cover != nil {
-							coverURL, coverRef = det.Cover.URL, det.Cover.Referer
-						}
-					}
-					next, _ := a.eng.Store.ToggleComicFavorite(contract.ComicFavoriteEntry{
-						Source: string(sourceID), MangaID: mangaID, Title: title,
-						CoverURL: coverURL, CoverReferer: coverRef,
-					})
-					favSig.Set(next)
-					a.bumpLibrary()
-				},
-			)
-
-			// 查看详情页
-			renderMediaIconBtn(
-				icons.Info(),
-				18,
-				a.trBind("nav_comics"),
-				a.trBind("nav_comics"),
-				func() {
-					title := fallbackTitle
-					if det := detailSig.Peek(); det != nil && det.Title != "" {
-						title = det.Title
-					}
-					a.pushRoute(Route{
-						Kind:     RouteComicDetail,
-						SourceID: string(sourceID),
-						ItemID:   mangaID,
-						Title:    title,
-					})
-				},
-			)
-
-			renderMediaIconBtn(
-				icons.LibraryBooks(),
-				18,
-				a.trBind("comic_chapter_directory"),
-				a.trBind("comic_chapter_directory"),
-				func() {
-					next := !tocOpen.Peek()
-					tocOpen.Set(next)
-					if next {
-						a.postUI(func() {
-							if tocList != nil && tocList.Valid() {
-								curIdx := curChapIdx.Peek()
-								for i, item := range filteredTOCMemo.Peek() {
-									if item.OrigIdx == curIdx {
-										tocList.ScrollTo(i, s.Center)
-										break
-									}
-								}
-							}
-						})
-					}
-				},
-			)
-			renderMediaIconBtn(
-				icons.Tune(),
-				18,
-				a.trBind("reader_comic_settings_title"),
-				a.trBind("reader_comic_settings_title"),
-				func() { settingsOpen.Set(!settingsOpen.Peek()) },
-			)
-			})
-		})
-
-		// 2. 漫画画布主区域 + 可搜可排序章节目录侧边栏
-		ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Overflow(s.Clip)).Children(func() {
-			ui.Show(tocOpen, func() {
-				ui.Column().Style(
-					s.Width(284), s.Height(s.Fill), s.Shrink(0), s.Padding(12), s.Gap(8),
-					s.Background(s.Hex("#141417")), s.TextColor(s.Hex("#FFFFFF")),
-				).Children(func() {
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-						ui.Text(a.trBind("comic_chapter_directory")).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(s.Hex("#D4D4D8")))
-						renderMediaPillBtn(
-							func() string {
-								if tocDesc.Get() {
-									return a.tr("comic_order_descending")
-								}
-								return a.tr("comic_order_ascending")
-							},
-							func() {
-								next := !tocDesc.Peek()
-								tocDesc.Set(next)
-								if a.eng != nil && a.eng.Store != nil {
-									_ = a.eng.Store.SetComicChapterDescending(next)
-								}
-							},
-							s.Height(26), s.Padding(0, 10),
-						)
-					})
-					ui.TextInput(tocSearch).
-						Placeholder(a.trBind("reader_search_chapters_hint")).
-						Style(s.Width(s.Fill), s.Height(32), s.Padding(0, 10), s.Radius(16), s.Background(s.Hex("#232329")), s.TextColor(s.Hex("#FFFFFF")), s.FontSize(12.5))
-
-					ui.Show(func() bool { return len(filteredTOCMemo.Get()) == 0 }, func() {
-						ui.Text(a.trBind("reader_chapter_search_empty")).Style(s.FontSize(12.5), s.TextColor(s.Hex("#9CA3AF")), s.Padding(12, 4))
-					}, func() {
-						tocList = ui.List(filteredTOCMemo, func(it comicIndexedChapter) string { return it.Chapter.ID }, func(it comicIndexedChapter, _ ui.ListRow) {
-							item := it
-							ui.Row().Style(
-								s.Width(s.Fill), s.Padding(8, 10), s.Radius(8), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer),
-								s.Dynamic(func() s.Attr {
-									if curChapIdx.Get() == item.OrigIdx {
-										return s.Of(s.Background(s.Palette.Selection), s.TextColor(s.Palette.Accent))
-									}
-									return s.Of(s.TextColor(s.Hex("#E5E5E5")))
-								}),
-							).OnClick(func() {
-								loadChapter(item.OrigIdx, 0)
-								tocOpen.Set(false)
-							}).Children(func() {
-								ui.Text(fmt.Sprintf("%02d", item.OrigIdx+1)).Style(s.FontSize(11.5), s.TextColor(s.Hex("#9CA3AF")), s.Shrink(0))
-								ui.Text(item.Chapter.Title).Style(s.FontSize(13), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
-							})
-						}).EstimatedRowHeight(38).Style(s.Width(s.Fill), s.Grow(1))
-					})
-				})
-			})
-
-			canvasBox := ui.Box().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.Overflow(s.Clip))
-			canvasSize := canvasBox.Size()
-			canvasBox.OnScroll(func(ev ui.ScrollEvent) bool {
-				// Ctrl + 滚轮缩放画布
-				if ev.Mods&ui.Ctrl != 0 && ev.DY != 0 {
-					step := 0.15
+				return true
+			}
+			// 单页模式未放大时支持滚轮翻页（180ms 节流防触控板连跳）
+			if a.comicMode.Peek() != "WEBTOON" && a.comicZoom.Peek() <= 1.05 && math.Abs(float64(ev.DY)) >= 10 {
+				now := time.Now()
+				if now.Sub(lastWheelPageTurn) >= 180*time.Millisecond {
+					lastWheelPageTurn = now
 					if ev.DY > 0 {
-						step = -0.15
+						stepForward()
+					} else {
+						stepBackward()
 					}
-					next := math.Round(max(0.5, min(2.0, a.comicZoom.Peek()+step))*100) / 100
-					a.comicZoom.Set(next)
-					a.saveReaderPrefs()
-					return true
 				}
-				// 单页模式未放大时支持滚轮翻页（180ms 节流防触控板连跳）
-				if a.comicMode.Peek() != "WEBTOON" && a.comicZoom.Peek() <= 1.05 && math.Abs(float64(ev.DY)) >= 10 {
-					now := time.Now()
-					if now.Sub(lastWheelPageTurn) >= 180*time.Millisecond {
-						lastWheelPageTurn = now
-						if ev.DY > 0 {
+				return true
+			}
+			return false
+		}).OnPointer(func(ev ui.PointerEvent) {
+			if ev.Button != 0 || loading.Peek() || errMsg.Peek() != "" || pageCountSig.Peek() == 0 {
+				return
+			}
+			switch ev.Kind {
+			case ui.PointerPress:
+				ptrDownX, ptrDownY = ev.X, ev.Y
+				ptrDownActive = true
+			case ui.PointerRelease:
+				if !ptrDownActive {
+					return
+				}
+				ptrDownActive = false
+				if math.Hypot(float64(ev.X-ptrDownX), float64(ev.Y-ptrDownY)) > 8 {
+					return
+				}
+				// 双击在 100% <-> 150% 间快捷缩放
+				if ev.Clicks == 2 {
+					if a.comicZoom.Peek() > 1.05 {
+						a.comicZoom.Set(1.0)
+					} else {
+						a.comicZoom.Set(1.5)
+					}
+					a.saveReaderPrefs()
+					return
+				}
+				w := canvasSize.Peek().Width
+				if w <= 1 {
+					w = canvasBox.Bounds().W
+				}
+				if w <= 1 {
+					return
+				}
+				relX := ev.X / w
+				mode := a.comicMode.Peek()
+				if mode != "WEBTOON" {
+					if relX < 0.28 {
+						if mode == "RTL" {
 							stepForward()
 						} else {
 							stepBackward()
 						}
-					}
-					return true
-				}
-				return false
-			}).OnPointer(func(ev ui.PointerEvent) {
-				if ev.Button != 0 || loading.Peek() || errMsg.Peek() != "" || pageCountSig.Peek() == 0 {
-					return
-				}
-				switch ev.Kind {
-				case ui.PointerPress:
-					ptrDownX, ptrDownY = ev.X, ev.Y
-					ptrDownActive = true
-				case ui.PointerRelease:
-					if !ptrDownActive {
 						return
 					}
-					ptrDownActive = false
-					if math.Hypot(float64(ev.X-ptrDownX), float64(ev.Y-ptrDownY)) > 8 {
-						return
-					}
-					// 双击在 100% <-> 150% 间快捷缩放
-					if ev.Clicks == 2 {
-						if a.comicZoom.Peek() > 1.05 {
-							a.comicZoom.Set(1.0)
+					if relX > 0.72 {
+						if mode == "RTL" {
+							stepBackward()
 						} else {
-							a.comicZoom.Set(1.5)
+							stepForward()
 						}
-						a.saveReaderPrefs()
 						return
 					}
-					w := canvasSize.Peek().Width
-					if w <= 1 {
-						w = canvasBox.Bounds().W
-					}
-					if w <= 1 {
-						return
-					}
-					relX := ev.X / w
-					mode := a.comicMode.Peek()
-					if mode != "WEBTOON" {
-						if relX < 0.28 {
-							if mode == "RTL" {
-								stepForward()
-							} else {
-								stepBackward()
-							}
-							return
-						}
-						if relX > 0.72 {
-							if mode == "RTL" {
-								stepBackward()
-							} else {
-								stepForward()
-							}
-							return
-						}
-					}
-					// 点画布中央显隐顶底控制栏
-					if relX >= 0.28 && relX <= 0.72 {
-						chromeVisible.Set(!chromeVisible.Peek())
-					}
-				case ui.PointerCancel:
-					ptrDownActive = false
 				}
-			}).Children(func() {
-				ui.Show(func() bool { return errMsg.Get() != "" }, func() {
-					renderErrorState(errMsg.Get, a.trBind("common_retry"), func() { loadChapter(curChapIdx.Peek(), curPageSig.Peek()) })
+				// 点画布中央显隐顶底浮层控制栏
+				if relX >= 0.28 && relX <= 0.72 {
+					chromeVisible.Set(!chromeVisible.Peek())
+				}
+			case ui.PointerCancel:
+				ptrDownActive = false
+			}
+		}).Children(func() {
+			ui.Show(func() bool { return errMsg.Get() != "" }, func() {
+				renderErrorState(errMsg.Get, a.trBind("common_retry"), func() { loadChapter(curChapIdx.Peek(), curPageSig.Peek()) })
+			}, func() {
+				ui.Show(loading, func() {
+					renderLoadingState(a.loadingTextBind())
 				}, func() {
-					ui.Show(loading, func() {
-						renderLoadingState(a.loadingTextBind())
+					ui.Show(func() bool { return pageCountSig.Get() == 0 }, func() {
+						renderEmptyState(icons.AutoStories(), a.trBind("comic_reader_empty"), nil, a.trBind("common_retry"), func() {
+							loadChapter(curChapIdx.Peek(), 0)
+						})
 					}, func() {
-						ui.Show(func() bool { return pageCountSig.Get() == 0 }, func() {
-							renderEmptyState(icons.AutoStories(), a.trBind("comic_reader_empty"), nil, a.trBind("common_retry"), func() {
-								loadChapter(curChapIdx.Peek(), 0)
-							})
-						}, func() {
-							ui.DynamicOn(a.comicMode.Get, func(mode string) {
-								if mode == "WEBTOON" {
-									// 条漫垂直滚动（绑定 ScrollState 实时同步页码、进度与显存释放，末尾附章末下一话卡）
-									webtoonList = ui.List(pagesSig, func(p comicPageRow) int { return p.Index }, func(p comicPageRow, _ ui.ListRow) {
-										if p.IsEndCard {
+						ui.DynamicOn(a.comicMode.Get, func(mode string) {
+							if mode == "WEBTOON" {
+								// 条漫垂直滚动（绑定 ScrollState 实时同步页码、进度与显存释放，末尾附章末下一话卡）
+								webtoonList = ui.List(pagesSig, func(p comicPageRow) int { return p.Index }, func(p comicPageRow, _ ui.ListRow) {
+									if p.IsEndCard {
+										renderChapterEndCard()
+										return
+									}
+									a.renderSlicedComicPage(reqCtx, p.Index+1, p.ProxyURL, canvasSize)
+								}).EstimatedRowHeight(900)
+								webtoonList.TrackScroll(webtoonScroll)
+								webtoonList.Style(
+									s.Width(s.Fill), s.Height(s.Fill),
+									s.Dynamic(func() s.Attr { return s.Gap(float32(a.comicGapDp.Get())) }),
+								)
+							} else {
+								// 单页翻页模式（LTR / RTL，上下留出浮层安全距）
+								ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+									ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(72, 20, 88, 20), s.Gap(12)).Children(func() {
+										ui.DynamicOn(func() string {
+											pages := pagesSig.Get()
+											idx := curPageSig.Get()
+											if idx < 0 || idx >= pageCountSig.Get() || idx >= len(pages) {
+												return ""
+											}
+											return fmt.Sprintf("%d|%s", idx, pages[idx].ProxyURL)
+										}, func(_ string) {
+											pages := pagesSig.Peek()
+											idx := curPageSig.Peek()
+											if idx < 0 || idx >= pageCountSig.Peek() || idx >= len(pages) {
+												return
+											}
+											a.renderSlicedComicPage(reqCtx, idx+1, pages[idx].ProxyURL, canvasSize)
+										})
+										// 末页底部显示章末下一话卡
+										ui.Show(func() bool {
+											total := pageCountSig.Get()
+											return total > 0 && curPageSig.Get() >= total-1
+										}, func() {
 											renderChapterEndCard()
-											return
-										}
-										a.renderSlicedComicPage(reqCtx, p.Index+1, p.ProxyURL, canvasSize)
-									}).EstimatedRowHeight(900)
-									webtoonList.TrackScroll(webtoonScroll)
-									webtoonList.Style(
-										s.Width(s.Fill), s.Height(s.Fill),
-										s.Dynamic(func() s.Attr { return s.Gap(float32(a.comicGapDp.Get())) }),
-									)
-								} else {
-									// 单页翻页模式（LTR / RTL）
-									ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-										ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(16), s.Gap(12)).Children(func() {
-											ui.DynamicOn(func() string {
-												pages := pagesSig.Get()
-												idx := curPageSig.Get()
-												if idx < 0 || idx >= pageCountSig.Get() || idx >= len(pages) {
-													return ""
-												}
-												return fmt.Sprintf("%d|%s", idx, pages[idx].ProxyURL)
-											}, func(_ string) {
-												pages := pagesSig.Peek()
-												idx := curPageSig.Peek()
-												if idx < 0 || idx >= pageCountSig.Peek() || idx >= len(pages) {
-													return
-												}
-												a.renderSlicedComicPage(reqCtx, idx+1, pages[idx].ProxyURL, canvasSize)
-											})
-											// 末页底部显示章末下一话卡
-											ui.Show(func() bool {
-												total := pageCountSig.Get()
-												return total > 0 && curPageSig.Get() >= total-1
-											}, func() {
-												renderChapterEndCard()
-											})
 										})
 									})
+								})
+							}
+						})
+					})
+				})
+			})
+		})
+
+		// 2. 顶部悬浮深黑半透明媒体挡板栏（遵循 DESIGN.md 媒体可读性规则：黑色半透明挡板 + 纯白内容）
+		ui.Show(chromeShown, func() {
+			ui.Row().Style(
+				s.Position(s.Absolute), s.Top(12), s.Left(16), s.Right(16),
+				s.Height(48), s.Padding(0, 12), s.Gap(8), s.Align(s.Center),
+				s.Radius(16),
+				s.Background(s.RGBA(10, 10, 12, 0.82)),
+				s.TextColor(theme.AdaptiveMediaOnOverlay),
+				s.Shadow(s.BoxShadow{Y: 6, Blur: 22, Color: s.RGBA(0, 0, 0, 0.34)}),
+			).Children(func() {
+				renderMediaIconBtn(icons.ArrowBack(), 18, a.trBind("common_back"), a.trBind("common_back"), func() { a.popRoute() })
+				ui.Text(func() string {
+					title := fallbackTitle
+					if det := detailSig.Get(); det != nil && det.Title != "" {
+						title = det.Title
+					}
+					chaps := chaptersSig.Get()
+					idx := curChapIdx.Get()
+					if idx >= 0 && idx < len(chaps) {
+						return title + " · " + chaps[idx].Title
+					}
+					return title
+				}).Style(s.FontSize(13.5), s.FontWeight(s.Semibold), s.TextColor(theme.AdaptiveMediaOnOverlay), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+
+				// 紧凑圆角缩放胶囊组（点击百分比复位 100% 并持久化）
+				ui.Row().Style(
+					s.Align(s.Center), s.Gap(2), s.Padding(2, 4), s.Radius(16),
+					s.Background(s.RGBA(255, 255, 255, 0.10)), s.Shrink(0),
+				).Children(func() {
+					renderMediaPillBtn("-", func() {
+						z := math.Round(max(0.5, a.comicZoom.Peek()-0.15)*100) / 100
+						a.comicZoom.Set(z)
+						a.saveReaderPrefs()
+					}, s.Width(28), s.Height(26), s.Padding(0), s.Background(s.Transparent))
+					renderMediaPillBtn(
+						func() string { return fmt.Sprintf("%.0f%%", a.comicZoom.Get()*100) },
+						func() {
+							a.comicZoom.Set(1.0)
+							a.saveReaderPrefs()
+						},
+						s.Height(26), s.Padding(0, 8), s.Background(s.Transparent),
+					)
+					renderMediaPillBtn("+", func() {
+						z := math.Round(min(2.0, a.comicZoom.Peek()+0.15)*100) / 100
+						a.comicZoom.Set(z)
+						a.saveReaderPrefs()
+					}, s.Width(28), s.Height(26), s.Padding(0), s.Background(s.Transparent))
+				})
+
+				// 收藏切换
+				ui.ButtonBase().
+					Style(stMediaIconBtn).
+					Label(a.trBind("detail_save")).
+					Tooltip(a.trBind("detail_save")).
+					OnClick(func() {
+						if a.eng == nil || a.eng.Store == nil {
+							return
+						}
+						det := detailSig.Peek()
+						title := fallbackTitle
+						coverURL, coverRef := "", ""
+						if det != nil {
+							title = det.Title
+							if det.Cover != nil {
+								coverURL, coverRef = det.Cover.URL, det.Cover.Referer
+							}
+						}
+						next, _ := a.eng.Store.ToggleComicFavorite(contract.ComicFavoriteEntry{
+							Source: string(sourceID), MangaID: mangaID, Title: title,
+							CoverURL: coverURL, CoverReferer: coverRef,
+						})
+						favSig.Set(next)
+						a.bumpLibrary()
+					}).
+					Children(func() {
+						ui.Icon(func() *ui.SVG {
+							if favSig.Get() {
+								return icons.Favorite()
+							}
+							return icons.FavoriteBorder()
+						}).Style(s.Width(18), s.Height(18), s.Shrink(0), s.TextColor(func() s.Color {
+							if favSig.Get() {
+								return s.Hex("#FF7A98")
+							}
+							return theme.AdaptiveMediaOnOverlay
+						}))
+					})
+
+				// 查看详情页
+				renderMediaIconBtn(
+					icons.Info(),
+					18,
+					a.trBind("nav_comics"),
+					a.trBind("nav_comics"),
+					func() {
+						title := fallbackTitle
+						if det := detailSig.Peek(); det != nil && det.Title != "" {
+							title = det.Title
+						}
+						a.pushRoute(Route{
+							Kind:     RouteComicDetail,
+							SourceID: string(sourceID),
+							ItemID:   mangaID,
+							Title:    title,
+						})
+					},
+				)
+
+				// 章节目录右抽屉
+				renderMediaIconBtn(
+					icons.LibraryBooks(),
+					18,
+					a.trBind("comic_chapter_directory"),
+					a.trBind("comic_chapter_directory"),
+					func() {
+						next := !tocOpen.Peek()
+						settingsOpen.Set(false)
+						tocOpen.Set(next)
+						if next {
+							a.postUI(func() {
+								if tocList != nil && tocList.Valid() {
+									curIdx := curChapIdx.Peek()
+									for i, item := range filteredTOCMemo.Peek() {
+										if item.OrigIdx == curIdx {
+											tocList.ScrollTo(i, s.Center)
+											break
+										}
+									}
 								}
 							})
-						})
-					})
-				})
+						}
+					},
+				)
+
+				// 漫画设置右抽屉
+				renderMediaIconBtn(
+					icons.Tune(),
+					18,
+					a.trBind("reader_comic_settings_title"),
+					a.trBind("reader_comic_settings_title"),
+					func() {
+						next := !settingsOpen.Peek()
+						tocOpen.Set(false)
+						settingsOpen.Set(next)
+					},
+				)
 			})
 		})
 
-		// 3. 底部进度滑块与上下话切换条（跟随画布沉浸态自动收起/展开）
+		// 3. 底部悬浮进度滑块与上下话切换栏（沉浸收起时自动切换为右下角极简页码微标）
 		ui.Show(func() bool { return chromeVisible.Get() || tocOpen.Get() || settingsOpen.Get() }, func() {
 			ui.Row().Style(
-				s.Width(s.Fill), s.Height(50), s.Padding(0, 16), s.Gap(12), s.Align(s.Center), s.Shrink(0),
-				s.Background(theme.AdaptiveMediaOverlay),
-				s.TextColor(theme.AdaptiveMediaOnOverlay),
+				s.Position(s.Absolute), s.Bottom(14), s.Left(16), s.Right(16),
+				s.Align(s.Center), s.Justify(s.Center),
 			).Children(func() {
-				renderMediaPillBtn(a.trBind("comic_previous_chapter"), func() { loadChapter(curChapIdx.Peek()-1, 0) }).
-					Disabled(func() bool { return curChapIdx.Get() <= 0 })
+				ui.Row().Style(
+					s.Width(s.Fill), s.MaxWidth(820), s.Height(50), s.Padding(0, 14), s.Gap(12), s.Align(s.Center),
+					s.Radius(18),
+					s.Background(s.RGBA(10, 10, 12, 0.82)),
+					s.TextColor(theme.AdaptiveMediaOnOverlay),
+					s.Shadow(s.BoxShadow{Y: 6, Blur: 24, Color: s.RGBA(0, 0, 0, 0.36)}),
+				).Children(func() {
+					renderMediaPillBtn(a.trBind("comic_previous_chapter"), func() { loadChapter(curChapIdx.Peek()-1, 0) }).
+						Disabled(func() bool { return curChapIdx.Get() <= 0 })
 
-				ui.Show(func() bool { return pageCountSig.Get() > 1 }, func() {
-					ui.Box().Style(s.Grow(1), s.MinWidth(100)).Children(func() {
-						ui.DynamicOn(func() int { return max(1, pageCountSig.Get()-1) }, func(maxIdx int) {
-							ui.Slider(pageSliderSig, 0, float64(maxIdx)).Style(s.Width(s.Fill))
+					ui.Show(func() bool { return pageCountSig.Get() > 1 }, func() {
+						ui.Box().Style(s.Grow(1), s.MinWidth(100)).Children(func() {
+							ui.DynamicOn(func() int { return max(1, pageCountSig.Get()-1) }, func(maxIdx int) {
+								ui.Slider(pageSliderSig, 0, float64(maxIdx)).Style(s.Width(s.Fill))
+							})
 						})
+					}, func() {
+						ui.Spacer()
+					})
+
+					ui.Text(func() string {
+						n := pageCountSig.Get()
+						if n == 0 {
+							return "0 / 0"
+						}
+						return fmt.Sprintf("%d / %d", curPageSig.Get()+1, n)
+					}).Style(
+						s.Padding(3, 10), s.Radius(10),
+						s.Background(s.RGBA(255, 255, 255, 0.14)),
+						s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.AdaptiveMediaOnOverlay), s.Shrink(0),
+					)
+
+					renderMediaPillBtn(a.trBind("comic_next_chapter"), func() { loadChapter(curChapIdx.Peek()+1, 0) }).
+						Disabled(func() bool { return curChapIdx.Get()+1 >= len(chaptersSig.Get()) })
+				})
+			})
+		}, func() {
+			// 沉浸态角落极简页码微标（对齐 DESIGN.md）
+			ui.Show(func() bool { return pageCountSig.Get() > 0 && !loading.Get() && errMsg.Get() == "" }, func() {
+				ui.Text(func() string {
+					return fmt.Sprintf("%d / %d", curPageSig.Get()+1, pageCountSig.Get())
+				}).Style(
+					s.Position(s.Absolute), s.Bottom(14), s.Right(16),
+					s.Padding(4, 10), s.Radius(12),
+					s.Background(s.RGBA(0, 0, 0, 0.66)),
+					s.FontSize(11.5), s.FontWeight(s.Medium), s.TextColor(theme.AdaptiveMediaOnOverlay),
+				)
+			})
+		})
+	})
+
+	// 章节目录右侧浮层抽屉（与 renderSideDrawer 几何一致，固定搜索与正倒序头 + 虚拟化目录列表）
+	ui.DialogBase(tocOpen, func(backdrop, panel ui.Element) {
+		backdrop.Style(stDrawerBackdrop)
+		panel.Style(stDrawerPanel, s.Width(360))
+
+		ui.Row().Style(
+			s.Width(s.Fill),
+			s.Padding(18, 16, 14, 22),
+			s.Align(s.Center),
+			s.Justify(s.SpaceBetween),
+			s.Gap(8),
+			s.Shrink(0),
+		).Children(func() {
+			ui.Text(func() string {
+				if n := len(chaptersSig.Get()); n > 0 {
+					return fmt.Sprintf("%s (%d)", a.tr("comic_chapter_directory"), n)
+				}
+				return a.tr("comic_chapter_directory")
+			}).Style(s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+
+			ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Shrink(0)).Children(func() {
+				renderTonalBtn(
+					func() string {
+						if tocDesc.Get() {
+							return a.tr("comic_order_descending")
+						}
+						return a.tr("comic_order_ascending")
+					},
+					nil,
+					func() {
+						next := !tocDesc.Peek()
+						tocDesc.Set(next)
+						if a.eng != nil && a.eng.Store != nil {
+							_ = a.eng.Store.SetComicChapterDescending(next)
+						}
+					},
+					s.Height(28), s.Padding(0, 10),
+				)
+				renderIconBtn(icons.Close(), 18, a.trBind("common_cancel"), "Esc", func() { tocOpen.Set(false) })
+			})
+		})
+
+		ui.Box().Style(stDivider)
+
+		ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(12, 16, 16, 18), s.Gap(10)).Children(func() {
+			ui.TextInput(tocSearch).
+				Placeholder(a.trBind("reader_search_chapters_hint")).
+				Style(stInput, s.Width(s.Fill), s.Height(34), s.Shrink(0))
+
+			ui.Show(func() bool { return len(filteredTOCMemo.Get()) == 0 }, func() {
+				ui.Text(a.trBind("reader_chapter_search_empty")).Style(stMuted, s.Padding(12, 4))
+			}, func() {
+				tocList = ui.List(filteredTOCMemo, func(it comicIndexedChapter) string { return it.Chapter.ID }, func(it comicIndexedChapter, _ ui.ListRow) {
+					item := it
+					ui.Row().Style(
+						stComicTocRowBase,
+						s.Dynamic(func() s.Attr {
+							if curChapIdx.Get() == item.OrigIdx {
+								return stComicTocRowSelected
+							}
+							return stComicTocRowUnselected
+						}),
+					).OnClick(func() {
+						loadChapter(item.OrigIdx, 0)
+						tocOpen.Set(false)
+					}).Children(func() {
+						ui.Text(fmt.Sprintf("%02d", item.OrigIdx+1)).Style(stMuted, s.FontSize(11.5), s.Shrink(0))
+						ui.Text(item.Chapter.Title).Style(
+							s.FontSize(13.5), s.SingleLine(true), s.Grow(1), s.MinWidth(0),
+							s.TextColor(func() s.Color {
+								if curChapIdx.Get() == item.OrigIdx {
+									return s.Palette.Accent
+								}
+								return s.Palette.Text
+							}),
+						)
+					})
+				}).EstimatedRowHeight(40).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Gap(2))
+			})
+		})
+	})
+
+	// 漫画阅读设置右侧浮层抽屉（实时预览左侧漫画画布，不遮挡页面）
+	renderSideDrawer(
+		settingsOpen,
+		360,
+		a.trBind("reader_comic_settings_title"),
+		func() {
+			// 阅读模式（条漫 / 左到右 / 右到左）
+			ui.Column().Style(stModalInset, s.Gap(10)).Children(func() {
+				ui.Text(a.trBind("reader_comic_mode_label")).Style(stSectionTitle)
+				ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
+					for _, m := range []struct {
+						id, labelKey string
+					}{
+						{"WEBTOON", "reader_comic_mode_webtoon"},
+						{"LTR", "reader_comic_mode_ltr"},
+						{"RTL", "reader_comic_mode_rtl"},
+					} {
+						m := m
+						renderTonalOption(
+							a.trBind(m.labelKey),
+							func() bool { return a.comicMode.Get() == m.id },
+							func() {
+								a.comicMode.Set(m.id)
+								a.saveReaderPrefs()
+							},
+						)
+					}
+				})
+			})
+
+			// 条漫页间距（仅 WEBTOON 模式可见）
+			ui.Show(func() bool { return a.comicMode.Get() == "WEBTOON" }, func() {
+				ui.Column().Style(stModalInset, s.Gap(10)).Children(func() {
+					ui.Text(a.trBind("reader_comic_gap_label")).Style(stSectionTitle)
+					ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
+						renderTonalOption(
+							a.trBind("reader_comic_gap_seamless"),
+							func() bool { return a.comicGapDp.Get() == 0 },
+							func() {
+								a.comicGapDp.Set(0)
+								a.saveReaderPrefs()
+							},
+						)
+						renderTonalOption(
+							a.trBind("reader_comic_gap_spaced"),
+							func() bool { return a.comicGapDp.Get() > 0 },
+							func() {
+								a.comicGapDp.Set(8)
+								a.saveReaderPrefs()
+							},
+						)
 					})
 				})
-
-				ui.Text(func() string {
-					n := pageCountSig.Get()
-					if n == 0 {
-						return "0 / 0"
-					}
-					return fmt.Sprintf("%d / %d", curPageSig.Get()+1, n)
-				}).Style(s.FontSize(12.5), s.TextColor(theme.AdaptiveMediaOnOverlay), s.Shrink(0))
-
-				renderMediaPillBtn(a.trBind("comic_next_chapter"), func() { loadChapter(curChapIdx.Peek()+1, 0) }).
-					Disabled(func() bool { return curChapIdx.Get()+1 >= len(chaptersSig.Get()) })
 			})
-		})
-	})
 
-	// 漫画阅读设置弹窗（阅读模式 + 条漫间距 + 画布底色）
-	ui.Dialog(settingsOpen, func(panel ui.Element) {
-		panel.Style(stModalPanel, s.Width(440), s.MaxWidth(s.Percent(92)))
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-			ui.Text(a.trBind("reader_comic_settings_title")).Style(stCardTitle)
-			renderIconBtn(icons.Close(), 18, a.trBind("common_cancel"), a.trBind("common_cancel"), func() { settingsOpen.Set(false) })
-		})
-
-		ui.Text(a.trBind("reader_comic_mode_label")).Style(stSectionTitle)
-		ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
-			for _, m := range []struct {
-				id, labelKey string
-			}{
-				{"WEBTOON", "reader_comic_mode_webtoon"},
-				{"LTR", "reader_comic_mode_ltr"},
-				{"RTL", "reader_comic_mode_rtl"},
-			} {
-				m := m
-				renderTonalOption(
-					a.trBind(m.labelKey),
-					func() bool { return a.comicMode.Get() == m.id },
-					func() {
-						a.comicMode.Set(m.id)
-						a.saveReaderPrefs()
-					},
-				)
-			}
-		})
-
-		ui.Show(func() bool { return a.comicMode.Get() == "WEBTOON" }, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-				ui.Text(a.trBind("reader_comic_gap_label")).Style(stSectionTitle)
-				ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
-					renderTonalOption(
-						a.trBind("reader_comic_gap_seamless"),
-						func() bool { return a.comicGapDp.Get() == 0 },
-						func() {
-							a.comicGapDp.Set(0)
+			// 画布缩放快捷调节
+			ui.Column().Style(stModalInset, s.Gap(10)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
+					ui.Text(func() string { return fmt.Sprintf("%.0f%%", a.comicZoom.Get()*100) }).Style(stCardTitle)
+					ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+						renderTonalBtn("-", nil, func() {
+							z := math.Round(max(0.5, a.comicZoom.Peek()-0.15)*100) / 100
+							a.comicZoom.Set(z)
 							a.saveReaderPrefs()
-						},
-					)
-					renderTonalOption(
-						a.trBind("reader_comic_gap_spaced"),
-						func() bool { return a.comicGapDp.Get() > 0 },
-						func() {
-							a.comicGapDp.Set(8)
+						}, s.Height(30), s.Width(34), s.Padding(0))
+						renderTonalBtn("100%", nil, func() {
+							a.comicZoom.Set(1.0)
 							a.saveReaderPrefs()
-						},
-					)
+						}, s.Height(30), s.Padding(0, 12))
+						renderTonalBtn("+", nil, func() {
+							z := math.Round(min(2.0, a.comicZoom.Peek()+0.15)*100) / 100
+							a.comicZoom.Set(z)
+							a.saveReaderPrefs()
+						}, s.Height(30), s.Width(34), s.Padding(0))
+					})
 				})
 			})
-		})
 
-		ui.Text(a.trBind("reader_comic_bg_label")).Style(stSectionTitle)
-		ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
-			for _, bg := range []struct {
-				id, labelKey string
-			}{
-				{theme.ComicBgPureBlack, "reader_comic_bg_black"},
-				{theme.ComicBgDarkGray, "reader_comic_bg_gray"},
-				{theme.ComicBgWhite, "reader_comic_bg_white"},
-			} {
-				bg := bg
-				renderTonalOption(
-					a.trBind(bg.labelKey),
-					func() bool { return a.comicBg.Get() == bg.id },
-					func() {
-						a.comicBg.Set(bg.id)
-						a.saveReaderPrefs()
-					},
-				)
-			}
-		})
-	})
+			// 画布底色（纯黑 / 深灰 / 浅白 + 色块预览）
+			ui.Column().Style(stModalInset, s.Gap(10)).Children(func() {
+				ui.Text(a.trBind("reader_comic_bg_label")).Style(stSectionTitle)
+				ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
+					for _, bg := range []struct {
+						id, labelKey string
+					}{
+						{theme.ComicBgPureBlack, "reader_comic_bg_black"},
+						{theme.ComicBgDarkGray, "reader_comic_bg_gray"},
+						{theme.ComicBgWhite, "reader_comic_bg_white"},
+					} {
+						bg := bg
+						ui.ButtonBase().
+							Style(stTonalOption, s.Dynamic(func() s.Attr {
+								return tonalOptionActiveAttr(a.comicBg.Get() == bg.id)
+							})).
+							OnClick(func() {
+								a.comicBg.Set(bg.id)
+								a.saveReaderPrefs()
+							}).
+							Children(func() {
+								ui.Box().Style(
+									s.Width(12), s.Height(12), s.Radius(6),
+									s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+									s.Background(theme.ComicCanvasBackground(bg.id)),
+									s.Shrink(0),
+								)
+								ui.Text(a.trBind(bg.labelKey)).Style(s.FontSize(12.5), s.SingleLine(true))
+							})
+					}
+				})
+			})
+		},
+	)
 }
 
 // renderSlicedComicPage 使用 media.ComicPageLoader 自动规划超长条漫的 4096px 垂直分片，

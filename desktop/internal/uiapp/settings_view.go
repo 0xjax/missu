@@ -59,42 +59,45 @@ func (a *App) renderSettingsView() {
 
 	reminderIntervals := []int{15, 25, 45, 60}
 
-	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(780), s.Padding(24, 32), s.Gap(18)).Children(func() {
-			ui.Text(a.trBind("settings_title")).Style(stPageTitle)
+	renderCenteredScrollPage(780, 24, 36, 20, func() {
+		// 1. 语言与启动页
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			ui.Text(a.trBind("settings_language")).Style(stSectionTitle, s.Padding(0, 4))
 
-			// 1. 语言设置（实时切换 UI 文案并同步引擎内容语言）
-			ui.Column().Style(stCard, s.Width(s.Fill), s.Gap(12)).Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-					ui.Icon(icons.Translate()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.Accent))
-					ui.Text(a.trBind("settings_language")).Style(stCardTitle)
+			ui.Column().Style(stCard, s.Width(s.Fill), s.Padding(20), s.Gap(16)).Children(func() {
+				// 语言设置（实时切换 UI 文案并同步引擎内容语言）
+				ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+						ui.Icon(icons.Translate()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.Accent))
+						ui.Text(a.trBind("settings_language")).Style(stCardTitle)
+					})
+					ui.Text(a.trBind("settings_language_note")).Style(stMuted, s.LineHeight(1.45))
+					ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
+						for _, opt := range langs {
+							opt := opt
+							renderTonalOption(
+								opt.label,
+								func() bool { return a.settings.Get().AppLanguage == opt.code },
+								func() {
+									a.updateSettings(func(st *store.AppSettings) {
+										st.AppLanguage = opt.code
+									})
+								},
+							)
+						}
+					})
 				})
-				ui.Text(a.trBind("settings_language_note")).Style(stMuted)
-				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
-					for _, opt := range langs {
-						opt := opt
-						renderTonalOption(
-							opt.label,
-							func() bool { return a.settings.Get().AppLanguage == opt.code },
-							func() {
-								a.updateSettings(func(st *store.AppSettings) {
-									st.AppLanguage = opt.code
-								})
-							},
-						)
-					}
-				})
-			})
 
-			// 2. 启动页（冷启动默认进入首页或探索）
-			ui.Column().Style(stCard, s.Width(s.Fill), s.Gap(12)).Children(func() {
+				ui.Box().Style(stDivider)
+
+				// 启动页（冷启动默认进入首页或探索）
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Wrap(true), s.Gap(12)).Children(func() {
-					ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
 						ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 							ui.Icon(icons.Home()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.Accent))
 							ui.Text(a.trBind("settings_startup_tab")).Style(stCardTitle)
 						})
-						ui.Text(a.trBind("settings_startup_tab_note")).Style(stMuted)
+						ui.Text(a.trBind("settings_startup_tab_note")).Style(stMuted, s.LineHeight(1.45))
 					})
 					ui.Row().Style(s.Gap(8), s.Shrink(0)).Children(func() {
 						renderTonalOption(
@@ -118,11 +121,13 @@ func (a *App) renderSettingsView() {
 					})
 				})
 			})
+		})
 
-			// 3. 外观与 M3E 6 套色源
-			ui.Column().Style(stCard, s.Width(s.Fill), s.Gap(14)).Children(func() {
-				ui.Text(a.trBind("settings_appearance")).Style(stCardTitle)
+		// 2. 外观与 M3E 6 套色源
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			ui.Text(a.trBind("settings_appearance")).Style(stSectionTitle, s.Padding(0, 4))
 
+			ui.Column().Style(stCard, s.Width(s.Fill), s.Padding(20), s.Gap(16)).Children(func() {
 				// 明暗模式
 				ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
 					for _, tm := range themes {
@@ -140,46 +145,48 @@ func (a *App) renderSettingsView() {
 				})
 
 				// 6 色源色块按钮（无 1px 灰框）
-				ui.Column().Style(s.Gap(6)).Children(func() {
-					ui.Text(a.trBind("settings_color_source")).Style(stSectionTitle)
-					ui.Text(a.trBind("settings_color_source_note")).Style(stMuted)
-				})
-				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
-					for _, cs := range colorSources {
-						cs := cs
-						swatch := colorSourceSwatch(cs.src)
-						active := func() bool { return theme.ParseColorSource(a.settings.Get().ColorSource) == cs.src }
-						ui.ButtonBase().
-							Style(stTonalOption, s.Dynamic(func() s.Attr {
-								return tonalOptionActiveAttr(active())
-							})).
-							OnClick(func() {
-								a.updateSettings(func(st *store.AppSettings) {
-									st.ColorSource = string(cs.src)
+				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+					ui.Column().Style(s.Gap(3)).Children(func() {
+						ui.Text(a.trBind("settings_color_source")).Style(stCardTitle)
+						ui.Text(a.trBind("settings_color_source_note")).Style(stMuted, s.LineHeight(1.45))
+					})
+					ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
+						for _, cs := range colorSources {
+							cs := cs
+							swatch := colorSourceSwatch(cs.src)
+							active := func() bool { return theme.ParseColorSource(a.settings.Get().ColorSource) == cs.src }
+							ui.ButtonBase().
+								Style(stTonalOption, s.Dynamic(func() s.Attr {
+									return tonalOptionActiveAttr(active())
+								})).
+								OnClick(func() {
+									a.updateSettings(func(st *store.AppSettings) {
+										st.ColorSource = string(cs.src)
+									})
+								}).
+								Children(func() {
+									ui.Box().Style(s.Width(12), s.Height(12), s.Radius(6), s.Background(swatch), s.Shrink(0))
+									ui.Text(a.trBind(cs.labelKey)).Style(
+										s.FontSize(12.5),
+										s.Dynamic(func() s.Attr {
+											if active() {
+												return s.FontWeight(s.Semibold)
+											}
+											return s.FontWeight(s.Medium)
+										}),
+									)
 								})
-							}).
-							Children(func() {
-								ui.Box().Style(s.Width(12), s.Height(12), s.Radius(6), s.Background(swatch), s.Shrink(0))
-								ui.Text(a.trBind(cs.labelKey)).Style(
-									s.FontSize(12.5),
-									s.Dynamic(func() s.Attr {
-										if active() {
-											return s.FontWeight(s.Semibold)
-										}
-										return s.FontWeight(s.Medium)
-									}),
-								)
-							})
-					}
+						}
+					})
 				})
 
 				ui.Box().Style(stDivider)
 
 				// 纯黑深色开关（M3E 滑动开关）
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
-					ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 						ui.Text(a.trBind("settings_pure_black")).Style(s.FontSize(14), s.FontWeight(s.Medium))
-						ui.Text(a.trBind("settings_pure_black_note")).Style(stMuted)
+						ui.Text(a.trBind("settings_pure_black_note")).Style(stMuted, s.LineHeight(1.45))
 					})
 					renderM3Switch(
 						func() bool { return a.settings.Get().PureBlack },
@@ -192,17 +199,22 @@ func (a *App) renderSettingsView() {
 					)
 				})
 			})
+		})
 
-			// 4. 数据与同步（本地 JSON 备份导出/导入 + 局域网 TLS 1.3 直连双向同步）
+		// 3. 数据与同步（本地 JSON 备份导出/导入 + 局域网 TLS 1.3 直连双向同步）
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			ui.Text(a.trBind("settings_data_sync")).Style(stSectionTitle, s.Padding(0, 4))
 			a.renderDataSyncCard(c)
+		})
 
-			// 5. 浏览密度与播放设置
-			ui.Column().Style(stCard, s.Width(s.Fill), s.Gap(14)).Children(func() {
-				ui.Text(a.trBind("settings_playback")).Style(stCardTitle)
+		// 4. 浏览密度与播放设置
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			ui.Text(a.trBind("settings_playback")).Style(stSectionTitle, s.Padding(0, 4))
 
+			ui.Column().Style(stCard, s.Width(s.Fill), s.Padding(20), s.Gap(14)).Children(func() {
 				// 视频列数
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
-					ui.Text(a.trBind("settings_video_columns")).Style(s.FontSize(13.5))
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Wrap(true), s.Gap(12)).Children(func() {
+					ui.Text(a.trBind("settings_video_columns")).Style(s.FontSize(13.5), s.FontWeight(s.Medium))
 					ui.Row().Style(s.Gap(8)).Children(func() {
 						renderTonalOption(
 							a.trBind("settings_video_list_single"),
@@ -217,9 +229,11 @@ func (a *App) renderSettingsView() {
 					})
 				})
 
+				ui.Box().Style(stDivider)
+
 				// 自动播放
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
-					ui.Text(a.trBind("settings_autoplay")).Style(s.FontSize(13.5))
+					ui.Text(a.trBind("settings_autoplay")).Style(s.FontSize(13.5), s.FontWeight(s.Medium))
 					renderM3Switch(
 						func() bool { return a.settings.Get().Autoplay },
 						a.trBind("settings_autoplay"),
@@ -227,9 +241,11 @@ func (a *App) renderSettingsView() {
 					)
 				})
 
+				ui.Box().Style(stDivider)
+
 				// 漫画列数 (1/2/3)
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
-					ui.Text(a.trBind("settings_comic_columns")).Style(s.FontSize(13.5))
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Wrap(true), s.Gap(12)).Children(func() {
+					ui.Text(a.trBind("settings_comic_columns")).Style(s.FontSize(13.5), s.FontWeight(s.Medium))
 					ui.Row().Style(s.Gap(8)).Children(func() {
 						for _, cols := range []int{1, 2, 3} {
 							cols := cols
@@ -242,9 +258,11 @@ func (a *App) renderSettingsView() {
 					})
 				})
 
+				ui.Box().Style(stDivider)
+
 				// 小说列数 (1/2/3)
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
-					ui.Text(a.trBind("settings_novel_list")).Style(s.FontSize(13.5))
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Wrap(true), s.Gap(12)).Children(func() {
+					ui.Text(a.trBind("settings_novel_list")).Style(s.FontSize(13.5), s.FontWeight(s.Medium))
 					ui.Row().Style(s.Gap(8)).Children(func() {
 						for _, cols := range []int{1, 2, 3} {
 							cols := cols
@@ -257,13 +275,17 @@ func (a *App) renderSettingsView() {
 					})
 				})
 			})
+		})
 
-			// 6. 可选非惩罚性成人影片连续使用提醒（默认关闭）
-			ui.Column().Style(stCard, s.Width(s.Fill), s.Gap(12)).Children(func() {
+		// 5. 可选非惩罚性成人影片连续使用提醒（默认关闭）
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			ui.Text(a.trBind("settings_continuous_reminder")).Style(stSectionTitle, s.Padding(0, 4))
+
+			ui.Column().Style(stCard, s.Width(s.Fill), s.Padding(20), s.Gap(14)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
-					ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 						ui.Text(a.trBind("settings_continuous_reminder")).Style(stCardTitle)
-						ui.Text(a.trBind("settings_continuous_reminder_note")).Style(stMuted)
+						ui.Text(a.trBind("settings_continuous_reminder_note")).Style(stMuted, s.LineHeight(1.45))
 					})
 					renderM3Switch(
 						func() bool { return a.settings.Get().ContinuousReminderEnabled },
@@ -295,17 +317,27 @@ func (a *App) renderSettingsView() {
 					})
 				})
 			})
+		})
 
-			// 7. 诗文离线库与快捷键快捷入口
+		// 6. 诗文离线库与快捷键快捷入口
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			ui.Text(a.trBind("settings_literature_pack")).Style(stSectionTitle, s.Padding(0, 4))
+
 			ui.Column().Style(stGroupSurface).Children(func() {
-				ui.Row().Style(stGroupRow).OnClick(func() {
+				ui.Row().Style(stGroupRow, s.Padding(15, 18), s.Gap(14)).OnClick(func() {
 					if a.eng != nil && a.eng.PackManager != nil {
 						a.litPackStatus.Set(a.eng.PackManager.Status())
 					}
 					a.packModalOpen.Set(true)
 				}).Children(func() {
-					ui.Icon(icons.Download()).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
-					ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+					ui.Box().Style(
+						s.Width(36), s.Height(36), s.Radius(11),
+						s.Background(s.Palette.Selection),
+						s.Align(s.Center), s.Justify(s.Center), s.Shrink(0),
+					).Children(func() {
+						ui.Icon(icons.Download()).Style(s.Width(19), s.Height(19), s.TextColor(s.Palette.Accent))
+					})
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 						ui.Text(a.trBind("settings_literature_pack")).Style(s.FontSize(14), s.FontWeight(s.Medium))
 						ui.Text(func() string {
 							st := a.litPackStatus.Get()
@@ -315,18 +347,26 @@ func (a *App) renderSettingsView() {
 							return a.tr("settings_literature_pack_core", st.CoreWorkCount, st.FullWorkCount, litPackArchiveMiB(st.FullArchiveBytes))
 						}).Style(stMuted)
 					})
-					ui.Icon(icons.ChevronRight()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.TextMuted))
+					ui.Icon(icons.ChevronRight()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.TextMuted), s.Shrink(0))
 				})
-				ui.Box().Style(stDivider)
-				ui.Row().Style(stGroupRow).OnClick(func() {
+				ui.Box().Style(s.Width(s.Fill), s.Padding(0, 18)).Children(func() {
+					ui.Box().Style(stDivider)
+				})
+				ui.Row().Style(stGroupRow, s.Padding(15, 18), s.Gap(14)).OnClick(func() {
 					a.shortcutsOpen.Set(true)
 				}).Children(func() {
-					ui.Icon(icons.Keyboard()).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
-					ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+					ui.Box().Style(
+						s.Width(36), s.Height(36), s.Radius(11),
+						s.Background(s.Palette.SurfaceHover),
+						s.Align(s.Center), s.Justify(s.Center), s.Shrink(0),
+					).Children(func() {
+						ui.Icon(icons.Keyboard()).Style(s.Width(19), s.Height(19), s.TextColor(s.Palette.Accent))
+					})
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 						ui.Text(a.trBind("settings_keyboard_shortcuts")).Style(s.FontSize(14), s.FontWeight(s.Medium))
 						ui.Text(a.trBind("settings_keyboard_shortcuts_note")).Style(stMuted)
 					})
-					ui.Icon(icons.ChevronRight()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.TextMuted))
+					ui.Icon(icons.ChevronRight()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.TextMuted), s.Shrink(0))
 				})
 			})
 		})
@@ -494,18 +534,18 @@ func (a *App) renderDataSyncCard(c *ui.Context) {
 		return a.syncLANStatus.Get().TrustedPeers
 	}, func(_, _ []syncdata.TrustedPeer) bool { return false })
 
-	ui.Column().Style(stCard, s.Width(s.Fill), s.Gap(14)).Children(func() {
+	ui.Column().Style(stCard, s.Width(s.Fill), s.Padding(20), s.Gap(16)).Children(func() {
 		// 卡片标题与说明
 		ui.Column().Style(s.Gap(4)).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 				ui.Icon(icons.Refresh()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.Accent))
 				ui.Text(a.trBind("settings_data_sync")).Style(stCardTitle)
 			})
-			ui.Text(a.trBind("settings_data_sync_note")).Style(stMuted)
+			ui.Text(a.trBind("settings_data_sync_note")).Style(stMuted, s.LineHeight(1.45))
 		})
 
 		// 1. 局域网直连双向同步（标准 mDNS + 一次配对持久信任，TLS 1.3 加密）
-		ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(10)).Children(func() {
 				ui.Text(a.trBind("sync_lan_title")).Style(stSectionTitle)
 				ui.Box().Style(
@@ -527,7 +567,7 @@ func (a *App) renderDataSyncCard(c *ui.Context) {
 					}).Style(s.FontSize(11.5), s.FontWeight(s.Semibold), s.SingleLine(true))
 				})
 			})
-			ui.Text(a.trBind("sync_lan_note")).Style(stMuted)
+			ui.Text(a.trBind("sync_lan_note")).Style(stMuted, s.LineHeight(1.45))
 
 			// 克制的一行最近同步摘要
 			ui.Show(func() bool { return a.syncLANStatus.Get().LastSyncAt > 0 }, func() {
@@ -547,9 +587,9 @@ func (a *App) renderDataSyncCard(c *ui.Context) {
 
 			// 启动时自动等待同步开关
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
-				ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 					ui.Text(a.trBind("sync_lan_auto_listen")).Style(s.FontSize(13.5), s.FontWeight(s.Medium))
-					ui.Text(a.trBind("sync_lan_auto_listen_note")).Style(stMuted)
+					ui.Text(a.trBind("sync_lan_auto_listen_note")).Style(stMuted, s.LineHeight(1.45))
 				})
 				renderM3Switch(
 					func() bool { return a.syncLANStatus.Get().AutoStart },
@@ -578,15 +618,12 @@ func (a *App) renderDataSyncCard(c *ui.Context) {
 				})
 			})
 
-			// 6 位一次性配对码与本机地址（无已配对设备时默认展开，已有配对设备时按需展开）
+			// 6 位一次性配对码与本机地址（采用 stModalInset 柔和凹陷面，无已配对设备时默认展开，已有配对设备时按需展开）
 			ui.Show(func() bool {
 				st := a.syncLANStatus.Get()
 				return st.Running && (len(st.TrustedPeers) == 0 || a.syncShowPairCode.Get())
 			}, func() {
-				ui.Column().Style(
-					s.Width(s.Fill), s.Padding(14, 16), s.Radius(12),
-					s.Background(s.Palette.Background), s.Gap(10),
-				).Children(func() {
+				ui.Column().Style(stModalInset).Children(func() {
 					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Wrap(true), s.Gap(10)).Children(func() {
 						ui.Column().Style(s.Gap(2)).Children(func() {
 							ui.Text(a.trBind("sync_lan_pair_code")).Style(stMuted, s.FontSize(12))
@@ -612,9 +649,9 @@ func (a *App) renderDataSyncCard(c *ui.Context) {
 				})
 			})
 
-			// 已配对设备列表（免配对码直连，可随时解除信任）
+			// 已配对设备列表（采用 stModalInset 凹陷行，免配对码直连，可随时解除信任）
 			ui.Show(func() bool { return len(a.syncLANStatus.Get().TrustedPeers) > 0 }, func() {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 					ui.Text(a.trBind("sync_lan_paired_devices")).Style(stMuted, s.FontSize(12))
 					ui.For(trustedPeersMemo, func(p syncdata.TrustedPeer) string {
 						return p.DeviceID
@@ -626,10 +663,10 @@ func (a *App) renderDataSyncCard(c *ui.Context) {
 						}
 						peerLast := p.LastSyncAt
 						ui.Row().Style(
-							s.Width(s.Fill), s.Padding(10, 12), s.Radius(12),
-							s.Background(s.Palette.Background), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(10),
+							stModalInset, s.Padding(12, 14), s.Radius(14),
+							s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(10),
 						).Children(func() {
-							ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+							ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 								ui.Text(peerName).Style(s.FontSize(13.5), s.FontWeight(s.Medium))
 								if peerLast > 0 {
 									ui.Text(func() string {

@@ -348,13 +348,15 @@ func tokensFromScheme(source ColorSource, dark bool, pureBlack bool, cs ColorSch
 		t.SurfacePressed = t.SurfaceContainerHighest
 		t.AccentHover = t.Primary.Mix(s.Hex("#FFFFFF"), 0.14)
 		t.AccentPressed = t.Primary.Mix(t.PrimaryContainer, 0.25)
-		t.Hairline = t.OutlineVariant.Alpha(0.65)
+		t.Hairline = t.OutlineVariant.Alpha(0.55)
 	} else {
-		t.SurfaceHover = t.SurfaceContainerLow
-		t.SurfacePressed = t.SurfaceContainerHigh
+		// 浅色下画布使用 SurfaceContainerLow、卡片使用 SurfaceContainerLowest（纯白），
+		// 交互与色调按钮抬升至 SurfaceContainerHigh / Highest，保证在纯白卡片与暖灰画布上均清晰可辨。
+		t.SurfaceHover = t.SurfaceContainerHigh
+		t.SurfacePressed = t.SurfaceContainerHighest
 		t.AccentHover = t.Primary.Mix(s.Hex("#000000"), 0.10)
 		t.AccentPressed = t.Primary.Mix(s.Hex("#000000"), 0.20)
-		t.Hairline = t.OutlineVariant.Alpha(0.75)
+		t.Hairline = t.OutlineVariant.Alpha(0.55)
 	}
 	// 对齐 DESIGN.md：悬浮材质叠 32% surfaceContainerHigh tint。
 	t.GlassTint = t.SurfaceContainerHigh.Alpha(0.32)
@@ -380,6 +382,11 @@ func TokensFromContext(c *ui.Context) SemanticTokens {
 	return TokensFromTheme(c.Theme())
 }
 
+// IsPureBlack 报告当前窗口主题是否处于纯黑（AMOLED）深色模式。
+func IsPureBlack(c *ui.Context) bool {
+	return TokensFromContext(c).PureBlack
+}
+
 // BuildMyGoTheme 基于 palettes_gen.go 与系统偏好构造完整 *ui.Theme，并将 SemanticTokens 挂载至 ThemeKey。
 //
 // - 静态色源（BRAND/VIOLET/BLUE/TEAL/AMBER）保持 OKLCH 精确强调色，同时响应 HighContrast / TextScale；
@@ -392,16 +399,18 @@ func BuildMyGoTheme(source ColorSource, dark bool, pureBlack bool, prefs ui.Pref
 	var base *ui.Theme
 	if dark {
 		base = ui.DarkTheme()
+		base.Background = tok.Background
 		base.Surface = tok.SurfaceContainerLow
 	} else {
 		base = ui.LightTheme()
+		// 浅色画布使用 SurfaceContainerLow，卡片使用 SurfaceContainerLowest（纯白），无边框即可自然拉开层级。
+		base.Background = tok.SurfaceContainerLow
 		base.Surface = tok.SurfaceContainerLowest
 	}
 
-	base.Background = tok.Background
 	base.SurfaceHover = tok.SurfaceHover
 	base.SurfacePressed = tok.SurfacePressed
-	base.Border = tok.OutlineVariant
+	base.Border = tok.OutlineVariant.Alpha(0.55)
 	base.BorderStrong = tok.Outline
 	base.Text = tok.OnSurface
 	base.TextMuted = tok.OnSurfaceVariant
@@ -415,8 +424,9 @@ func BuildMyGoTheme(source ColorSource, dark bool, pureBlack bool, prefs ui.Pref
 	base.Warning = tok.Usage.Comics
 	base.Success = tok.Usage.Novels
 
+	// 选中容器统一采用 M3E SecondaryContainer（全 5 套色板浅色 Primary/SecC >= 5.30:1、深色 >= 6.85:1）。
+	base.Selection = tok.SecondaryContainer
 	if dark {
-		base.Selection = tok.Primary.Alpha(0.30)
 		base.Focus = tok.Primary.Alpha(0.60)
 		base.Scrollbar = tok.OnSurfaceVariant.Alpha(0.24)
 		base.ScrollbarStyle = ui.ScrollbarStyle{
@@ -427,7 +437,6 @@ func BuildMyGoTheme(source ColorSource, dark bool, pureBlack bool, prefs ui.Pref
 			Active:     tok.OnSurfaceVariant.Alpha(0.60),
 		}
 	} else {
-		base.Selection = tok.Primary.Alpha(0.22)
 		base.Focus = tok.Primary.Alpha(0.52)
 		base.Scrollbar = tok.OnSurfaceVariant.Alpha(0.26)
 		base.ScrollbarStyle = ui.ScrollbarStyle{

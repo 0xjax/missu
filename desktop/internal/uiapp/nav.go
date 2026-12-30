@@ -42,7 +42,11 @@ const (
 )
 
 // navMaxHistory 与 MyGo 桌面端 ui.Router 的 maxHistory（100）保持严格一致。
-const navMaxHistory = 100
+const (
+	navMaxHistory             = 100
+	railWidthExpanded float32 = 192
+	railWidthCompact  float32 = 64
+)
 
 // Route 表示导航历史中的单个页面状态。
 type Route struct {
@@ -393,6 +397,21 @@ func (a *App) isImmersiveRoute() bool {
 		return true
 	}
 	return false
+}
+
+// isCompactRailRoute 报告当前路由是否自带双栏详情布局，应自动将导航轨收窄为 64px 图标模式。
+func (a *App) isCompactRailRoute() bool {
+	switch a.currentRoute().Kind {
+	case RouteVideoDetail, RouteNovelDetail, RouteComicDetail:
+		return true
+	default:
+		return false
+	}
+}
+
+// effectiveRailExpanded 返回左侧导航轨当前的实际展开态（详情页自动收窄，返回常规页自动恢复用户偏好）。
+func (a *App) effectiveRailExpanded() bool {
+	return a.railExpanded.Get() && !a.isCompactRailRoute()
 }
 
 // switchTopTab 切换 3 个固定一级目的地（首页 / 探索 / 我的）。
@@ -841,10 +860,10 @@ func (a *App) renderNavigationRail() {
 	}
 
 	ui.Column().Style(stRailBase, s.Dynamic(func() s.Attr {
-		if a.railExpanded.Get() {
-			return s.Width(200)
+		if a.effectiveRailExpanded() {
+			return s.Width(railWidthExpanded)
 		}
-		return s.Width(68)
+		return s.Width(railWidthCompact)
 	})).Children(func() {
 		for _, d := range dests {
 			d := d
@@ -852,7 +871,7 @@ func (a *App) renderNavigationRail() {
 				return a.activeTab.Get() == d.kind
 			}
 			renderRailItem(
-				a.railExpanded.Get,
+				a.effectiveRailExpanded,
 				isSelected,
 				func() *ui.SVG {
 					if isSelected() {
@@ -867,24 +886,26 @@ func (a *App) renderNavigationRail() {
 
 		ui.Spacer()
 
-		// 底部折叠/展开按钮（无边框 M3E 胶囊）
-		renderRailItem(
-			a.railExpanded.Get,
-			nil,
-			func() *ui.SVG {
-				if a.railExpanded.Get() {
-					return icons.ArrowBack()
-				}
-				return icons.ChevronRight()
-			},
-			func() string {
-				if a.railExpanded.Get() {
-					return a.tr("nav_rail_collapse")
-				}
-				return a.tr("nav_rail_expand")
-			},
-			func() { a.railExpanded.Set(!a.railExpanded.Peek()) },
-		)
+		// 底部折叠/展开按钮（详情页处于自动收窄态时隐藏，避免无效点击）
+		ui.Show(func() bool { return !a.isCompactRailRoute() }, func() {
+			renderRailItem(
+				a.effectiveRailExpanded,
+				nil,
+				func() *ui.SVG {
+					if a.railExpanded.Get() {
+						return icons.ArrowBack()
+					}
+					return icons.ChevronRight()
+				},
+				func() string {
+					if a.railExpanded.Get() {
+						return a.tr("nav_rail_collapse")
+					}
+					return a.tr("nav_rail_expand")
+				},
+				func() { a.railExpanded.Set(!a.railExpanded.Peek()) },
+			)
+		})
 	})
 }
 
@@ -935,27 +956,79 @@ func (a *App) routeBreadcrumbLang(lang string, r Route) string {
 		}
 		return a.videoCategoryTitleLang(lang, contract.VideoCategory(r.Category))
 	case RouteVideoDetail:
-		if strings.TrimSpace(r.Title) != "" {
-			return r.Title
-		}
-		return a.trLang(lang, "nav_videos")
+		return a.videoDetailBreadcrumbLang(lang, r)
 	case RouteNovelBrowse:
 		return a.trLang(lang, "nav_novels")
 	case RouteNovelDetail, RouteNovelReader:
-		if strings.TrimSpace(r.Title) != "" {
-			return r.Title
+		if title := truncateBreadcrumbTitle(r.Title, 36); title != "" {
+			return title
 		}
 		return a.trLang(lang, "nav_novels")
 	case RouteComicBrowse:
 		return a.trLang(lang, "nav_comics")
 	case RouteComicDetail, RouteComicReader:
-		if strings.TrimSpace(r.Title) != "" {
-			return r.Title
+		if title := truncateBreadcrumbTitle(r.Title, 36); title != "" {
+			return title
 		}
 		return a.trLang(lang, "nav_comics")
 	default:
 		return "Missu"
 	}
+}
+
+// videoDetailBreadcrumbLang 为影片详情生成克制的顶栏标识（源名 + 精简番号或源名），避免重复渲染冗长片名。
+func (a *App) videoDetailBreadcrumbLang(lang string, r Route) string {
+	srcID := contract.VideoSourceID(strings.TrimSpace(r.SourceID))
+	srcName := ""
+	if meta, ok := contract.VideoSourceByID(srcID); ok {
+		srcName = meta.DisplayName
+	}
+	if srcID == contract.VideoSourceMissAV {
+		if code := shortMissAVCode(r.ItemID); code != "" {
+			if srcName == "" {
+				srcName = "MissAV"
+			}
+			return srcName + " · " + code
+		}
+	}
+	if srcName != "" {
+		return srcName
+	}
+	return a.trLang(lang, "nav_videos")
+}
+
+func shortMissAVCode(rawID string) string {
+	code := strings.TrimSpace(rawID)
+	if code == "" {
+		return ""
+	}
+	if idx := strings.LastIndex(code, "/"); idx >= 0 {
+		code = strings.TrimSpace(code[idx+1:])
+	}
+	upper := strings.ToUpper(code)
+	for _, suffix := range []string{"-CHINESE-SUBTITLE", "-UNCENSORED-LEAK", "-ENGLISH-SUBTITLE"} {
+		if strings.HasSuffix(upper, suffix) {
+			upper = strings.TrimSuffix(upper, suffix)
+			break
+		}
+	}
+	upper = strings.TrimSpace(upper)
+	if upper == "" || len([]rune(upper)) > 24 {
+		return ""
+	}
+	return upper
+}
+
+func truncateBreadcrumbTitle(raw string, maxRunes int) string {
+	t := strings.TrimSpace(raw)
+	if t == "" {
+		return ""
+	}
+	rs := []rune(t)
+	if len(rs) <= maxRunes {
+		return t
+	}
+	return strings.TrimSpace(string(rs[:maxRunes])) + "…"
 }
 
 // renderRouteContent 按当前路由分发至对应主页面组件，并针对重型媒体/阅读页关闭 Keep-Alive 以即时释放资源。

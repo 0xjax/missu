@@ -167,65 +167,71 @@ func (a *App) renderHomeView() {
 		contract.UsageOther,
 	}
 
+	activeCardAttr := func(active bool) s.Attr {
+		if active {
+			return s.Of(
+				s.Background(s.Palette.Selection),
+				s.Hover(s.Background(s.Palette.Selection)),
+				s.Pressed(s.Background(s.Palette.Selection)),
+			)
+		}
+		return s.Of()
+	}
+
 	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip)).Children(func() {
 		// 左侧主栏：导语 + 压力出口 + 今日使用（含今日分类构成条）+ 三指南 + 随机本地文章
 		ui.ScrollView().Style(
-			s.Width(420),
-			s.MinWidth(340),
-			s.MaxWidth(460),
+			s.Width(412),
+			s.MinWidth(352),
+			s.MaxWidth(420),
 			s.Height(s.Fill),
+			s.Background(s.Palette.Background),
 			s.Shrink(0),
 			s.BorderWidth(0, 1, 0, 0),
 			s.BorderColor(s.Palette.Border),
 		).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(20, 18), s.Gap(14)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(20, 20), s.Gap(14)).Children(func() {
 				// 1. 本地时间/使用感知导语卡
-				ui.Column().Style(stCard, s.Width(s.Fill), s.Gap(8)).Children(func() {
+				ui.Column().Style(stCard, s.Width(s.Fill), s.Padding(20), s.Gap(8)).Children(func() {
 					ui.Text(a.trBind("home_intro_kicker")).Style(
 						s.FontSize(11.5), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Accent),
 					)
 					ui.Text(func() string {
 						tk, _ := selectHomeIntroKeys(bootTime, a.usageSummary.Get())
 						return a.tr(tk)
-					}).Style(s.FontSize(18), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text))
+					}).Style(s.FontSize(18), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text), s.LineHeight(1.35))
 					ui.Text(func() string {
 						_, bk := selectHomeIntroKeys(bootTime, a.usageSummary.Get())
 						return a.tr(bk)
-					}).Style(s.FontSize(13.5), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.6))
+					}).Style(s.FontSize(13.5), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.65))
 				})
 
 				// 2. 压力出口入口卡（不追踪、不记录）
-				ui.Box().Style(stInteractiveCard, s.Width(s.Fill), s.Dynamic(func() s.Attr {
-					if a.homeRightMode.Get() == "pressure" {
-						return s.Of(s.BorderColor(s.Palette.Accent), s.Background(s.Palette.Selection))
-					}
-					return s.Of()
+				ui.Box().Style(stInteractiveCard, s.Width(s.Fill), s.Padding(16, 18), s.Dynamic(func() s.Attr {
+					return activeCardAttr(a.homeRightMode.Get() == "pressure")
 				})).OnClick(func() {
 					a.homeRightMode.Set("pressure")
 				}).Children(func() {
 					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(10)).Children(func() {
-						ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
 							ui.Text(a.trBind("support_title")).Style(stCardTitle)
-							ui.Text(a.trBind("support_home_body")).Style(stMuted)
+							ui.Text(a.trBind("support_home_body")).Style(stMuted, s.LineHeight(1.45))
 						})
-						ui.Icon(icons.ChevronRight()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.TextMuted))
+						ui.Icon(icons.ChevronRight()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.TextMuted), s.Shrink(0))
 					})
 				})
 
 				// 3. 今日/近7日使用摘要卡（含今日分类构成细条）
-				ui.Column().Style(stInteractiveCard, s.Width(s.Fill), s.Gap(8), s.Dynamic(func() s.Attr {
-					if a.homeRightMode.Get() == "stats" {
-						return s.Of(s.BorderColor(s.Palette.Accent), s.Background(s.Palette.Selection))
-					}
-					return s.Of()
+				ui.Column().Style(stInteractiveCard, s.Width(s.Fill), s.Padding(16, 18), s.Gap(10), s.Dynamic(func() s.Attr {
+					return activeCardAttr(a.homeRightMode.Get() == "stats")
 				})).OnClick(func() {
 					a.homeRightMode.Set("stats")
 					a.refreshUsageSummaryAsync()
 				}).Children(func() {
 					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(10)).Children(func() {
-						ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
 							ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-								ui.Icon(icons.BarChart()).Style(s.Width(16), s.Height(16), s.TextColor(s.Palette.Accent))
+								ui.Icon(icons.BarChart()).Style(s.Width(16), s.Height(16), s.TextColor(s.Palette.Accent), s.Shrink(0))
 								ui.Text(func() string {
 									lang := a.currentLang()
 									sum := a.usageSummary.Get()
@@ -246,13 +252,13 @@ func (a *App) renderHomeView() {
 								return a.trLang(lang, "usage_home_body", a.formatDurationHuman(avgMs, lang))
 							}).Style(stMuted)
 						})
-						ui.Icon(icons.ChevronRight()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.TextMuted))
+						ui.Icon(icons.ChevronRight()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.TextMuted), s.Shrink(0))
 					})
 
-					// 固定渲染 5px 构成条底槽，避免异步统计回包时插入整行将下方指南与文章向下推挤（0 CLS）。
+					// 固定渲染 5px 构成条底槽（使用 SurfaceHover 确保浅色纯白卡片上清晰可见，0 CLS）。
 					ui.Row().Style(
 						s.Width(s.Fill), s.Height(5), s.Radius(3),
-						s.Background(s.Palette.Background), s.Overflow(s.Clip), s.Gap(2),
+						s.Background(s.Palette.SurfaceHover), s.Overflow(s.Clip), s.Gap(2),
 					).Children(func() {
 						for _, cat := range usageCats {
 							cat := cat
@@ -275,42 +281,59 @@ func (a *App) renderHomeView() {
 					})
 				})
 
-				// 4. 三篇内置指南（等宽等高三列小卡，展示短分类名与精简标题）
-				ui.Text(a.trBind("home_guides_title")).Style(stSectionTitle)
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Stretch), s.Gap(8)).Children(func() {
+				// 4. 三篇内置指南（等宽等高三列小卡，柔和图标徽章 + 精简标题，无边框抖动）
+				ui.Text(a.trBind("home_guides_title")).Style(stSectionTitle, s.Padding(2, 4, 0, 4))
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Stretch), s.Gap(10)).Children(func() {
 					for _, g := range builtInGuides {
 						g := g
+						isActive := func() bool {
+							return a.homeRightMode.Get() == "guide" && a.homeGuideID.Get() == g.ID
+						}
 						ui.Column().Style(
 							stInteractiveCard,
-							s.Grow(1), s.Width(0), s.Padding(12), s.Gap(6), s.Align(s.Start),
+							s.Grow(1), s.Width(0), s.MinHeight(86), s.Padding(12, 10), s.Radius(14),
+							s.Gap(8), s.Align(s.Start), s.Justify(s.SpaceBetween),
 							s.Dynamic(func() s.Attr {
-								if a.homeRightMode.Get() == "guide" && a.homeGuideID.Get() == g.ID {
-									return s.Of(s.BorderColor(s.Palette.Accent), s.Background(s.Palette.Selection))
-								}
-								return s.Of()
+								return activeCardAttr(isActive())
 							}),
 						).OnClick(func() {
 							a.homeGuideID.Set(g.ID)
 							a.homeRightMode.Set("guide")
 						}).Children(func() {
-							ui.Icon(g.Icon()).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent), s.AlignSelf(s.Start))
-							ui.Text(a.trBind(g.CategoryKey)).Style(s.FontSize(12.5), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text))
+							ui.Box().Style(
+								s.Width(32), s.Height(32), s.Radius(10),
+								s.Align(s.Center), s.Justify(s.Center), s.Shrink(0),
+								s.Dynamic(func() s.Attr {
+									if isActive() {
+										return s.Background(s.Palette.Surface)
+									}
+									return s.Background(s.Palette.Selection)
+								}),
+							).Children(func() {
+								ui.Icon(g.Icon()).Style(s.Width(17), s.Height(17), s.TextColor(s.Palette.Accent))
+							})
+							ui.Text(a.trBind(g.CategoryKey)).Style(
+								s.FontSize(12.5), s.FontWeight(s.Semibold), s.LineHeight(1.35),
+								s.TextColor(func() s.Color {
+									if isActive() {
+										return s.Palette.Accent
+									}
+									return s.Palette.Text
+								}),
+							)
 						})
 					}
 				})
 
 				// 5. 随机公开文章卡（显式「换一篇」才切换）
 				ui.Show(func() bool { return a.homeArticle.Get() != nil }, func() {
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Padding(2, 0, 0, 4)).Children(func() {
 						ui.Text(a.trBind("home_articles_title")).Style(stSectionTitle)
 						renderTonalBtn(a.trBind("article_shuffle"), icons.Refresh(), func() { a.shuffleHomeArticle() }, s.Height(30), s.Padding(0, 12))
 					})
 
-					ui.Column().Style(stInteractiveCard, s.Width(s.Fill), s.Gap(6), s.Dynamic(func() s.Attr {
-						if a.homeRightMode.Get() == "article" {
-							return s.Of(s.BorderColor(s.Palette.Accent), s.Background(s.Palette.Selection))
-						}
-						return s.Of()
+					ui.Column().Style(stInteractiveCard, s.Width(s.Fill), s.Padding(16, 18), s.Gap(8), s.Dynamic(func() s.Attr {
+						return activeCardAttr(a.homeRightMode.Get() == "article")
 					})).OnClick(func() {
 						a.homeRightMode.Set("article")
 					}).Children(func() {
@@ -325,13 +348,13 @@ func (a *App) renderHomeView() {
 								return art.Title
 							}
 							return ""
-						}).Style(stCardTitle)
+						}).Style(stCardTitle, s.LineHeight(1.35))
 						ui.Text(func() string {
 							if art := a.homeArticle.Get(); art != nil {
 								return art.Summary
 							}
 							return ""
-						}).Style(stMuted, s.LineHeight(1.5))
+						}).Style(stMuted, s.LineHeight(1.55))
 					})
 				})
 			})
@@ -358,7 +381,7 @@ func (a *App) renderHomeView() {
 func (a *App) renderHomeGuidePane() {
 	scroll := ui.NewScrollState()
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip)).Children(func() {
-		ui.Box().Style(s.Width(s.Fill), s.Height(2), s.Background(s.Palette.Border), s.Shrink(0)).Children(func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(2), s.Background(s.Palette.SurfaceHover), s.Shrink(0)).Children(func() {
 			ui.Box().Style(s.Height(s.Fill), s.Background(s.Palette.Accent), s.Dynamic(func() s.Attr {
 				maxY := scroll.MaxY()
 				if maxY <= 1 {
@@ -368,25 +391,36 @@ func (a *App) renderHomeGuidePane() {
 				return s.Width(s.Percent(frac * 100))
 			}))
 		})
-		ui.ScrollView().TrackScroll(scroll).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.MaxWidth(740), s.Padding(28, 36), s.Gap(16)).Children(func() {
-				ui.DynamicOn(a.homeGuideID.Get, func(id string) {
-					g := guideByID(id)
-					ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-						ui.Icon(g.Icon()).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
-						ui.Text(a.trBind(g.CategoryKey)).Style(stBadge)
-						ui.Text(a.trBind("guide_read_time")).Style(stBadge)
+		renderCenteredScrollPageWithTrack(scroll, 740, 32, 40, 18, func() {
+			ui.DynamicOn(a.homeGuideID.Get, func(id string) {
+				g := guideByID(id)
+				ui.Row().Style(s.Align(s.Center), s.Wrap(true), s.Gap(8)).Children(func() {
+					ui.Box().Style(
+						s.Width(30), s.Height(30), s.Radius(9),
+						s.Background(s.Palette.Selection),
+						s.Align(s.Center), s.Justify(s.Center), s.Shrink(0),
+					).Children(func() {
+						ui.Icon(g.Icon()).Style(s.Width(17), s.Height(17), s.TextColor(s.Palette.Accent))
 					})
-					ui.Text(a.trBind(g.TitleKey)).Style(s.FontSize(24), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text))
-					ui.Text(a.trBind(g.SummaryKey)).Style(s.FontSize(14.5), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.6))
-					ui.Box().Style(stDivider)
+					renderTagPill(a.trBind(g.CategoryKey), nil)
+					renderTagPill(a.trBind("guide_read_time"), nil)
+				})
+				ui.Text(a.trBind(g.TitleKey)).Style(
+					s.FontSize(26), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text), s.LineHeight(1.3),
+				)
+				ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Stretch)).Children(func() {
+					ui.Box().Style(s.Width(3), s.Radius(2), s.Background(s.Palette.Accent), s.Shrink(0))
+					ui.Text(a.trBind(g.SummaryKey)).Style(
+						s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.7), s.Grow(1),
+					)
+				})
+				ui.Box().Style(stDivider)
 
-					// 从统一四语 i18n string-array 读取正文（完整支持 en / zh-Hans / zh-Hant / ja）
-					ui.DynamicOn(a.currentLang, func(lang string) {
-						for _, p := range i18n.Array(lang, g.BodyKey) {
-							ui.Text(p).Style(s.FontSize(15), s.TextColor(s.Palette.Text), s.LineHeight(1.85)).Selectable()
-						}
-					})
+				// 从统一四语 i18n string-array 读取正文（完整支持 en / zh-Hans / zh-Hant / ja）
+				ui.DynamicOn(a.currentLang, func(lang string) {
+					for _, p := range i18n.Array(lang, g.BodyKey) {
+						ui.Text(p).Style(s.FontSize(15.5), s.TextColor(s.Palette.Text), s.LineHeight(1.9)).Selectable()
+					}
 				})
 			})
 		})
@@ -396,7 +430,7 @@ func (a *App) renderHomeGuidePane() {
 func (a *App) renderHomeArticlePane() {
 	scroll := ui.NewScrollState()
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip)).Children(func() {
-		ui.Box().Style(s.Width(s.Fill), s.Height(2), s.Background(s.Palette.Border), s.Shrink(0)).Children(func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(2), s.Background(s.Palette.SurfaceHover), s.Shrink(0)).Children(func() {
 			ui.Box().Style(s.Height(s.Fill), s.Background(s.Palette.Accent), s.Dynamic(func() s.Attr {
 				maxY := scroll.MaxY()
 				if maxY <= 1 {
@@ -406,36 +440,38 @@ func (a *App) renderHomeArticlePane() {
 				return s.Width(s.Percent(frac * 100))
 			}))
 		})
-		ui.ScrollView().TrackScroll(scroll).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.MaxWidth(740), s.Padding(28, 36), s.Gap(16)).Children(func() {
-				ui.DynamicOn(func() string {
-					if art := a.homeArticle.Get(); art != nil {
-						return art.ID
-					}
-					return ""
-				}, func(_ string) {
-					art := a.homeArticle.Peek()
-					if art == nil {
-						renderEmptyState(icons.AutoStories(), a.trBind("home_articles_title"), a.trBind("library_empty"), nil, nil)
-						return
-					}
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-						ui.Text(art.Category).Style(stBadge)
-						renderTonalBtn(a.trBind("article_shuffle"), icons.Refresh(), func() { a.shuffleHomeArticle() }, s.Height(32), s.Padding(0, 12))
-					})
-					ui.Text(art.Title).Style(s.FontSize(24), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text)).Selectable()
-					if art.Summary != "" {
-						// 导语引言竖条（对齐 ArticleScreen.kt）
-						ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Stretch)).Children(func() {
-							ui.Box().Style(s.Width(3), s.Radius(2), s.Background(s.Palette.Accent), s.Shrink(0))
-							ui.Text(art.Summary).Style(s.FontSize(14.5), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.65), s.Grow(1)).Selectable()
-						})
-					}
-					ui.Box().Style(stDivider)
-					for _, p := range art.Paragraphs {
-						ui.Text(p).Style(s.FontSize(15), s.TextColor(s.Palette.Text), s.LineHeight(1.85)).Selectable()
-					}
+		renderCenteredScrollPageWithTrack(scroll, 740, 32, 40, 18, func() {
+			ui.DynamicOn(func() string {
+				if art := a.homeArticle.Get(); art != nil {
+					return art.ID
+				}
+				return ""
+			}, func(_ string) {
+				art := a.homeArticle.Peek()
+				if art == nil {
+					renderEmptyState(icons.AutoStories(), a.trBind("home_articles_title"), a.trBind("library_empty"), nil, nil)
+					return
+				}
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
+					renderTagPill(art.Category, nil)
+					renderTonalBtn(a.trBind("article_shuffle"), icons.Refresh(), func() { a.shuffleHomeArticle() }, s.Height(32), s.Padding(0, 12))
 				})
+				ui.Text(art.Title).Style(
+					s.FontSize(26), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text), s.LineHeight(1.3),
+				).Selectable()
+				if art.Summary != "" {
+					// 导语引言竖条（对齐 ArticleScreen.kt）
+					ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Stretch)).Children(func() {
+						ui.Box().Style(s.Width(3), s.Radius(2), s.Background(s.Palette.Accent), s.Shrink(0))
+						ui.Text(art.Summary).Style(
+							s.FontSize(15), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.7), s.Grow(1),
+						).Selectable()
+					})
+				}
+				ui.Box().Style(stDivider)
+				for _, p := range art.Paragraphs {
+					ui.Text(p).Style(s.FontSize(15.5), s.TextColor(s.Palette.Text), s.LineHeight(1.9)).Selectable()
+				}
 			})
 		})
 	})
@@ -456,48 +492,58 @@ func (a *App) renderPressureExitView(embedded bool) {
 		{"support_read_title", "support_read_text", icons.AutoStories, true},
 	}
 
-	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(820), s.Padding(28, 36), s.Gap(18)).Children(func() {
-			ui.Text(a.trBind("support_page_title")).Style(s.FontSize(24), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text))
-			ui.Text(a.trBind("support_intro")).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.6))
+	renderCenteredScrollPage(840, 32, 40, 20, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			ui.Text(a.trBind("support_page_title")).Style(
+				s.FontSize(26), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text), s.LineHeight(1.3),
+			)
+			ui.Text(a.trBind("support_intro")).Style(
+				s.FontSize(14.5), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.65),
+			)
+		})
 
-			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(12)).Children(func() {
-				for _, ch := range choices {
-					ch := ch
-					cardStyle := stCard
-					if ch.isRead {
-						cardStyle = stInteractiveCard
-					}
-					box := ui.Column().Style(cardStyle, s.Grow(1), s.MinWidth(320), s.Gap(8))
-					if ch.isRead {
-						box.OnClick(func() {
-							if a.homeArticle.Peek() == nil {
-								a.shuffleHomeArticle()
-							}
-							if embedded {
-								a.homeRightMode.Set("article")
-							} else {
-								a.switchTopTab(RouteHome)
-								a.homeRightMode.Set("article")
-							}
-						})
-					}
-					box.Children(func() {
-						ui.Row().Style(s.Align(s.Center), s.Justify(s.SpaceBetween), s.Width(s.Fill)).Children(func() {
-							ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-								ui.Icon(ch.icon()).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
-								ui.Text(a.trBind(ch.titleKey)).Style(stCardTitle)
-							})
-							if ch.isRead {
-								ui.Icon(icons.ChevronRight()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.TextMuted))
-							}
-						})
-						ui.Text(a.trBind(ch.bodyKey)).Style(s.FontSize(13.5), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.65))
+		ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(14), s.Align(s.Stretch)).Children(func() {
+			for _, ch := range choices {
+				ch := ch
+				cardStyle := stCard
+				if ch.isRead {
+					cardStyle = stInteractiveCard
+				}
+				box := ui.Column().Style(cardStyle, s.Grow(1), s.MinWidth(320), s.Padding(20), s.Gap(12))
+				if ch.isRead {
+					box.OnClick(func() {
+						if a.homeArticle.Peek() == nil {
+							a.shuffleHomeArticle()
+						}
+						if embedded {
+							a.homeRightMode.Set("article")
+						} else {
+							a.switchTopTab(RouteHome)
+							a.homeRightMode.Set("article")
+						}
 					})
 				}
-			})
-
-			ui.Text(a.trBind("support_note")).Style(stMuted, s.Padding(6, 0))
+				box.Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Justify(s.SpaceBetween), s.Width(s.Fill), s.Gap(10)).Children(func() {
+						ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+							ui.Box().Style(
+								s.Width(36), s.Height(36), s.Radius(11),
+								s.Background(s.Palette.Selection),
+								s.Align(s.Center), s.Justify(s.Center), s.Shrink(0),
+							).Children(func() {
+								ui.Icon(ch.icon()).Style(s.Width(19), s.Height(19), s.TextColor(s.Palette.Accent))
+							})
+							ui.Text(a.trBind(ch.titleKey)).Style(stCardTitle)
+						})
+						if ch.isRead {
+							ui.Icon(icons.ChevronRight()).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.TextMuted), s.Shrink(0))
+						}
+					})
+					ui.Text(a.trBind(ch.bodyKey)).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.65))
+				})
+			}
 		})
+
+		ui.Text(a.trBind("support_note")).Style(stMuted, s.Padding(4, 2), s.LineHeight(1.55))
 	})
 }

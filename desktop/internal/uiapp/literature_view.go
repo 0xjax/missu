@@ -15,6 +15,29 @@ import (
 
 const literaturePageSize = 50
 
+// 诗文左侧索引无边框列表行静态样式（消除 1px 灰框视觉噪声，选中态柔和提亮）。
+var (
+	stLitRowBase = s.Of(
+		s.Width(s.Fill),
+		s.Padding(10, 12),
+		s.Gap(8),
+		s.Radius(12),
+		s.Align(s.Center),
+		s.BorderWidth(0),
+		s.Cursor(s.CursorPointer),
+	)
+	stLitRowUnselected = s.Of(
+		s.Background(s.Transparent),
+		s.Hover(s.Background(s.Palette.SurfaceHover)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+	)
+	stLitRowSelected = s.Of(
+		s.Background(s.Palette.Selection),
+		s.Hover(s.Background(s.Palette.Selection)),
+		s.Pressed(s.Background(s.Palette.Selection)),
+	)
+)
+
 // renderLiteratureView 渲染诗文宽屏双栏：
 // 左列 FTS5 可取消检索 + 收藏/体裁/排序 + 主题微标与行内收藏 + 虚拟化分页列表；
 // 右列精读正本（含顶部阅读进度条、多章典籍序言+顺序正文+目录弹窗跳转、非空注释/译文/赏析顺序展开、详情加载态与错误重试）。
@@ -137,8 +160,8 @@ func (a *App) renderLiteratureView() {
 				)
 			})
 
-			// 体裁过滤条（全部 / 诗 / 词 / 曲 / 文 / 典籍，无 1px 灰框）
-			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(4)).Children(func() {
+			// 体裁过滤条（单行横向可滚胶囊条，固定高度杜绝折行膨胀）
+			ui.Row().Style(stHorizontalSubStrip).Children(func() {
 				for _, k := range kinds {
 					k := k
 					renderSegmentTab(
@@ -148,14 +171,14 @@ func (a *App) renderLiteratureView() {
 							a.litKind.Set(k.kind)
 							a.loadLiteraturePageAsync(true)
 						},
-						s.Height(30), s.Padding(0, 11),
+						s.Height(28), s.Padding(0, 11),
 					)
 				}
 			})
 
-			// 排序 + 收藏筛选行
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(6)).Children(func() {
-				ui.Row().Style(s.Gap(4)).Children(func() {
+			// 排序 + 收藏筛选紧凑单行（360px–396px 宽下零截断）
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(4), s.Shrink(0)).Children(func() {
+				ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(3), s.Overflow(s.ScrollX)).Children(func() {
 					for _, so := range sorts {
 						so := so
 						renderSegmentTab(
@@ -165,12 +188,12 @@ func (a *App) renderLiteratureView() {
 								a.litSort.Set(so.sort)
 								a.loadLiteraturePageAsync(true)
 							},
-							s.Height(28), s.Padding(0, 10),
+							s.Height(28), s.Padding(0, 9),
 						)
 					}
 				})
 				ui.ButtonBase().
-					Style(stSegmentTab, s.Height(28), s.Padding(0, 10), s.Dynamic(func() s.Attr {
+					Style(stSegmentTab, s.Height(28), s.Padding(0, 9), s.Shrink(0), s.Dynamic(func() s.Attr {
 						return segmentTabActiveAttr(a.litFavOnly.Get())
 					})).
 					OnClick(func() {
@@ -188,7 +211,7 @@ func (a *App) renderLiteratureView() {
 					})
 			})
 
-			// 列表主体（虚拟化 ui.List，含主题微标与行内收藏按钮）
+			// 列表主体（虚拟化无边框列表行，含主题微标与行内收藏按钮）
 			ui.Box().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 				ui.Show(func() bool { return a.litError.Get() != "" }, func() {
 					renderErrorState(a.litError.Get, a.trBind("common_retry"), func() {
@@ -204,13 +227,12 @@ func (a *App) renderLiteratureView() {
 							ui.List(a.litItems, func(w contract.LiteratureWorkSummary) string { return w.ID }, func(w contract.LiteratureWorkSummary, _ ui.ListRow) {
 								work := w
 								ui.Row().Style(
-									stInteractiveCard,
-									s.Width(s.Fill), s.Padding(10, 12), s.Gap(8), s.Radius(12), s.Align(s.Center),
+									stLitRowBase,
 									s.Dynamic(func() s.Attr {
 										if a.litSelectedID.Get() == work.ID {
-											return s.Of(s.BorderColor(s.Palette.Accent), s.Background(s.Palette.Selection))
+											return stLitRowSelected
 										}
-										return s.Of()
+										return stLitRowUnselected
 									}),
 								).OnClick(func() {
 									a.litSelectedID.Set(work.ID)
@@ -219,7 +241,15 @@ func (a *App) renderLiteratureView() {
 								}).Children(func() {
 									ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
 										ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
-											ui.Text(work.Title).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.SingleLine(true), s.Shrink(1))
+											ui.Text(work.Title).Style(
+												s.FontSize(14), s.FontWeight(s.Semibold), s.SingleLine(true), s.Shrink(1),
+												s.TextColor(func() s.Color {
+													if a.litSelectedID.Get() == work.ID {
+														return s.Palette.Accent
+													}
+													return s.Palette.Text
+												}),
+											)
 											ui.Text(func() string { return a.literatureKindLabel(work.Kind) }).Style(stBadge)
 										})
 										ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
@@ -251,11 +281,11 @@ func (a *App) renderLiteratureView() {
 										}),
 									)
 								})
-							}).EstimatedRowHeight(68).NearEnd(10).EndReached(func(_ int) {
+							}).EstimatedRowHeight(64).NearEnd(10).EndReached(func(_ int) {
 								if a.litHasMore.Peek() && !a.litLoading.Peek() && a.litLoadMoreErr.Peek() == "" {
 									a.loadLiteraturePageAsync(false)
 								}
-							}).TrackScroll(litListScroll).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6))
+							}).TrackScroll(litListScroll).Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(2))
 						})
 					})
 				})
@@ -310,7 +340,7 @@ func (a *App) renderLiteratureView() {
 func (a *App) renderLiteratureDetailPane(work *contract.LiteratureWork, toggleLitFav func(id string)) {
 	litScroll := ui.NewScrollState()
 	tocOpen := ui.NewSignal(false)
-	var scrollBox ui.Element
+	var scrollHost ui.Element
 	chapRefs := make([]ui.Element, len(work.Chapters))
 
 	isFav := func() bool {
@@ -327,10 +357,10 @@ func (a *App) renderLiteratureDetailPane(work *contract.LiteratureWork, toggleLi
 			return
 		}
 		el := chapRefs[idx]
-		if !el.Valid() || !scrollBox.Valid() {
+		if !el.Valid() || !scrollHost.Valid() {
 			return
 		}
-		targetY := litScroll.Y() + (el.Bounds().Y - scrollBox.Bounds().Y) - 16
+		targetY := litScroll.Y() + (el.Bounds().Y - scrollHost.Bounds().Y) - 16
 		if targetY < 0 {
 			targetY = 0
 		}
@@ -359,21 +389,24 @@ func (a *App) renderLiteratureDetailPane(work *contract.LiteratureWork, toggleLi
 			)
 		})
 
-		ui.ScrollView().Ref(&scrollBox).TrackScroll(litScroll).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.MaxWidth(780), s.Padding(28, 36), s.Gap(16)).Children(func() {
-				// 标题、体裁、主题、作者、典籍目录按钮与收藏按钮
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
-					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(6)).Children(func() {
+		// 限宽居中古典精读阅读区（外缘留白支持滚动，scrollHost 用于章节锚点精确跳转）
+		ui.Column().Ref(&scrollHost).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Overflow(s.Clip)).Children(func() {
+			renderCenteredScrollPageWithTrack(litScroll, 760, 32, 40, 18, func() {
+				// 标题、体裁/主题胶囊、作者行、典籍目录按钮与收藏按钮
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Justify(s.SpaceBetween), s.Gap(16)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(10)).Children(func() {
 						ui.Row().Style(s.Wrap(true), s.Align(s.Center), s.Gap(8)).Children(func() {
-							ui.Text(func() string { return a.literatureKindLabel(work.Kind) }).Style(stBadge)
+							renderTagPill(func() string { return a.literatureKindLabel(work.Kind) }, nil, s.Height(24), s.Padding(0, 10))
 							if len(work.Theme) > 0 {
-								ui.Text(func() string { return pickLocalizedString(work.Theme, a.currentLang()) }).Style(stBadge)
+								renderTagPill(func() string { return pickLocalizedString(work.Theme, a.currentLang()) }, nil, s.Height(24), s.Padding(0, 10))
 							}
 							if work.Author != "" {
-								ui.Text(work.Author).Style(stMuted)
+								ui.Text(work.Author).Style(stMuted, s.FontSize(13))
 							}
 						})
-						ui.Text(work.Title).Style(s.FontSize(26), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text)).Selectable()
+						ui.Text(work.Title).Style(
+							s.FontSize(28), s.FontWeight(s.Bold), s.LineHeight(1.3), s.TextColor(s.Palette.Text),
+						).Selectable()
 					})
 
 					ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Shrink(0)).Children(func() {
@@ -411,9 +444,9 @@ func (a *App) renderLiteratureDetailPane(work *contract.LiteratureWork, toggleLi
 
 				ui.Box().Style(stDivider)
 
-				// 正文内容：同时保留 work.Text（序言/正文）并顺序渲染全部 work.Chapters（带小节标题，不再丢弃序言或用按钮刷屏）
+				// 正文内容：保留 work.Text（序言/正文）并顺序渲染全部 work.Chapters
 				if strings.TrimSpace(work.Text) != "" {
-					ui.Text(work.Text).Style(s.FontSize(17), s.LineHeight(1.95), s.TextColor(s.Palette.Text)).Selectable()
+					ui.Text(work.Text).Style(s.FontSize(17.5), s.LineHeight(2.0), s.TextColor(s.Palette.Text)).Selectable()
 				}
 				for idx, ch := range work.Chapters {
 					i := idx
@@ -421,17 +454,17 @@ func (a *App) renderLiteratureDetailPane(work *contract.LiteratureWork, toggleLi
 					if chapTitle == "" {
 						chapTitle = fmt.Sprintf("#%d", i+1)
 					}
-					ui.Column().Ref(&chapRefs[i]).Style(s.Width(s.Fill), s.Padding(14, 0, 4, 0), s.Gap(10)).Children(func() {
+					ui.Column().Ref(&chapRefs[i]).Style(s.Width(s.Fill), s.Padding(16, 0, 4, 0), s.Gap(10)).Children(func() {
 						ui.Text(chapTitle).Style(
-							s.FontSize(18), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Accent),
+							s.FontSize(19), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Accent),
 						).Selectable()
 						if strings.TrimSpace(ch.Text) != "" {
-							ui.Text(ch.Text).Style(s.FontSize(16.5), s.LineHeight(1.95), s.TextColor(s.Palette.Text)).Selectable()
+							ui.Text(ch.Text).Style(s.FontSize(17.5), s.LineHeight(2.0), s.TextColor(s.Palette.Text)).Selectable()
 						}
 					})
 				}
 
-				// 注释 / 译文 / 赏析：仅顺序渲染非空板块，彻底消灭空白面板（对齐 LiteratureScreen.kt）
+				// 注释 / 译文 / 赏析：平静无边框色调卡片，仅顺序渲染非空板块
 				ui.DynamicOn(a.currentLang, func(lang string) {
 					notes := pickLocalizedSlice(work.Notes, lang)
 					trans := pickLocalizedString(work.Translation, lang)
@@ -444,21 +477,21 @@ func (a *App) renderLiteratureDetailPane(work *contract.LiteratureWork, toggleLi
 					ui.Box().Style(stDivider)
 					ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
 						if len(notes) > 0 {
-							ui.Column().Style(stCard, s.Width(s.Fill), s.Gap(8)).Children(func() {
+							ui.Column().Style(stCard, s.Width(s.Fill), s.Padding(20, 22), s.Gap(10)).Children(func() {
 								ui.Text(a.trBind("poetry_notes")).Style(stSectionTitle)
-								ui.Text(strings.Join(notes, "\n")).Style(s.FontSize(14), s.LineHeight(1.75), s.TextColor(s.Palette.TextMuted)).Selectable()
+								ui.Text(strings.Join(notes, "\n")).Style(s.FontSize(14.5), s.LineHeight(1.8), s.TextColor(s.Palette.TextMuted)).Selectable()
 							})
 						}
 						if trans != "" {
-							ui.Column().Style(stCard, s.Width(s.Fill), s.Gap(8)).Children(func() {
+							ui.Column().Style(stCard, s.Width(s.Fill), s.Padding(20, 22), s.Gap(10)).Children(func() {
 								ui.Text(a.trBind("poetry_translation")).Style(stSectionTitle)
-								ui.Text(trans).Style(s.FontSize(14.5), s.LineHeight(1.8), s.TextColor(s.Palette.TextMuted)).Selectable()
+								ui.Text(trans).Style(s.FontSize(15), s.LineHeight(1.85), s.TextColor(s.Palette.TextMuted)).Selectable()
 							})
 						}
 						if appr != "" {
-							ui.Column().Style(stCard, s.Width(s.Fill), s.Gap(8)).Children(func() {
+							ui.Column().Style(stCard, s.Width(s.Fill), s.Padding(20, 22), s.Gap(10)).Children(func() {
 								ui.Text(a.trBind("poetry_appreciation")).Style(stSectionTitle)
-								ui.Text(appr).Style(s.FontSize(14.5), s.LineHeight(1.8), s.TextColor(s.Palette.TextMuted)).Selectable()
+								ui.Text(appr).Style(s.FontSize(15), s.LineHeight(1.85), s.TextColor(s.Palette.TextMuted)).Selectable()
 							})
 						}
 					})
@@ -467,15 +500,13 @@ func (a *App) renderLiteratureDetailPane(work *contract.LiteratureWork, toggleLi
 		})
 	})
 
-	// 典籍多章节目录快速跳转弹窗
+	// 典籍多章节目录右侧抽屉（不遮挡正文阅读语境）
 	if len(work.Chapters) > 0 {
-		ui.Dialog(tocOpen, func(panel ui.Element) {
-			panel.Style(stModalPanel, s.Width(460), s.MaxWidth(s.Percent(92)), s.MaxHeight(580))
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-				ui.Text(func() string { return fmt.Sprintf("%s (%d)", a.tr("literature_chapters"), len(work.Chapters)) }).Style(stCardTitle)
-				renderIconBtn(icons.Close(), 18, a.trBind("common_cancel"), a.trBind("common_cancel"), func() { tocOpen.Set(false) })
-			})
-			ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(480)).Children(func() {
+		renderSideDrawer(
+			tocOpen,
+			360,
+			func() string { return fmt.Sprintf("%s (%d)", a.tr("literature_chapters"), len(work.Chapters)) },
+			func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 					for idx, ch := range work.Chapters {
 						i := idx
@@ -484,18 +515,33 @@ func (a *App) renderLiteratureDetailPane(work *contract.LiteratureWork, toggleLi
 							chapTitle = fmt.Sprintf("#%d", i+1)
 						}
 						ui.Row().Style(
-							stGroupRow, s.Padding(9, 12), s.Radius(10), s.Gap(10),
+							stLitRowBase, s.Padding(10, 12), s.Radius(10), s.Gap(10),
+							s.Dynamic(func() s.Attr {
+								if a.litChapterIdx.Get() == i {
+									return stLitRowSelected
+								}
+								return stLitRowUnselected
+							}),
 						).OnClick(func() {
+							a.litChapterIdx.Set(i)
 							tocOpen.Set(false)
 							a.postUI(func() { scrollToChapter(i) })
 						}).Children(func() {
 							ui.Text(fmt.Sprintf("%02d", i+1)).Style(stMuted, s.FontSize(11.5), s.Shrink(0))
-							ui.Text(chapTitle).Style(s.FontSize(13.5), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+							ui.Text(chapTitle).Style(
+								s.FontSize(13.5), s.SingleLine(true), s.Grow(1), s.MinWidth(0),
+								s.TextColor(func() s.Color {
+									if a.litChapterIdx.Get() == i {
+										return s.Palette.Accent
+									}
+									return s.Palette.Text
+								}),
+							)
 						})
 					}
 				})
-			})
-		})
+			},
+		)
 	}
 }
 
