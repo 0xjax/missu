@@ -16,7 +16,7 @@ const (
 	detailCacheTTL   = 5 * time.Minute
 )
 
-// ClientFactoryOptions 配置默认十源漫画仓库共用的底层网络与验证回调。
+// ClientFactoryOptions 配置默认九源漫画仓库共用的底层网络与验证回调。
 type ClientFactoryOptions struct {
 	HTTPClient *http.Client
 	Config     *contract.RuntimeConfig
@@ -71,7 +71,7 @@ func NewRepository(sources []contract.ComicSourceAPI) *Repository {
 	}
 }
 
-// NewDefaultRepository 按 contract.AllComicSources 固定十源顺序构建默认漫画仓库。
+// NewDefaultRepository 按 contract.AllComicSources 固定九源顺序构建默认漫画仓库。
 func NewDefaultRepository(opts ClientFactoryOptions) *Repository {
 	makeClient := func(id contract.ComicSourceID, ua string, kind contract.ChallengeKind) *netx.SourceHTTPClient {
 		return netx.NewSourceHTTPClient(netx.SourceClientOptions{
@@ -93,7 +93,6 @@ func NewDefaultRepository(opts ClientFactoryOptions) *Repository {
 		NewDingManhuaAPI(stdClient(contract.ComicSourceDingManhua)),
 		NewMyComicAPI(stdClient(contract.ComicSourceMyComic)),
 		NewKalamComicAPI(makeClient(contract.ComicSourceKalam, contract.KalamUserAgent, contract.ChallengeAccessButton)),
-		NewComixAPI(stdClient(contract.ComicSourceComix)),
 		NewAsuraScansAPI(stdClient(contract.ComicSourceAsura)),
 		NewLagoonScansAPI(stdClient(contract.ComicSourceLagoon)),
 		NewToonzAPI(stdClient(contract.ComicSourceToonz)),

@@ -2,18 +2,13 @@ package comic
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -71,16 +66,6 @@ func testClientFunc(
 		UserAgent:     userAgent,
 		ChallengeKind: kind,
 	})
-}
-
-func readFixture(t *testing.T, name string) string {
-	t.Helper()
-	path := filepath.Join("..", "..", "..", "testdata", "fixtures", name)
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read fixture %s: %v", path, err)
-	}
-	return string(raw)
 }
 
 func TestCopyReadsRealJsonListAndDetailAndPages(t *testing.T) {
@@ -232,244 +217,6 @@ func TestKalamListCategoryRawHtmlAndCfVerify(t *testing.T) {
 		pages[0].URL != "https://image.kalaimg.top/image/p1.webp?cf_verify=tok_abc" ||
 		pages[0].Referer != "https://image.kalaimg.top/" {
 		t.Fatalf("unexpected kalam pages: %+v", pages)
-	}
-}
-
-func TestComixSignsCanonicalRequest(t *testing.T) {
-	crypto := NewComixCrypto()
-	token := crypto.Sign("/manga", [][2]string{
-		{"page", "1"},
-		{"limit", "28"},
-		{"order[views_total]", "desc"},
-		{"content_rating[0]", "safe"},
-		{"content_rating[1]", "suggestive"},
-	})
-	const want = "s3e.XUTzBBU4yhc6PkNP"
-	if token != want {
-		t.Fatalf("signature mismatch: got %q, want %q", token, want)
-	}
-}
-
-func TestComixParsesAllFourRealFixturesByteForByte(t *testing.T) {
-	cases := []struct {
-		fixture string
-		keyID   string
-		prefix  string
-	}{
-		{"comix-apicore-x58.js", "x58", "PY6noHo3255nSLZMNLZQjiiKzcgA8mzzpo8brkCcswc="},
-		{"comix-apicore-current.js", "bqr", "GrHlf7LP+MszDnF2Tkg2RQflDesqKfIHAJfmRUgrH4k="},
-		{"comix-secure-d3e.js", "d3e", "8HhLpF0umzyYB1n8cshXLYcTartOt3TR5HaboqO9yBQ="},
-		{"comix-secure-s3e.js", "s3e", "wSaeweMYWHY1ng6i7zZqBlV4zslpIYTzPPC/LL8UYXA="},
-	}
-	for _, tc := range cases {
-		t.Run(tc.fixture, func(t *testing.T) {
-			source := readFixture(t, tc.fixture)
-			mat, err := ParseComixMaterial(source)
-			if err != nil {
-				t.Fatalf("ParseComixMaterial(%s) failed: %v", tc.fixture, err)
-			}
-			if mat.KeyID != tc.keyID {
-				t.Fatalf("keyId mismatch: got %q, want %q", mat.KeyID, tc.keyID)
-			}
-			if len(mat.Bytes) != 1088 {
-				t.Fatalf("material size mismatch: got %d, want 1088", len(mat.Bytes))
-			}
-			gotPrefix := base64.StdEncoding.EncodeToString(mat.Bytes[:32])
-			if gotPrefix != tc.prefix {
-				t.Fatalf("prefix mismatch: got %q, want %q", gotPrefix, tc.prefix)
-			}
-			if tc.keyID == "s3e" {
-				builtIn := NewComixCrypto().CurrentMaterial()
-				if !reflect.DeepEqual(mat.Bytes, builtIn.Bytes) {
-					t.Fatalf("parsed s3e 1088-byte material differs from built-in material")
-				}
-				sig := SignComix("/manga", [][2]string{
-					{"page", "1"},
-					{"limit", "28"},
-					{"order[views_total]", "desc"},
-					{"content_rating[0]", "safe"},
-					{"content_rating[1]", "suggestive"},
-				}, mat)
-				if sig != "s3e.XUTzBBU4yhc6PkNP" {
-					t.Fatalf("parsed s3e signature mismatch: got %q", sig)
-				}
-			}
-		})
-	}
-}
-
-func TestComixDecryptsReal153PageChapterFixtureAndCurrentEndToEnd(t *testing.T) {
-	ctx := context.Background()
-	legacyMat, err := ParseComixMaterial(readFixture(t, "comix-apicore-current.js"))
-	if err != nil {
-		t.Fatalf("parse bqr fixture: %v", err)
-	}
-	chapterRoot := parseJSONObj(readFixture(t, "comix-chapter.json"))
-	enc := jsonTextOrEmpty(chapterRoot["e"])
-	plain, err := DecryptComix(enc, legacyMat)
-	if err != nil {
-		t.Fatalf("DecryptComix real chapter: %v", err)
-	}
-	legacyPages := jsonArr(jsonAt(parseJSONObj(plain), "result", "pages", "items"))
-	if len(legacyPages) != 153 {
-		t.Fatalf("expected 153 decrypted pages, got %d", len(legacyPages))
-	}
-	firstURL := jsonTextOrEmpty(jsonObj(legacyPages[0])["url"])
-	if !strings.HasPrefix(firstURL, "https://pq4.mindfuldailylife.site/hi/") {
-		t.Fatalf("unexpected first decrypted page url: %s", firstURL)
-	}
-
-	crypto := NewComixCrypto()
-	currentPayload := `{"result":{"pages":{"items":[{"url":"https://pq4.mindfuldailylife.site/hi/001.webp"}]}}}`
-	currentBody := `{"e":"` + crypto.encryptForTest(currentPayload, 7) + `"}`
-	api := NewComixAPIWithCrypto(testClientStatic(currentBody), crypto)
-	pages, err := api.GetChapterPages(ctx, "9nej6", "11836211")
-	if err != nil {
-		t.Fatalf("GetChapterPages: %v", err)
-	}
-	if len(pages) != 1 || pages[0].URL != "https://pq4.mindfuldailylife.site/hi/001.webp" || pages[0].Referer != "" {
-		t.Fatalf("unexpected pages (expected empty referer): %+v", pages)
-	}
-}
-
-func TestComixListRatingsDedupBatchedPaginationRotationAndWAF(t *testing.T) {
-	ctx := context.Background()
-
-	// 1. Browse vs Search content_rating
-	var requestedURLs []string
-	api := NewComixAPI(testClientURL(func(rawURL string) string {
-		requestedURLs = append(requestedURLs, rawURL)
-		return fixtureComixList
-	}))
-	page, err := api.GetComics(ctx, contract.ComicFeedPopular, 1, nil)
-	if err != nil {
-		t.Fatalf("GetComics: %v", err)
-	}
-	if len(page.Items) != 1 || page.Items[0].ID != "9nej6" || page.Items[0].Cover == nil ||
-		page.Items[0].Cover.URL != "https://comix.li/images/covers/52/5b/cover.jpg" ||
-		page.Items[0].Cover.Referer != "" || page.NextPage == nil || *page.NextPage != 2 {
-		t.Fatalf("unexpected comix list: %+v", page)
-	}
-	if _, err := api.Search(ctx, "the maid", 1); err != nil {
-		t.Fatalf("Search: %v", err)
-	}
-	browseU, _ := url.Parse(requestedURLs[0])
-	if browseU.Query().Get("content_rating[0]") != "safe" ||
-		browseU.Query().Get("content_rating[1]") != "suggestive" ||
-		browseU.Query().Get("content_rating[2]") != "" {
-		t.Fatalf("unexpected browse ratings: %s", requestedURLs[0])
-	}
-	searchU, _ := url.Parse(requestedURLs[1])
-	for i, want := range []string{"safe", "suggestive", "erotica", "pornographic"} {
-		if got := searchU.Query().Get(fmt.Sprintf("content_rating[%d]", i)); got != want {
-			t.Fatalf("search rating[%d] = %q, want %q", i, got, want)
-		}
-	}
-	if searchU.Query().Get("content_rating[4]") != "" {
-		t.Fatalf("unexpected extra search rating: %s", requestedURLs[1])
-	}
-
-	// 2. Detail + 5-way batched pagination + multi-scanlator dedup
-	var batchPages sync.Map
-	detailAPI := NewComixAPI(testClientURL(func(rawURL string) string {
-		if !strings.Contains(rawURL, "/chapters?") {
-			return fixtureComixDetail
-		}
-		u, _ := url.Parse(rawURL)
-		p := u.Query().Get("page")
-		batchPages.Store(p, true)
-		switch p {
-		case "1":
-			return `{"status":"ok","result":{"items":[
-				{"id":10,"number":1,"name":"Fan ES","language":"es","isOfficial":true,"votes":99},
-				{"id":11,"number":1,"name":"Fan EN","language":"en","isOfficial":false,"votes":5},
-				{"id":12,"number":1,"name":"Official EN","language":"en","isOfficial":true,"votes":1}
-			],"meta":{"page":1,"lastPage":7,"hasNext":true}}}`
-		default:
-			return fmt.Sprintf(`{"status":"ok","result":{"items":[{"id":%s00,"number":%s,"name":""}],"meta":{"page":%s,"lastPage":7,"hasNext":%t}}}`, p, p, p, p != "7")
-		}
-	}))
-	detail, err := detailAPI.GetDetail(ctx, "9nej6")
-	if err != nil {
-		t.Fatalf("GetDetail: %v", err)
-	}
-	if !reflect.DeepEqual(detail.Authors, []string{"Biga (비가)"}) || !reflect.DeepEqual(detail.Tags, []string{"Action", "Adventure"}) {
-		t.Fatalf("unexpected detail meta: %+v", detail)
-	}
-	if len(detail.Chapters) != 7 {
-		t.Fatalf("expected 7 deduplicated chapters across 7 pages, got %d: %+v", len(detail.Chapters), detail.Chapters)
-	}
-	if detail.Chapters[0].ID != "12" || detail.Chapters[0].Title != "Ch. 1 · Official EN" {
-		t.Fatalf("expected Official EN chapter to win dedup, got %+v", detail.Chapters[0])
-	}
-	for p := 1; p <= 7; p++ {
-		if _, ok := batchPages.Load(fmt.Sprintf("%d", p)); !ok {
-			t.Fatalf("expected chapter page %d to be fetched", p)
-		}
-	}
-
-	// 3. Key rotation on 403 key_retired from secure-*.js
-	secureScript := readFixture(t, "comix-secure-s3e.js")
-	var rotRequests int32
-	rotCrypto := NewComixCrypto()
-	rotCrypto.SetMaterial(ComixMaterial{Bytes: make([]byte, 1088), KeyID: "old"})
-	rotAPI := NewComixAPIWithCrypto(testClientFunc(func(r *http.Request) (int, string, string) {
-		atomic.AddInt32(&rotRequests, 1)
-		raw := r.URL.String()
-		switch {
-		case raw == "https://comix.li/":
-			return 200, "text/html; charset=utf-8", `<link rel="modulepreload" href="/assets/build/35595e3de3c9808fc1aa70/dist/secure-tqblsl-CmiwFvGp.js">`
-		case raw == "https://comix.li/assets/build/35595e3de3c9808fc1aa70/dist/secure-tqblsl-CmiwFvGp.js":
-			return 200, "application/javascript; charset=utf-8", secureScript
-		case strings.Contains(raw, "/api/v1/manga"):
-			tok := r.URL.Query().Get("_")
-			if strings.HasPrefix(tok, "old.") {
-				return 403, "application/json", `{"message":"Invalid token.","code":"key_retired"}`
-			}
-			if tok != "s3e.XUTzBBU4yhc6PkNP" {
-				t.Errorf("unexpected rotated token: %s", tok)
-			}
-			return 200, "application/json", fixtureComixList
-		default:
-			t.Errorf("unexpected rotation url: %s", raw)
-			return 404, "text/plain", "not found"
-		}
-	}, nil, "", ""), rotCrypto)
-	rotPage, err := rotAPI.GetComics(ctx, contract.ComicFeedPopular, 1, nil)
-	if err != nil {
-		t.Fatalf("key rotation GetComics: %v", err)
-	}
-	if len(rotPage.Items) != 1 || rotPage.Items[0].ID != "9nej6" {
-		t.Fatalf("unexpected rotated list: %+v", rotPage)
-	}
-	if rotCrypto.CurrentMaterial().KeyID != "s3e" || atomic.LoadInt32(&rotRequests) != 4 {
-		t.Fatalf("expected kid=s3e and 4 requests, got kid=%s reqs=%d", rotCrypto.CurrentMaterial().KeyID, rotRequests)
-	}
-
-	// 4. COMIX_WAF 403 captcha_required -> ChallengeComixWAF -> retry without returning HTML as JSON
-	var wafCalls int32
-	var gotChallengeKind contract.ChallengeKind
-	var gotChallengeURL string
-	wafHandler := challengeFunc(func(_ context.Context, req contract.ChallengeRequest) (contract.ChallengeResult, error) {
-		gotChallengeKind = req.Kind
-		gotChallengeURL = req.URL
-		return contract.ChallengeResult{Passed: true, HTML: "<html>home</html>"}, nil
-	})
-	wafAPI := NewComixAPI(testClientFunc(func(r *http.Request) (int, string, string) {
-		if atomic.AddInt32(&wafCalls, 1) == 1 {
-			return 403, "application/json", `{"error":"captcha_required","challenge":"/@waf/challenge"}`
-		}
-		return 200, "application/json", fixtureComixList
-	}, wafHandler, "", ""))
-	wafPage, err := wafAPI.GetComics(ctx, contract.ComicFeedPopular, 1, nil)
-	if err != nil {
-		t.Fatalf("COMIX_WAF retry failed: %v", err)
-	}
-	if gotChallengeKind != contract.ChallengeComixWAF || gotChallengeURL != "https://comix.li/@waf/challenge" {
-		t.Fatalf("unexpected WAF challenge: kind=%s url=%s", gotChallengeKind, gotChallengeURL)
-	}
-	if len(wafPage.Items) != 1 || wafPage.Items[0].ID != "9nej6" || atomic.LoadInt32(&wafCalls) != 2 {
-		t.Fatalf("unexpected WAF retry result: %+v calls=%d", wafPage, wafCalls)
 	}
 }
 
@@ -791,28 +538,28 @@ func TestRepositoryOrderAndLRUTTLCache(t *testing.T) {
 
 	// 插入 16 条，访问第 0 条提升其活跃度，再插入第 17 条时应淘汰第 1 条而非第 0 条
 	for i := 0; i < 16; i++ {
-		repo.CacheDetail(contract.ComicSourceComix, &contract.ComicDetail{ID: fmt.Sprintf("id-%d", i), Title: fmt.Sprintf("T%d", i)})
+		repo.CacheDetail(contract.ComicSourceCopy, &contract.ComicDetail{ID: fmt.Sprintf("id-%d", i), Title: fmt.Sprintf("T%d", i)})
 	}
-	if _, ok := repo.CachedDetail(contract.ComicSourceComix, "id-0"); !ok {
+	if _, ok := repo.CachedDetail(contract.ComicSourceCopy, "id-0"); !ok {
 		t.Fatalf("expected id-0 hit")
 	}
-	repo.CacheDetail(contract.ComicSourceComix, &contract.ComicDetail{ID: "id-16", Title: "T16"})
-	if _, ok := repo.CachedDetail(contract.ComicSourceComix, "id-0"); !ok {
+	repo.CacheDetail(contract.ComicSourceCopy, &contract.ComicDetail{ID: "id-16", Title: "T16"})
+	if _, ok := repo.CachedDetail(contract.ComicSourceCopy, "id-0"); !ok {
 		t.Fatalf("expected recently accessed id-0 retained")
 	}
-	if _, ok := repo.CachedDetail(contract.ComicSourceComix, "id-1"); ok {
+	if _, ok := repo.CachedDetail(contract.ComicSourceCopy, "id-1"); ok {
 		t.Fatalf("expected least recently used id-1 evicted")
 	}
 
 	// 验证 InvalidateDetail
-	repo.InvalidateDetail(contract.ComicSourceComix, "id-0")
-	if _, ok := repo.CachedDetail(contract.ComicSourceComix, "id-0"); ok {
+	repo.InvalidateDetail(contract.ComicSourceCopy, "id-0")
+	if _, ok := repo.CachedDetail(contract.ComicSourceCopy, "id-0"); ok {
 		t.Fatalf("expected id-0 invalidated")
 	}
 
 	// 验证 5 分钟 TTL 过期
 	now = now.Add(5*time.Minute + time.Second)
-	if _, ok := repo.CachedDetail(contract.ComicSourceComix, "id-16"); ok {
+	if _, ok := repo.CachedDetail(contract.ComicSourceCopy, "id-16"); ok {
 		t.Fatalf("expected id-16 expired after 5m TTL")
 	}
 
@@ -892,17 +639,6 @@ const (
     <li><a href="/chapter/67213-2-2.html">2卷</a></li>
   </ul></div>
 </body></html>`
-
-	fixtureComixList = `
-{"status":"ok","result":{"items":[{
-  "id":50370,"hid":"9nej6","title":"Return of the Blossoming Blade","latestChapter":189.2,
-  "poster":{"medium":"/images/covers/52/5b/cover.jpg"}
-}],"meta":{"page":1,"hasNext":true}}}`
-
-	fixtureComixDetail = `
-{"status":"ok","result":{"hid":"9nej6","title":"Return of the Blossoming Blade",
-  "poster":{"medium":"/images/covers/52/5b/cover.jpg"},"authors":[{"title":"Biga (비가)"}],
-  "genres":[{"title":"Action"},{"title":"Adventure"}],"status":"releasing","synopsis":"Chung Myung returns."}}`
 
 	fixtureManhwaDenList = `
 <div class="page-content-listing item-default"><div class="page-item-detail">

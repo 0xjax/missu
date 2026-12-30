@@ -283,62 +283,6 @@ func TestChallengeCoordinatorSingleFlightAndLease(t *testing.T) {
 }
 
 func TestSourceHTTPClientChallenges(t *testing.T) {
-	t.Run("COMIX_WAF never returns HTML as JSON and retries with cookie", func(t *testing.T) {
-		jar, _ := NewDiskCookieJar("")
-		cfg := contract.NewRuntimeConfig()
-		var gotChallengeURL string
-		var gotKind contract.ChallengeKind
-
-		var srvURL string
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if c, err := r.Cookie("waf_pass"); err == nil && c.Value == "1" {
-				w.Header().Set("Content-Type", "application/json")
-				_, _ = w.Write([]byte(`{"ok":true}`))
-				return
-			}
-			w.WriteHeader(http.StatusForbidden)
-			_, _ = w.Write([]byte(`{"error":"captcha_required","challenge":"/@waf/custom"}`))
-		}))
-		defer srv.Close()
-		srvURL = srv.URL
-
-		u, _ := url.Parse(srvURL)
-		handler := &stubChallengeHandler{
-			fn: func(ctx context.Context, req contract.ChallengeRequest) (contract.ChallengeResult, error) {
-				gotChallengeURL = req.URL
-				gotKind = req.Kind
-				return contract.ChallengeResult{
-					Passed: true,
-					HTML:   "<html>homepage-not-json</html>",
-					Cookies: []contract.CookieDTO{
-						{Name: "waf_pass", Value: "1", Domain: u.Hostname(), Path: "/"},
-					},
-				}, nil
-			},
-		}
-		coord := NewChallengeCoordinator(handler, jar, cfg)
-		client := NewSourceHTTPClient(SourceClientOptions{
-			HTTPClient: &http.Client{Jar: jar},
-			Config:     cfg,
-			Challenge:  coord,
-			Source:     "comix",
-		})
-
-		body, err := client.Get(context.Background(), srvURL+"/api/manga")
-		if err != nil {
-			t.Fatalf("COMIX_WAF Get failed: %v", err)
-		}
-		if body != `{"ok":true}` {
-			t.Fatalf("COMIX_WAF returned %q, must NOT return HTML", body)
-		}
-		if gotKind != contract.ChallengeComixWAF {
-			t.Fatalf("kind = %s, want COMIX_WAF", gotKind)
-		}
-		if !strings.HasSuffix(gotChallengeURL, "/@waf/custom") {
-			t.Fatalf("challengeURL = %q", gotChallengeURL)
-		}
-	})
-
 	t.Run("CLOUDFLARE returns non-empty HTML directly", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("cf-mitigated", "challenge")

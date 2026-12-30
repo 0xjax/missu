@@ -2,7 +2,7 @@
 
 | 目录 | 状态 | 说明 |
 |---|---|---|
-| `core-go/` | **现役 / 共享后端** | 纯 Go 1.27 共享核心：30 个线上内容源、`uTLS` + `DiskCookieJar` + `ChallengeCoordinator`、本地回环 HTTP（`127.0.0.1:0` + `X-Missu-Token`）与媒体代理、零 CGO SQLite+FTS5 诗文/文章/离线 ECDICT/`user.db` |
+| `core-go/` | **现役 / 共享后端** | 纯 Go 1.27 共享核心：29 个线上内容源、`uTLS` + `DiskCookieJar` + `ChallengeCoordinator`、本地回环 HTTP（`127.0.0.1:0` + `X-Missu-Token`）与媒体代理、零 CGO SQLite+FTS5 诗文/文章/离线 ECDICT/`user.db` |
 | `app/` + `bridge-android/` | **现役 / Android** | Kotlin + Jetpack Compose（Gradle 根 = 仓库根）；`bridge-android/` 将 `core-go/` 编译为 16KB 对齐 `libmissucore.so` 嵌入 `:app` |
 | `desktop/` | **现役 / Windows x64** | 纯 Go 1.27（`CGO_ENABLED=0`）+ MyGo（`v1.0.0-beta.16`）GPU 原生桌面端（Direct3D 11 / Mica / 按需 `ui.WebView`） |
 | `legacy/expo/` | **legacy** | Expo SDK 58 参照实现与设计规格；不构建、不运行，需要对照时先 `bun install` |
@@ -36,8 +36,8 @@ Android 交付包名 `app.missu`，应用名 `Missu`；Windows x64 桌面端输�
 
 ## 开发流程
 
-- 业务模块：共享取数、解析、模型、媒体代理与离线数据统一收敛至纯 Go `core-go/`（替代原 Kotlin JVM `:core`、`Jsoup` 与 Android 三枚图片拦截器）；`bridge-android/` 编译 16KB 页对齐（`-Wl,-z,max-page-size=16384`）`libmissucore.so` 供 Android `:app` 嵌入，`:app` 保留精简 Kotlin 接口/DTO、`GoCoreNative` / `GoCoreManager` / `GoProxyImageInterceptor` 与 UI/平台适配（`network_security_config.xml` 仅对 `127.0.0.1` 放行明文回环，JNI 入口固定于 `proguard-rules.pro`）；`desktop/` 直接引用 `core-go/`。两端一级导航固定为首页 / 探索 / 我的（Android Medium 及以上宽屏/折叠屏展开态切为左侧 M3E `WideNavigationRail`，桌面端为左侧可折叠 `NavigationRail`，并在首页、我的、诗文、视频与小说/漫画详情启用主从双栏、网格按可用视口自适应列数）；「探索」整合呈现安静无封面的阅读（小说 / 漫画 / 诗文）与影片（影视剧集 / 番剧动画 / 纪录与公开课，底部独立分隔成人影片）入口，主动点入推入独立全屏二级多源浏览页（顶栏下拉切源 + 随滚单行 L4 主分类/目录条 + Tune 细粒度筛选），不预拉封面，新增源不得增加一级导航项；收藏与历史由我的统一承载，内容页保留对应内容库快捷入口。30 个线上内容源统一在 `core-go/pkg/sources/` 实现（MissAV + 12 影片 + 10 漫画含 Comix VM 字节码解析 + 7 小说），小说首批七源固定为搬山人 / cool18 / Asura Novels / 爱下电子书 / 全本小说 qb5 / 小说狂人 / 52书库；影片多源共用 `core-go/pkg/contract` 模型（MissAV 保留专属目录、账号与片单扩展）；跨源作品不得合并。`:baselineprofile` 仅生成启动 Profile，不进交付 APK。
-- 修改后先按受影响端构建：改动 `core-go/` 且涉及 Android 先执行 `build-go-core.ps1` 再执行 `build.ps1`；改动 `desktop/` 执行 `build-desktop.ps1`。Android 未指定安装目标时，构建后询问模拟器还是手机，禁止自动启动模拟器；明确目标后再 `install/run`（真机设 `ANDROID_SERIAL`），装机后交用户验收；未经明确要求，禁止运行测试、`check`、`selftest` 或自动化实测。
+- 业务模块：共享取数、解析、模型、媒体代理与离线数据统一收敛至纯 Go `core-go/`（替代原 Kotlin JVM `:core`、`Jsoup` 与 Android 三枚图片拦截器）；`bridge-android/` 编译 16KB 页对齐（`-Wl,-z,max-page-size=16384`）`libmissucore.so` 供 Android `:app` 嵌入，`:app` 保留精简 Kotlin 接口/DTO、`GoCoreNative` / `GoCoreManager` / `GoProxyImageInterceptor` 与 UI/平台适配（`network_security_config.xml` 仅对 `127.0.0.1` 放行明文回环，JNI 入口固定于 `proguard-rules.pro`）；`desktop/` 直接引用 `core-go/`。两端一级导航固定为首页 / 探索 / 我的（Android Medium 及以上宽屏/折叠屏展开态切为左侧 M3E `WideNavigationRail`，桌面端为左侧可折叠 `NavigationRail`，并在首页、我的、诗文、视频与小说/漫画详情启用主从双栏、网格按可用视口自适应列数）；「探索」整合呈现安静无封面的阅读（小说 / 漫画 / 诗文）与影片（影视剧集 / 番剧动画 / 纪录与公开课，底部独立分隔成人影片）入口，主动点入推入独立全屏二级多源浏览页（顶栏下拉切源 + 随滚单行 L4 主分类/目录条 + Tune 细粒度筛选），不预拉封面，新增源不得增加一级导航项；收藏与历史由我的统一承载，内容页保留对应内容库快捷入口。29 个线上内容源统一在 `core-go/pkg/sources/` 实现（MissAV + 12 影片 + 9 漫画 + 7 小说），小说首批七源固定为搬山人 / cool18 / Asura Novels / 爱下电子书 / 全本小说 qb5 / 小说狂人 / 52书库；影片多源共用 `core-go/pkg/contract` 模型（MissAV 保留专属目录、账号与片单扩展）；跨源作品不得合并。`:baselineprofile` 仅生成启动 Profile，不进交付 APK。
+- 修改后先按受影响端构建：改动 `core-go/` 且涉及 Android 先执行 `build-go-core.ps1` 再执行 `build.ps1`；涉及桌面端时，无 `Missu.exe` 进程占用则直接 `build-desktop.ps1 -Install`（无需询问，不得自动 `-Run`），占用时仅执行 `build-desktop.ps1` 并提示。Android 未指定安装目标时，构建后询问模拟器还是手机，禁止自动启动模拟器；明确目标后再 `install/run`（真机设 `ANDROID_SERIAL`），装机后交用户验收；未经明确要求，禁止运行测试、`check`、`selftest` 或自动化实测。
 - `check` 与提交解耦：仅在用户要求完整验证或发布前执行一次；普通 UI 调整、局部修复和连续修正不执行。
 - 未经用户明确要求，构建装机后**禁止点击、截屏、dump UI 或抓日志**。用户指定的 `journeys/*.xml` 验证按 `android-cli` 技能逐步执行，不改写成坐标脚本。
 - Windows 桌面端 UI 视觉自审一律走 `ui.NewTester` + `(*ui.Tester).Image()` 纯进程内离屏光栅化渲染（零系统窗口、零端口监听、零工作区外临时文件）；**未经用户明确同意，禁止拉起真实桌面窗口或通过 `mygo-automation` 抢占用户桌面**。桌面端不默认驻留系统托盘，关闭主窗口即退出。

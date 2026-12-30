@@ -1,12 +1,14 @@
 package webviewhost
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
 	"strings"
 	"sync"
+	"time"
 
 	"app.missu/core/pkg/contract"
 	"app.missu/desktop/internal/platform"
@@ -16,7 +18,11 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-const playerBridgePrefix = "__MISSU_PLAYER__:"
+const (
+	playerBridgePrefix = "__MISSU_PLAYER__:"
+	playerEvalTimeout  = 3 * time.Second
+	playerEvalQueueCap = 32
+)
 
 // PlayerLabels 允许 UI 层传入当前界面语言的本地化播放器文案。
 type PlayerLabels struct {
@@ -119,6 +125,8 @@ type PlayerHost struct {
 	mu          sync.Mutex
 	wv          *mygo.WebView
 	offConsole  func()
+	evalCh      chan string
+	evalCancel  context.CancelFunc
 	ready       bool
 	destroyed   bool
 	keepAwakeOn bool
@@ -214,20 +222,52 @@ func (p *PlayerHost) AttachWindow(win *mygo.Window) (*mygo.WebView, error) {
 		p.HandleBridgeMessage(m.Text)
 	})
 
+	evalCtx, evalCancel := context.WithCancel(context.Background())
+	evalCh := make(chan string, playerEvalQueueCap)
+
 	p.mu.Lock()
 	if p.destroyed {
 		p.mu.Unlock()
+		evalCancel()
 		offConsole()
 		wv.Destroy()
 		return nil, errors.New("webviewhost/player: host destroyed during attach")
 	}
 	p.wv = wv
 	p.offConsole = offConsole
+	p.evalCh = evalCh
+	p.evalCancel = evalCancel
 	baseURL := p.resolveBaseURLLocked()
 	p.mu.Unlock()
 
+	go runPlayerEvalWorker(evalCtx, wv, evalCh)
+
 	pg.LoadHTML(resources.PlayerHTMLDocument(), baseURL)
 	return wv, nil
+}
+
+// runPlayerEvalWorker 在独立 goroutine 上顺序执行播放器 JS 指令。
+// CRITICAL: 绝不可在主 UI 线程（OnClick / ui.Watch / ui.OnCleanup）同步调用 Page.Eval，
+// 否则 MyGo 的 await(ch) 会重入 Win32 消息循环（backend().Step()），在 reactive.flush()
+// 或 WebView2 的 Runtime.bindingCalled COM 回调内造成路由切换卡死或重入死锁。
+func runPlayerEvalWorker(ctx context.Context, wv *mygo.WebView, ch <-chan string) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case script, ok := <-ch:
+			if !ok || wv == nil || wv.IsDestroyed() {
+				return
+			}
+			pg := wv.Page()
+			if pg == nil {
+				return
+			}
+			callCtx, cancel := context.WithTimeout(ctx, playerEvalTimeout)
+			_, _ = pg.EvalContext(callCtx, script)
+			cancel()
+		}
+	}
 }
 
 // Load 加载或切换视频播放配置；若播放器 HTML 尚未触发 ready，将自动排队并在 ready 后立即下发。
@@ -247,10 +287,9 @@ func (p *PlayerHost) Load(cfg PlayerConfig) error {
 		p.mu.Unlock()
 		return nil
 	}
-	wv := p.wv
 	p.mu.Unlock()
 
-	return evalPlayerCall(wv, "load", copyCfg)
+	return p.enqueueCall("load", copyCfg)
 }
 
 // Play 开始或恢复播放。
@@ -285,7 +324,10 @@ func (p *PlayerHost) SetFullscreenState(fullscreen bool) error {
 	return p.evalArg("setFullscreenState", fullscreen)
 }
 
-// Destroy 停止播放、释放息屏锁并销毁底层 WebView。
+// Destroy 停止播放、释放息屏锁并异步销毁底层 WebView。
+// CRITICAL: Destroy 常在 ui.OnCleanup（reactive.flush() 与 WebView2 Runtime.bindingCalled
+// 回调栈内，如视频聚焦时按 Esc 返回）被调用。不得同步调用 Page.Eval（重入消息循环）或同步
+// 关闭 WebView2 控制器，改为立即停止指令队列并投递到下一轮主循环执行 wv.Destroy()。
 func (p *PlayerHost) Destroy() {
 	p.mu.Lock()
 	p.destroyed = true
@@ -293,13 +335,19 @@ func (p *PlayerHost) Destroy() {
 	p.pendingCfg = nil
 	wv := p.wv
 	off := p.offConsole
+	evalCancel := p.evalCancel
 	p.wv = nil
 	p.offConsole = nil
+	p.evalCh = nil
+	p.evalCancel = nil
 	wasAwake := p.keepAwakeOn
 	p.keepAwakeOn = false
 	disableAwake := p.opts.DisableKeepAwake
 	p.mu.Unlock()
 
+	if evalCancel != nil {
+		evalCancel()
+	}
 	if wasAwake && !disableAwake {
 		_ = platform.SetKeepAwake(false)
 	}
@@ -307,10 +355,9 @@ func (p *PlayerHost) Destroy() {
 		off()
 	}
 	if wv != nil && !wv.IsDestroyed() {
-		if pg := wv.Page(); pg != nil {
-			_, _ = pg.Eval(`window.__missuPlayer && window.__missuPlayer.destroy()`)
-		}
-		wv.Destroy()
+		// NOTE: 从独立 goroutine 调用 wv.Destroy() 会经 MyGo onMain -> loop.post
+		// 排到下一轮主线程事件循环执行 destroyWebView，避开当前 reactive.flush() 与 COM 回调栈。
+		go wv.Destroy()
 	}
 }
 
@@ -328,22 +375,18 @@ func (p *PlayerHost) HandleBridgeMessage(raw string) bool {
 	p.mu.Lock()
 	cb := p.callbacks
 	lastCfg := p.lastCfg
-	var flushWV *mygo.WebView
 	var flushCfg *PlayerConfig
 	if ev.Type == "ready" {
 		p.ready = true
 		if p.pendingCfg != nil && p.wv != nil && !p.wv.IsDestroyed() {
-			flushWV = p.wv
 			flushCfg = p.pendingCfg
 			p.pendingCfg = nil
 		}
 	}
 	p.mu.Unlock()
 
-	if flushWV != nil && flushCfg != nil {
-		go func() {
-			_ = evalPlayerCall(flushWV, "load", *flushCfg)
-		}()
+	if flushCfg != nil {
+		_ = p.enqueueCall("load", *flushCfg)
 	}
 
 	switch ev.Type {
@@ -467,24 +510,44 @@ func (p *PlayerHost) updateKeepAwake(active bool) {
 }
 
 func (p *PlayerHost) evalSimple(method string) error {
-	p.mu.Lock()
-	wv := p.wv
-	p.mu.Unlock()
-	if wv == nil || wv.IsDestroyed() || wv.Page() == nil {
-		return nil
-	}
-	_, err := wv.Page().Eval(fmt.Sprintf(`window.__missuPlayer && window.__missuPlayer.%s()`, method))
-	return err
+	p.enqueueScript(fmt.Sprintf(`window.__missuPlayer && window.__missuPlayer.%s()`, method))
+	return nil
 }
 
 func (p *PlayerHost) evalArg(method string, arg any) error {
-	p.mu.Lock()
-	wv := p.wv
-	p.mu.Unlock()
-	if wv == nil || wv.IsDestroyed() {
-		return nil
+	return p.enqueueCall(method, arg)
+}
+
+func (p *PlayerHost) enqueueCall(method string, arg any) error {
+	data, err := json.Marshal(arg)
+	if err != nil {
+		return err
 	}
-	return evalPlayerCall(wv, method, arg)
+	p.enqueueScript(fmt.Sprintf(`window.__missuPlayer && window.__missuPlayer.%s(%s)`, method, string(data)))
+	return nil
+}
+
+func (p *PlayerHost) enqueueScript(script string) {
+	p.mu.Lock()
+	ch := p.evalCh
+	destroyed := p.destroyed
+	p.mu.Unlock()
+	if destroyed || ch == nil {
+		return
+	}
+	select {
+	case ch <- script:
+	default:
+		// 队列偶发满载时丢弃一条最旧控制指令，确保最新用户操作不阻塞主 UI 线程。
+		select {
+		case <-ch:
+		default:
+		}
+		select {
+		case ch <- script:
+		default:
+		}
+	}
 }
 
 func (p *PlayerHost) resolveBaseURLLocked() string {
@@ -496,19 +559,6 @@ func (p *PlayerHost) resolveBaseURLLocked() string {
 		}
 	}
 	return p.opts.BaseURL
-}
-
-func evalPlayerCall(wv *mygo.WebView, method string, arg any) error {
-	if wv == nil || wv.IsDestroyed() || wv.Page() == nil {
-		return nil
-	}
-	data, err := json.Marshal(arg)
-	if err != nil {
-		return err
-	}
-	script := fmt.Sprintf(`window.__missuPlayer && window.__missuPlayer.%s(%s)`, method, string(data))
-	_, err = wv.Page().Eval(script)
-	return err
 }
 
 func firstNonEmpty(values ...string) string {

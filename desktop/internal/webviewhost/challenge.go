@@ -15,16 +15,20 @@ import (
 )
 
 const (
+	// DefaultDesktopUserAgent 是 Windows 桌面端首次同步真实 WebView2 UA 前的默认桌面 Chrome UA，
+	// 避免 core-go 默认 Android Mobile UA 在桌面端触发额外风控拦截。
+	DefaultDesktopUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
 	defaultFirstCheckDelay = 300 * time.Millisecond
 	defaultPollInterval    = 500 * time.Millisecond
-	defaultDOMReadyTimeout = 2 * time.Second
+	defaultDOMReadyTimeout = 1 * time.Second
 	defaultProbeTimeout    = 2 * time.Second
 	defaultHTMLReadTimeout = 10 * time.Second
 	defaultGiveUpAttempts  = 12  // 12 × 500ms = 6 秒宽限期
 	defaultMaxAttempts     = 120 // 隐藏探针最多等待 60 秒
 )
 
-// localizedChallengeTitles 覆盖 Cloudflare 常见本地化挑战页标题（英文/简中/繁中/日文/韩文）。
+// localizedChallengeTitles 覆盖 Cloudflare / Turnstile 常见本地化挑战页标题（英文/简中/繁中/日文/韩文）。
 var localizedChallengeTitles = []string{
 	"just a moment",
 	"请稍候",
@@ -33,14 +37,23 @@ var localizedChallengeTitles = []string{
 	"잠시만 기다려",
 	"attention required",
 	"checking your browser",
+	"verify you are human",
+	"verifying you are human",
+	"one more step",
+	"security check",
+	"ddos-guard",
 }
 
-// challengeProbeJS 在目标页内探测 Cloudflare / Kalam(#vb) / Comix WAF 与正文状态。
-// NOTE: 与 Android `ChallengeOverlay.kt` 保持同一套实测信号，使用 JSON 序列化避免标题中 `|` 干扰解析。
+// challengeProbeJS 在目标页内探测 Cloudflare / Turnstile / Kalam(#vb) 与正文状态。
+// NOTE: 使用 JSON 序列化避免标题中 `|` 干扰解析，并同时检查 Turnstile iframe 与挑战表单标记。
 const challengeProbeJS = `JSON.stringify({
 	t: document.title || "",
 	r: document.readyState || "",
-	c: (typeof window._cf_chl_opt !== "undefined"),
+	c: (typeof window._cf_chl_opt !== "undefined") ||
+		!!document.getElementById("challenge-form") ||
+		!!document.getElementById("cf-challenge-running") ||
+		!!document.getElementById("turnstile-wrapper") ||
+		!!document.querySelector('iframe[src*="challenges.cloudflare.com"], .cf-turnstile, input[name="cf-turnstile-response"]'),
 	v: (!!document.getElementById("vb")),
 	u: (location && location.href) ? location.href : "",
 	n: (document.body && document.body.innerText) ? document.body.innerText.trim().length : 0
@@ -48,11 +61,12 @@ const challengeProbeJS = `JSON.stringify({
 
 const readOuterHTMLJS = `(function(){ return document.documentElement ? document.documentElement.outerHTML : ""; })()`
 
-// challengeDarkThemeJS 将 Cloudflare 挑战页自带的 `@media (prefers-color-scheme: dark)` 规则解包，
-// 防止深色窗口下出现深底深字。
+// challengeDarkThemeJS 仅在 WebView2 未原生激活 prefers-color-scheme: dark 时解包挑战页深色规则，
+// 避免无谓改写挑战页 DOM 或把浅色验证页文字改成白字白底。
 const challengeDarkThemeJS = `(function(){
 	var doc=document, root=doc.documentElement;
 	if(!root){return -1;}
+	if(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches){return 1;}
 	var st=doc.getElementById("missu-theme");
 	if(!st){
 		st=doc.createElement("style");
@@ -76,10 +90,11 @@ const challengeDarkThemeJS = `(function(){
 		try{rules=doc.styleSheets[k].cssRules;}catch(e){continue;}
 		if(rules){walk(rules);}
 	}
+	if(!collected.length){return 0;}
 	var css=collected.join("\n");
 	css+="\nhtml,body{background-color:transparent!important}\nhtml{color:#F2F2F2!important}";
 	st.textContent=css;
-	st.dataset.rules=collected.length?"1":"0";
+	st.dataset.rules="1";
 	st.dataset.count=String(collected.length);
 	return collected.length;
 })()`
@@ -87,6 +102,7 @@ const challengeDarkThemeJS = `(function(){
 // ChallengeWindowConfig 描述验证窗口创建时的参数。
 type ChallengeWindowConfig struct {
 	Title          string
+	Kind           contract.ChallengeKind
 	UserAgent      string
 	AcceptLanguage string
 	DarkTheme      bool
@@ -225,7 +241,7 @@ func NewChallengeHost(cfg ChallengeConfig) *ChallengeHost {
 	}
 }
 
-// Verify 执行 Missu 静默探针与人机验证流程，返回最新 Cookies、FinalUA 与（非 ComixWAF）目标页 HTML。
+// Verify 执行 Missu 静默探针与人机验证流程，返回最新 Cookies、FinalUA 与目标页 HTML。
 func (h *ChallengeHost) Verify(ctx context.Context, req contract.ChallengeRequest) (contract.ChallengeResult, error) {
 	if strings.TrimSpace(req.URL) == "" {
 		return contract.ChallengeResult{}, &contract.APIError{
@@ -299,6 +315,7 @@ func (h *ChallengeHost) runSerialized(ctx context.Context, req contract.Challeng
 
 	sess, err := h.cfg.Driver.Open(ctx, ChallengeWindowConfig{
 		Title:          title,
+		Kind:           req.Kind,
 		UserAgent:      req.UserAgent,
 		AcceptLanguage: req.AcceptLanguage,
 		DarkTheme:      dark,
@@ -336,8 +353,8 @@ func (h *ChallengeHost) runSerialized(ctx context.Context, req contract.Challeng
 	case <-time.After(h.cfg.DOMReadyTimeout):
 	}
 
-	if len(req.Cookies) > 0 {
-		if err := sess.SetCookies(req.Cookies); err != nil {
+	if inject := filterCookiesForInjection(req.Cookies, h.cfg.Now()); len(inject) > 0 {
+		if err := sess.SetCookies(inject); err != nil {
 			return contract.ChallengeResult{}, fmt.Errorf("webviewhost/challenge: inject cookies: %w", err)
 		}
 	}
@@ -353,11 +370,11 @@ func (h *ChallengeHost) runSerialized(ctx context.Context, req contract.Challeng
 		return contract.ChallengeResult{}, err
 	}
 
-	isComixWAF := req.Kind == contract.ChallengeComixWAF
 	isAccessButton := req.Kind == contract.ChallengeAccessButton
 	revealed := false
 	sawInteractiveChallenge := false
 	darkRulesApplied := false
+	nonChallengeAttempts := 0
 
 	for attempts := 1; ; attempts++ {
 		select {
@@ -381,13 +398,14 @@ func (h *ChallengeHost) runSerialized(ctx context.Context, req contract.Challeng
 		}
 
 		onTarget := sameChallengePath(currentURL, req.URL)
-		onComixChallenge := isComixWAF && (onTarget || strings.Contains(strings.ToLower(currentURL), "/@waf/challenge"))
 		challengePage := (probe != nil && probe.isCloudflareChallenge()) ||
-			(isAccessButton && probe != nil && probe.HasAccessBtn) ||
-			onComixChallenge
+			(isAccessButton && probe != nil && probe.HasAccessBtn)
 
 		if challengePage {
 			sawInteractiveChallenge = true
+			nonChallengeAttempts = 0
+		} else if probe != nil {
+			nonChallengeAttempts++
 		}
 
 		blankPage := probe != nil && ready == "complete" && contentLen == 0
@@ -406,22 +424,42 @@ func (h *ChallengeHost) runSerialized(ctx context.Context, req contract.Challeng
 		}
 
 		switch {
-		// Comix WAF（/@waf/challenge）：通过后页面跳转离场，不得返回 HTML，只交回最新 Cookies 与 UA。
-		case isComixWAF && !onComixChallenge && !challengePage && strings.HasPrefix(strings.ToLower(currentURL), "http"):
-			return h.buildSuccessResult(sess, req.URL, "")
+		// 首选结局：目标页已完整渲染出非空正文，直接带回 outerHTML + Cookies + UA。
+		case !challengePage && ready == "complete" && onTarget && contentLen > 0:
+			html := strings.TrimSpace(h.readOuterHTML(ctx, sess))
+			if looksLikeChallengeHTML(html) {
+				// 页面仍在挑战页（或刚进入二次校验跳转）：视为交互挑战继续等待。
+				sawInteractiveChallenge = true
+				nonChallengeAttempts = 0
+				if !revealed {
+					revealed = true
+					sess.Show()
+					sess.Focus()
+				}
+				break
+			}
+			return h.buildSuccessResult(sess, req.Kind, req.URL, currentURL, html)
 
-		// 非 ComixWAF 首选结局：目标页已完整渲染出非空正文，直接带回 outerHTML + Cookies + UA。
-		case !isComixWAF && !challengePage && ready == "complete" && onTarget && contentLen > 0:
-			html := h.readOuterHTML(ctx, sess)
-			return h.buildSuccessResult(sess, req.URL, strings.TrimSpace(html))
+		// 通过交互验证后跳转到规范路径或首页：交回最新 Cookies 与 UA 让 Go 重试，
+		// 避免把“刚过完人机验证后的 302 跳转（如登录失效回首页）”误判为验证失败。
+		case !challengePage && ready == "complete" && !onTarget && sawInteractiveChallenge && nonChallengeAttempts >= min(4, h.cfg.GiveUpAttempts):
+			return h.buildSuccessResult(sess, req.Kind, req.URL, currentURL, "")
 
-		// 非 ComixWAF 且已重定向去其他页面满宽限期：不再空等。
-		case !isComixWAF && !challengePage && ready == "complete" && !onTarget && attempts >= h.cfg.GiveUpAttempts:
+		// 未触发挑战就重定向去其他页面满宽限期：不再空等。
+		case !challengePage && ready == "complete" && !onTarget && !sawInteractiveChallenge && nonChallengeAttempts >= h.cfg.GiveUpAttempts:
 			return contract.ChallengeResult{Passed: false}, nil
 
-		// 已识别非空普通页但长期未 complete：宽限期后交回 Cookies 让 Go HTTP 客户端重试。
-		case !isComixWAF && !challengePage && !blankPage && identifiedPage && attempts >= h.cfg.GiveUpAttempts:
-			return h.buildSuccessResult(sess, req.URL, "")
+		// 已识别非空普通页但长期未 complete（例如第三方资源卡住 onload）：
+		// 使用离开挑战页后的 nonChallengeAttempts 计数，宽限期后优先尝试提取已渲染正文，否则交回 Cookies 重试。
+		case !challengePage && !blankPage && identifiedPage && nonChallengeAttempts >= h.cfg.GiveUpAttempts:
+			html := ""
+			if onTarget && contentLen > 0 {
+				candidate := strings.TrimSpace(h.readOuterHTML(ctx, sess))
+				if candidate != "" && !looksLikeChallengeHTML(candidate) {
+					html = candidate
+				}
+			}
+			return h.buildSuccessResult(sess, req.Kind, req.URL, currentURL, html)
 
 		// 隐藏探针从未出现交互挑战且超过总超时：判负退出。
 		case attempts >= h.cfg.MaxAttempts && !sawInteractiveChallenge:
@@ -437,17 +475,27 @@ func (h *ChallengeHost) runSerialized(ctx context.Context, req contract.Challeng
 	}
 }
 
-func (h *ChallengeHost) buildSuccessResult(sess ChallengeSession, targetURL, html string) (contract.ChallengeResult, error) {
+func (h *ChallengeHost) buildSuccessResult(sess ChallengeSession, kind contract.ChallengeKind, targetURL, currentURL, html string) (contract.ChallengeResult, error) {
 	cookies, err := sess.ListCookies(targetURL)
 	if err != nil {
 		// NOTE: 读取 Cookie 失败不丢弃已渲染 HTML，但尽量回传已拿到的 UA。
 		cookies = nil
 	}
+	if currentURL != "" && differentCookieHost(targetURL, currentURL) {
+		if extra, extraErr := sess.ListCookies(currentURL); extraErr == nil && len(extra) > 0 {
+			cookies = mergeCookies(cookies, extra)
+		}
+	}
+	finalUA := strings.TrimSpace(sess.UserAgent())
+	// NOTE: Kalam 使用源站专属移动端 UA 门禁，不得覆盖桌面端全局 RuntimeConfig.UserAgent。
+	if kind == contract.ChallengeAccessButton {
+		finalUA = ""
+	}
 	return contract.ChallengeResult{
 		Passed:  true,
 		HTML:    html,
 		Cookies: cookies,
-		FinalUA: strings.TrimSpace(sess.UserAgent()),
+		FinalUA: finalUA,
 	}, nil
 }
 
@@ -564,49 +612,117 @@ func cloneCookies(in []contract.CookieDTO) []contract.CookieDTO {
 	return out
 }
 
-// buildChallengePreloadJS 在页面脚本执行前同步 navigator.language/languages 与 color-scheme。
-func buildChallengePreloadJS(acceptLanguage string, darkTheme bool) string {
-	langs := parseAcceptLanguages(acceptLanguage)
-	langsJSON, _ := json.Marshal(langs)
-	primary := "zh-CN"
-	if len(langs) > 0 {
-		primary = langs[0]
+// isCloudflareChallengeCookie 识别 Cloudflare 自身签发的验证/风控 Cookie。
+// NOTE: 当 Go 请求被拦截拉起 WebView2 时，CookieJar 中旧的 cf_clearance / __cf_bm 已失效或绑定旧指纹，
+// 不应反灌回 WebView2，以免覆盖 WebView2 自身更鲜活的通行证或触发 2 秒 settle 空转。
+func isCloudflareChallengeCookie(name string) bool {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	return lower == "cf_clearance" ||
+		lower == "__cf_bm" ||
+		lower == "__cfwaitingroom" ||
+		strings.HasPrefix(lower, "cf_chl_")
+}
+
+func filterCookiesForInjection(cookies []contract.CookieDTO, now time.Time) []contract.CookieDTO {
+	if len(cookies) == 0 {
+		return nil
 	}
-	primaryJSON, _ := json.Marshal(primary)
+	out := make([]contract.CookieDTO, 0, len(cookies))
+	for _, c := range cookies {
+		if strings.TrimSpace(c.Name) == "" || strings.TrimSpace(c.Domain) == "" {
+			continue
+		}
+		if isCloudflareChallengeCookie(c.Name) {
+			continue
+		}
+		if !c.Expires.IsZero() && !c.Expires.After(now) {
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+func differentCookieHost(a, b string) bool {
+	ua, errA := url.Parse(strings.TrimSpace(a))
+	ub, errB := url.Parse(strings.TrimSpace(b))
+	if errA != nil || errB != nil || ua == nil || ub == nil {
+		return false
+	}
+	if !strings.EqualFold(ub.Scheme, "http") && !strings.EqualFold(ub.Scheme, "https") {
+		return false
+	}
+	ha := strings.ToLower(ua.Hostname())
+	hb := strings.ToLower(ub.Hostname())
+	return ha != "" && hb != "" && ha != hb
+}
+
+func mergeCookies(primary, extra []contract.CookieDTO) []contract.CookieDTO {
+	if len(extra) == 0 {
+		return primary
+	}
+	seen := make(map[string]int, len(primary)+len(extra))
+	out := make([]contract.CookieDTO, 0, len(primary)+len(extra))
+	add := func(c contract.CookieDTO) {
+		k := strings.ToLower(strings.TrimSpace(c.Domain)) + "\x00" + strings.TrimSpace(c.Path) + "\x00" + strings.TrimSpace(c.Name)
+		if idx, ok := seen[k]; ok {
+			out[idx] = c
+			return
+		}
+		seen[k] = len(out)
+		out = append(out, c)
+	}
+	for _, c := range primary {
+		add(c)
+	}
+	for _, c := range extra {
+		add(c)
+	}
+	return out
+}
+
+// looksLikeChallengeHTML 二次防线：拦截竞态下读到的 Cloudflare 挑战页 HTML，防止被误当作正文消费。
+func looksLikeChallengeHTML(rawHTML string) bool {
+	trimmed := strings.TrimSpace(rawHTML)
+	if trimmed == "" {
+		return false
+	}
+	lower := strings.ToLower(trimmed)
+	if strings.Contains(lower, "window._cf_chl_opt") ||
+		strings.Contains(lower, `id="challenge-form"`) ||
+		strings.Contains(lower, `id="cf-challenge-running"`) ||
+		strings.Contains(lower, "challenges.cloudflare.com/turnstile") {
+		return true
+	}
+	if idx := strings.Index(lower, "<title>"); idx >= 0 {
+		rest := lower[idx+len("<title>"):]
+		if end := strings.Index(rest, "</title>"); end >= 0 {
+			title := strings.TrimSpace(rest[:end])
+			for _, token := range localizedChallengeTitles {
+				if strings.Contains(title, token) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// buildChallengePreloadJS 仅同步无害的 color-scheme 提示；
+// CRITICAL: 绝不对 navigator.language / navigator.languages 做 Object.defineProperty 劫持，
+// 否则 Cloudflare Turnstile 反机器人检测会判定 navigator 被篡改并导致验证循环失败。
+func buildChallengePreloadJS(darkTheme bool) string {
 	scheme := "light"
 	if darkTheme {
 		scheme = "dark"
 	}
 	return fmt.Sprintf(`(function(){
 	try {
-		Object.defineProperty(navigator, "language", { get: function(){ return %s; }, configurable: true });
-		Object.defineProperty(navigator, "languages", { get: function(){ return %s; }, configurable: true });
-	} catch (_) {}
-	try {
 		var applyScheme = function(){ if (document.documentElement) document.documentElement.style.colorScheme = %q; };
 		applyScheme();
 		document.addEventListener("DOMContentLoaded", applyScheme, { once: true });
 	} catch (_) {}
-})();`, string(primaryJSON), string(langsJSON), scheme)
-}
-
-func parseAcceptLanguages(header string) []string {
-	if strings.TrimSpace(header) == "" {
-		return []string{"zh-CN", "zh", "en"}
-	}
-	parts := strings.Split(header, ",")
-	out := make([]string, 0, len(parts))
-	for _, p := range parts {
-		lang, _, _ := strings.Cut(p, ";")
-		lang = strings.TrimSpace(lang)
-		if lang != "" {
-			out = append(out, lang)
-		}
-	}
-	if len(out) == 0 {
-		return []string{"zh-CN", "zh", "en"}
-	}
-	return out
+})();`, scheme)
 }
 
 // MyGoChallengeDriver 使用 MyGo 隐藏窗口 + Windows WebView2 实现真实 ChallengeDriver。
@@ -623,6 +739,13 @@ func (MyGoChallengeDriver) Open(_ context.Context, cfg ChallengeWindowConfig) (C
 			Detail: "WebView2 runtime is not available",
 		}
 	}
+	// CRITICAL: Cloudflare 挑战页必须使用 Windows WebView2 原生真实 UA（留空不覆盖），
+	// 使 HTTP User-Agent 与 Sec-CH-UA-Platform("Windows")、navigator.platform("Win32") 和 TLS 指纹一致；
+	// 仅 Kalam 专属移动端门禁（ChallengeAccessButton）按需保留其源站 UA。
+	pageUA := ""
+	if cfg.Kind == contract.ChallengeAccessButton {
+		pageUA = strings.TrimSpace(cfg.UserAgent)
+	}
 	win := mygo.NewWindow(mygo.WindowOptions{
 		Title:           cfg.Title,
 		URL:             "about:blank",
@@ -634,8 +757,8 @@ func (MyGoChallengeDriver) Open(_ context.Context, cfg ChallengeWindowConfig) (C
 		Parent:          cfg.Parent,
 		BackgroundColor: "light-dark(#f8f4f5, #181214)",
 		Page: mygo.PageOptions{
-			UserAgent:            cfg.UserAgent,
-			PreloadScript:        buildChallengePreloadJS(cfg.AcceptLanguage, cfg.DarkTheme),
+			UserAgent:            pageUA,
+			PreloadScript:        buildChallengePreloadJS(cfg.DarkTheme),
 			BackgroundThrottling: mygo.ThrottlingOff,
 		},
 	})
@@ -665,23 +788,39 @@ func (s *mygoChallengeSession) SetCookies(cookies []contract.CookieDTO) error {
 
 func injectCookiesBestEffort(cookies []contract.CookieDTO, setFn func(mygo.Cookie) error) {
 	for _, c := range cookies {
-		if strings.TrimSpace(c.Name) == "" || strings.TrimSpace(c.Domain) == "" {
+		name := strings.TrimSpace(c.Name)
+		domain := strings.ToLower(strings.TrimSpace(c.Domain))
+		if name == "" || domain == "" {
 			continue
 		}
-		path := c.Path
-		if path == "" {
+		path := strings.TrimSpace(c.Path)
+		if path == "" || !strings.HasPrefix(path, "/") {
 			path = "/"
+		}
+		sameSite := toMyGoSameSite(c.SameSite)
+		if sameSite == mygo.CookieSameSiteNone && !c.Secure {
+			sameSite = ""
+		}
+		if strings.HasPrefix(name, "__Host-") {
+			if !c.Secure {
+				continue
+			}
+			domain = strings.TrimPrefix(domain, ".")
+			path = "/"
+		}
+		if strings.HasPrefix(name, "__Secure-") && !c.Secure {
+			continue
 		}
 		// NOTE: 单个 Cookie 因 Domain/SameSite 差异写入失败不应阻断整次验证，按条目尽力注入。
 		_ = setFn(mygo.Cookie{
-			Name:     c.Name,
+			Name:     name,
 			Value:    c.Value,
-			Domain:   strings.ToLower(strings.TrimSpace(c.Domain)),
+			Domain:   domain,
 			Path:     path,
 			Expires:  c.Expires,
 			Secure:   c.Secure,
 			HTTPOnly: c.HTTPOnly,
-			SameSite: toMyGoSameSite(c.SameSite),
+			SameSite: sameSite,
 		})
 	}
 }

@@ -278,7 +278,6 @@ class GoCoreManager(
         }
         val kind = when (obj.str("kind")) {
             "ACCESS_BUTTON" -> ChallengeKind.ACCESS_BUTTON
-            "COMIX_WAF" -> ChallengeKind.COMIX_WAF
             else -> ChallengeKind.CLOUDFLARE
         }
         val incomingCookies = obj.arr("cookies")

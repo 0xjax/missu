@@ -130,6 +130,20 @@
   }
   .time-pill .cur.seeking { color: var(--accent); font-weight: 600; }
 
+  .seek-step-group {
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .step-btn {
+    border: none; border-radius: 999px;
+    padding: 4px 8px; font-size: 11px; font-weight: 500;
+    background: var(--pill-bg); color: rgba(255, 255, 255, 0.92);
+    cursor: pointer; pointer-events: auto;
+    font-variant-numeric: tabular-nums;
+    transition: background-color 120ms ease, transform 120ms ease;
+  }
+  .step-btn:hover { background: rgba(0, 0, 0, 0.62); color: #fff; }
+  .step-btn:active { transform: scale(0.94); }
+
   .vol-group {
     display: inline-flex; align-items: center; gap: 6px;
     background: var(--pill-bg); border-radius: 999px;
@@ -297,6 +311,12 @@
         <span id="time-cur" class="cur">0:00</span>
         <span>/</span>
         <span id="time-dur">0:00</span>
+      </div>
+      <div class="seek-step-group">
+        <button class="step-btn" data-seek="-600" title="-10m">-10m</button>
+        <button class="step-btn" data-seek="-60" title="-1m">-1m</button>
+        <button class="step-btn" data-seek="60" title="+1m">+1m</button>
+        <button class="step-btn" data-seek="600" title="+10m">+10m</button>
       </div>
       <div class="spacer"></div>
       <div class="vol-group">
@@ -1012,6 +1032,14 @@
   $("btn-mute").addEventListener("click", (e) => { e.stopPropagation(); toggleMute(); });
   $("btn-fullscreen").addEventListener("click", (e) => { e.stopPropagation(); toggleFullscreen(); });
   $("btn-settings").addEventListener("click", (e) => { e.stopPropagation(); toggleSettings(); });
+  document.querySelectorAll(".step-btn").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const delta = Number(btn.getAttribute("data-seek") || "0");
+      if (delta) seekBy(delta);
+      scheduleAutoHide();
+    });
+  });
   $("btn-external").addEventListener("click", (e) => {
     e.stopPropagation();
     emit("open_external_player", { mediaUrl: cfg.originalUrl || cfg.sourceUrl });

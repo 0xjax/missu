@@ -66,6 +66,7 @@ func main() {
 		LiteraturePackJSONPath: litPackPath,
 		ArticlesJSONPath:       articlesPath,
 		ECDICTDBPath:           ecdictPath,
+		UserAgent:              webviewhost.DefaultDesktopUserAgent,
 		ChallengeHandler:       challengeHost,
 		Credentials:            platform.NewCredentialsProvider(paths),
 	})

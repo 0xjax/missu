@@ -283,52 +283,6 @@ func TestChallengeRevealsOnCloudflareLocalizedTitleAndKalamAccessButton(t *testi
 	}
 }
 
-func TestChallengeComixWAFNeverReturnsHTML(t *testing.T) {
-	sess := &fakeChallengeSession{
-		ua:   "EdgeUA",
-		html: "<html><body>Should Not Return</body></html>",
-		cookiesOut: []contract.CookieDTO{
-			{Name: "waf_token", Value: "tok999", Domain: "comix.to", Path: "/"},
-		},
-		steps: []fakeStep{
-			{
-				url:   "https://comix.to/@waf/challenge",
-				probe: &probePayload{Title: "Checking", ReadyState: "complete", ContentLength: 40},
-			},
-			{
-				url:   "https://comix.to/",
-				probe: &probePayload{Title: "Comix", ReadyState: "complete", ContentLength: 300},
-			},
-		},
-	}
-	drv := &fakeChallengeDriver{sessions: []*fakeChallengeSession{sess}}
-	host := NewChallengeHost(ChallengeConfig{
-		Driver:          drv,
-		FirstCheckDelay: time.Millisecond,
-		PollInterval:    time.Millisecond,
-	})
-
-	res, err := host.Verify(context.Background(), contract.ChallengeRequest{
-		URL:  "https://comix.to/@waf/challenge",
-		Kind: contract.ChallengeComixWAF,
-	})
-	if err != nil {
-		t.Fatalf("ComixWAF Verify error: %v", err)
-	}
-	if !res.Passed {
-		t.Fatal("expected Passed=true")
-	}
-	if res.HTML != "" {
-		t.Fatalf("ComixWAF must NEVER return HTML, got %q", res.HTML)
-	}
-	if sess.shownCount != 1 {
-		t.Fatalf("ComixWAF should reveal window on /@waf/challenge, shown=%d", sess.shownCount)
-	}
-	if len(res.Cookies) != 1 || res.Cookies[0].Name != "waf_token" {
-		t.Fatalf("expected waf_token cookie, got %+v", res.Cookies)
-	}
-}
-
 func TestShouldRevealChallengeGracePeriod(t *testing.T) {
 	if ShouldRevealChallenge(false, true, true, 11, 12) {
 		t.Fatal("blank page before 6s grace period should NOT reveal")
@@ -496,6 +450,60 @@ func TestInjectCookiesBestEffortContinuesOnFailure(t *testing.T) {
 	}
 }
 
+func TestChallengeInteractiveLongWaitDoesNotBailBeforeComplete(t *testing.T) {
+	// 模拟用户花超过 GiveUpAttempts（4 轮）完成交互验证，随后目标页先 interactive 再 complete，
+	// 必须等到 complete 并返回完整 HTML，不能因总 attempts >= GiveUpAttempts 提前交回空 HTML。
+	sess := &fakeChallengeSession{
+		ua:   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/135.0.0.0 Safari/537.36 Edg/135.0.0.0",
+		html: "<html><body><h1>Verified Content</h1></body></html>",
+		cookiesOut: []contract.CookieDTO{
+			{Name: "cf_clearance", Value: "fresh", Domain: ".missav.ai", Path: "/", HTTPOnly: true, Secure: true},
+		},
+		steps: []fakeStep{
+			{url: "https://missav.ai/cn/new", probe: &probePayload{Title: "Just a moment...", ReadyState: "complete", HasCFChlOpt: true, ContentLength: 20}},
+			{url: "https://missav.ai/cn/new", probe: &probePayload{Title: "Just a moment...", ReadyState: "complete", HasCFChlOpt: true, ContentLength: 20}},
+			{url: "https://missav.ai/cn/new", probe: &probePayload{Title: "Just a moment...", ReadyState: "complete", HasCFChlOpt: true, ContentLength: 20}},
+			{url: "https://missav.ai/cn/new", probe: &probePayload{Title: "Just a moment...", ReadyState: "complete", HasCFChlOpt: true, ContentLength: 20}},
+			{url: "https://missav.ai/cn/new", probe: &probePayload{Title: "Just a moment...", ReadyState: "complete", HasCFChlOpt: true, ContentLength: 20}},
+			{url: "https://missav.ai/cn/new", probe: nil}, // 跳转过渡态
+			{url: "https://missav.ai/cn/new", probe: &probePayload{Title: "MissAV", ReadyState: "interactive", HasCFChlOpt: false, ContentLength: 15}},
+			{url: "https://missav.ai/cn/new", probe: &probePayload{Title: "MissAV", ReadyState: "complete", HasCFChlOpt: false, ContentLength: 260}},
+		},
+	}
+	drv := &fakeChallengeDriver{sessions: []*fakeChallengeSession{sess}}
+	host := NewChallengeHost(ChallengeConfig{
+		Driver:          drv,
+		FirstCheckDelay: time.Millisecond,
+		PollInterval:    time.Millisecond,
+		GiveUpAttempts:  4,
+		MaxAttempts:     20,
+	})
+
+	res, err := host.Verify(context.Background(), contract.ChallengeRequest{
+		URL:  "https://missav.ai/cn/new",
+		Kind: contract.ChallengeCloudflare,
+		Cookies: []contract.CookieDTO{
+			{Name: "cf_clearance", Value: "stale", Domain: ".missav.ai", Path: "/"},
+			{Name: "missav_session", Value: "sess1", Domain: ".missav.ai", Path: "/"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Verify error: %v", err)
+	}
+	if !res.Passed || res.HTML != sess.html {
+		t.Fatalf("expected full HTML after long interactive challenge, got passed=%v html=%q", res.Passed, res.HTML)
+	}
+	if sess.shownCount != 1 {
+		t.Fatalf("expected challenge window revealed once, got %d", sess.shownCount)
+	}
+	if len(sess.cookiesSet) != 1 || sess.cookiesSet[0].Name != "missav_session" {
+		t.Fatalf("expected stale cf_clearance skipped and session cookie preserved, got %+v", sess.cookiesSet)
+	}
+	if strings.Contains(buildChallengePreloadJS(true), "navigator") {
+		t.Fatal("preload script must not monkey-patch navigator properties")
+	}
+}
+
 func TestSameChallengePathNormalization(t *testing.T) {
 	cases := []struct {
 		actual   string
@@ -508,7 +516,6 @@ func TestSameChallengePathNormalization(t *testing.T) {
 		{"https://missav.ai/dm247/en/today-hot", "https://missav.ai/cn/today-hot", true},
 		{"https://missav.ai/dm247/today-hot", "https://missav.ai/cn/today-hot", true},
 		{"https://missav.ai/", "https://missav.ai/cn/saved", false},
-		{"https://comix.to/", "https://comix.to/@waf/challenge", false},
 		{"about:blank", "https://missav.ai/cn", false},
 		{"about:blank", "https://missav.ai/", false},
 	}

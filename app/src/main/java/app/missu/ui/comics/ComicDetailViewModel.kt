@@ -223,7 +223,7 @@ class ComicReaderViewModel(
         }
 
         // 未命中详情缓存且已知章节 ID 时（如从历史直达或详情目录尚未拉完）：先立即加载当前话画面，
-        // 目录与上下话切换在后台异步补齐，避免 Comix 等大章节源阻塞首屏出图。
+        // 目录与上下话切换在后台异步补齐，避免大章节源阻塞首屏出图。
         if (chapterId.isNotEmpty()) {
             val pages = repository[source].getChapterPages(mangaId, chapterId)
             val chapter = ComicChapter(chapterId, initialChapterTitle)

@@ -38,7 +38,7 @@ type asuraTilePayload struct {
 }
 
 // ResolveImageHeaders 按 Android ComicImageInterceptor / BanshanrenImageInterceptor 规则
-// 与 comix/czbooks 剥离 Referer 约定，生成上游图片请求的 UA 与 Referer。
+// 与 czbooks 剥离 Referer 约定，生成上游图片请求的 UA 与 Referer。
 func ResolveImageHeaders(target *url.URL, explicitReferer, sourceID, defaultUA string) (ua, referer string) {
 	ua = strings.TrimSpace(defaultUA)
 	if ua == "" {
@@ -49,9 +49,9 @@ func ResolveImageHeaders(target *url.URL, explicitReferer, sourceID, defaultUA s
 		ua = contract.DefaultUserAgent
 	}
 
-	// NOTE: comix 与 czbooks 源站要求不带 Referer（对齐 referrerpolicy 约定）。
+	// NOTE: czbooks 源站要求不带 Referer（对齐 referrerpolicy 约定）。
 	src := strings.ToLower(strings.TrimSpace(sourceID))
-	if src == "comix" || src == "czbooks" {
+	if src == "czbooks" {
 		return ua, ""
 	}
 

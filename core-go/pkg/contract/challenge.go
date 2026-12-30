@@ -5,13 +5,12 @@ import (
 	"time"
 )
 
-// ChallengeKind 区分三类站点验证流程。
+// ChallengeKind 区分两类站点验证流程。
 type ChallengeKind string
 
 const (
 	ChallengeCloudflare   ChallengeKind = "CLOUDFLARE"
 	ChallengeAccessButton ChallengeKind = "ACCESS_BUTTON"
-	ChallengeComixWAF     ChallengeKind = "COMIX_WAF"
 )
 
 // CookieDTO 用于跨边界（Go CookieJar <-> Android CookieManager / Windows WebView2）同步 Cookie。
@@ -36,8 +35,7 @@ type ChallengeRequest struct {
 }
 
 // ChallengeResult 是平台 WebView 完成验证后的回传结果。
-// NOTE: 对于 Cloudflare 普通页面请求，若 WebView 已渲染出完整目标页，可直接附带 HTML 避免二次 403；
-// 对于 Comix WAF JSON 接口，调用方不得使用 HTML 作为 JSON，必须凭更新后的 Cookies 重试原请求。
+// NOTE: 对于 Cloudflare 普通页面请求，若 WebView 已渲染出完整目标页，可直接附带 HTML 避免二次 403。
 type ChallengeResult struct {
 	Passed  bool        `json:"passed"`
 	HTML    string      `json:"html,omitempty"`

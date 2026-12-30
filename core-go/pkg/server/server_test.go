@@ -115,7 +115,7 @@ func TestServerRegistrationProxyAndErrorMapping(t *testing.T) {
 		})
 	}))
 	srv.HandleAPI("/api/custom/challenge", func(w http.ResponseWriter, r *http.Request) (any, error) {
-		return nil, contract.NewChallengeError("comix", "waf required")
+		return nil, contract.NewChallengeError("missav", "challenge required")
 	})
 	srv.HandleAPI("/api/custom/panic", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		panic("boom")

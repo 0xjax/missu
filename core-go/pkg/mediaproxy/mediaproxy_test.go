@@ -59,8 +59,7 @@ func TestImageHeadersAndStripRules(t *testing.T) {
 		{"https://cdn.asurascans.com/c/1.webp", "", "asura", "https://asurascans.com/"},
 		{"https://img.biccam.com/x.jpg", "", "mycomic", "https://mycomic.com/cn"},
 		{"https://b.swiftpipe.net/image/cover/1.webp", "", "banshanren", "https://www.banshanren.com/"},
-		// comix 与 czbooks 必须强制剥离 Referer，即使显式传入 r 参数。
-		{"https://cdn.comix.li/p/1.jpg", "https://comix.li/", "comix", ""},
+		// czbooks 必须强制剥离 Referer，即使显式传入 r 参数。
 		{"https://img.czbooks.net/c/1.jpg", "https://czbooks.net/", "czbooks", ""},
 	}
 	for _, tc := range cases {

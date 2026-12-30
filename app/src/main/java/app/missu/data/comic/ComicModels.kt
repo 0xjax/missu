@@ -14,7 +14,6 @@ enum class ComicSource(
     DINGMANHUA("dingmanhua", "顶漫画", "https://www.dingmanhua.com"),
     MYCOMIC("mycomic", "MyComic", "https://mycomic.com/cn"),
     KALAM("kalam", "卡拉漫画", "https://www.kalamhw.com", supportsLatest = false),
-    COMIX("comix", "Comix", "https://comix.li"),
     ASURA("asura", "Asura Scans", "https://asurascans.com"),
     LAGOON("lagoon", "Lagoon Scans", "https://lagoonscans.com"),
     TOONZ("toonz", "Toonz", "https://toonz.to"),

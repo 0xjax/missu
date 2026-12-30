@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-- ✅ **纯 Go 共享后端（`core-go/`）**：已完整替代退役的 Kotlin JVM `:core` 模块（同步移除 `Jsoup` 与 Android 侧三枚 Kotlin 图片拦截器）。统一承载全部 30 个线上内容源（MissAV + 12 影片 + 10 漫画含 Comix VM 字节码静态解析 + 7 小说）、`uTLS` + `DiskCookieJar` + `ChallengeCoordinator`、本地回环 HTTP 服务（`127.0.0.1:0` + `X-Missu-Token`）与统一媒体代理（`/proxy/image`、`/proxy/image-meta`、`/proxy/media`：Referer、Asura 图块还原、搬山人 AES-128-CBC、4096px 竖切、HLS 重写）、零 CGO 的 SQLite+FTS5 诗文与 `PackManager`、公开文章、离线 ECDICT 词典、统一 `user.db`，以及全部 12 份真实结构 fixture（`core-go/testdata/fixtures/`）
+- ✅ **纯 Go 共享后端（`core-go/`）**：已完整替代退役的 Kotlin JVM `:core` 模块（同步移除 `Jsoup` 与 Android 侧三枚 Kotlin 图片拦截器）。统一承载全部 29 个线上内容源（MissAV + 12 影片 + 9 漫画 + 7 小说）、`uTLS` + `DiskCookieJar` + `ChallengeCoordinator`、本地回环 HTTP 服务（`127.0.0.1:0` + `X-Missu-Token`）与统一媒体代理（`/proxy/image`、`/proxy/image-meta`、`/proxy/media`：Referer、Asura 图块还原、搬山人 AES-128-CBC、4096px 竖切、HLS 重写）、零 CGO 的 SQLite+FTS5 诗文与 `PackManager`、公开文章、离线 ECDICT 词典、统一 `user.db`，以及全部 7 份真实结构 fixture（`core-go/testdata/fixtures/`）
 - ✅ **Android JNI 桥接（`bridge-android/` + `app/`）**：`.\scripts\build-go-core.ps1` 使用全局 `D:\Android\Sdk\ndk\27.3.13750724`（经 `android sdk install` 干净安装，无 Low-IL/SAC 冲突）将 `core-go/` 编译为 16KB ELF 页对齐（`-Wl,-z,max-page-size=16384`）的 `libmissucore.so`（debug 含 `arm64-v8a` + `x86_64`，release 仅 `arm64-v8a`）。`:app` 保留精简 Kotlin DTO 与接口契约（`MissavApi` 等），嵌入 `GoCoreNative` / `GoCoreManager` / `GoProxyImageInterceptor`，`network_security_config.xml` 仅放行 `127.0.0.1` 明文回环，`proguard-rules.pro` 显式保留 JNI 入口与回调接口
 - ✅ **Windows x64 原生桌面端（`desktop/`）**：纯 Go 1.27（`CGO_ENABLED=0`，`windows/amd64`）+ `github.com/egoist/mygo v1.0.0-beta.16` GPU 原生 UI（Direct3D 11、无标题栏 Mica、单实例锁、系统托盘、可折叠 `NavigationRail`、宽屏主从双栏、虚拟化 GridView/List、66 枚 Material Icons SVG、按需嵌入 `ui.WebView` 承担离线 `hls.js` 播放与静默探针 Cloudflare/WAF 验证、DPAPI 凭据、6 主题小说阅读器含离线 ECDICT 点词、3 模式 4096px 竖切漫画阅读器含 `ReleasePixelsWith` 显存回收）。通过 `.\scripts\build-desktop.ps1` 统一构建、安装、创建快捷方式、检查与自检；色板（`bun run theme:build`）与四语文案（`bun run i18n:build`）由单一源同步生成 Android 与桌面端产物
 - ✅ 工程骨架可编译：`BUILD SUCCESSFUL`，产出 `app-debug.apk`（历史首版 25.6 MB，现含离线诗文库与 `libmissucore.so`）
@@ -354,13 +354,13 @@ core-go/       纯 Go 1.27 共享后端（替代原 Kotlin JVM :core；被 bridg
     sources/
       missav/     MissAV 首页/详情（含 Dean Edwards 解包）/目录/搜索/收藏/片单与表单
       video/      12 个多源影片适配（暴风/量子/非凡/360/魔都/CCTV/精选纪录片/NASA/TED/Internet Archive/Hanime1）
-      comic/      10 个漫画源适配（拷贝/WEBTOON/顶漫画/MyComic/卡拉/Comix 含 VM 字节码解析/Asura/Lagoon/Toonz/ManhwaDen）
+      comic/      9 个漫画源适配（拷贝/WEBTOON/顶漫画/MyComic/卡拉/Asura/Lagoon/Toonz/ManhwaDen）
       novel/      7 个小说源适配（搬山人/cool18/Asura Novels/爱下电子书/qb5/小说狂人/52书库）
     literature/   零 CGO SQLite+FTS5 诗文读取与 PackManager
     articles/     内置公开文章仓储
     ecdict/       离线 ECDICT 英文点词词典
     store/        统一 user.db（偏好、收藏、历史、使用统计）
-  testdata/fixtures/  12 份真实抓取的页面/脚本/JSON fixture
+  testdata/fixtures/  7 份真实抓取的页面/JSON fixture
 
 bridge-android/  Android JNI 桥接模块（go build -buildmode=c-shared + 16KB 页对齐）
   core_bridge.go · cgo_android.go · jni_bridge.c
@@ -413,7 +413,7 @@ baselineprofile/  独立 com.android.test 模块，只负责启动 Profile 采�
                   不进入交付 APK，也不与应用共享测试进程。
 ```
 
-**边界规则**：全部 30 个站点取数、HTML/JSON/VM 解析、uTLS 指纹与媒体代理只写在 `core-go/`，Android 与桌面端禁止各写一套解析逻辑。Android `:app` 经 `bridge-android/`（`libmissucore.so`）在进程内启动 `127.0.0.1:0` 回环服务并凭随机 `X-Missu-Token` 通信；桌面端 `desktop/` 直接引用 `core-go/` 同进程运行。
+**边界规则**：全部 29 个站点取数、HTML/JSON 解析、uTLS 指纹与媒体代理只写在 `core-go/`，Android 与桌面端禁止各写一套解析逻辑。Android `:app` 经 `bridge-android/`（`libmissucore.so`）在进程内启动 `127.0.0.1:0` 回环服务并凭随机 `X-Missu-Token` 通信；桌面端 `desktop/` 直接引用 `core-go/` 同进程运行。
 Android 侧 ViewModel 用 `Job` 取消过期请求，正常 `CancellationException` 不转成界面错误；UI 用 `collectAsStateWithLifecycle()` 收集状态。
 Android 的清 Cookie 操作等待 `CookieManager.removeAllCookies` 的完成回调后再继续登录，不能把 `flush()` 当成删除完成。
 
@@ -469,19 +469,19 @@ cd D:\missu
 .\scripts\build-desktop.ps1 selftest # 桌面端 Missu.exe --self-test 端到端冒烟自检
 ```
 
-共享后端 30 个源的契约测试、媒体代理测试、SQLite 诗文/文章/ECDICT/`user.db` 测试与全部 12 份真实结构 fixture 已迁移并收口于 `core-go/`（`core-go/pkg/.../*_test.go` 与 `core-go/testdata/fixtures/`）；Android `:app` 保留 ViewModel、Store 与 Robolectric Compose 交互测试：
+共享后端 29 个源的契约测试、媒体代理测试、SQLite 诗文/文章/ECDICT/`user.db` 测试与全部 7 份真实结构 fixture 已迁移并收口于 `core-go/`（`core-go/pkg/.../*_test.go` 与 `core-go/testdata/fixtures/`）；Android `:app` 保留 ViewModel、Store 与 Robolectric Compose 交互测试：
 
 | 测试模块 | 覆盖 |
 |---|---|
 | `core-go/pkg/sources/missav` | 真实首页（4 板块 56 条）、详情（标题/8 行信息/`internalId`/m3u8/seek 雪碧图）、搜索（12 条 + `nextPage`）、目录、片单列表与新建/修改/删除表单 fixture（**不打印 token**） |
-| `core-go/pkg/sources/comic` | 十个漫画源的列表 / 详情 / 章节 / 阅读契约；Comix 跨混淆版本 VM 字节码解析（`d3e`/`s3e`/`x58`/`current` fixture）、加密阅读响应与签名；WEBTOON 游标章节、Lagoon 阅读器配置与 Asura Astro 数据及图块元数据 |
+| `core-go/pkg/sources/comic` | 九个漫画源的列表 / 详情 / 章节 / 阅读契约；WEBTOON 游标章节、Lagoon 阅读器配置与 Asura Astro 数据及图块元数据 |
 | `core-go/pkg/sources/novel` | 七个小说源离线真实结构契约：搬山人、cool18、Asura Novels、爱下电子书、qb5、小说狂人、52书库 |
 | `core-go/pkg/sources/video` | 多源影片与 Hanime1 列表/筛选/多画质/选集契约 |
 | `core-go/pkg/{netx,mediaproxy,server,engine,literature,articles,ecdict,store}` | uTLS/CookieJar/挑战协调、图片/媒体代理（Referer/Asura 还原/AES-128-CBC/4096px 竖切/HLS 重写）、回环鉴权、FTS5 诗文与 PackManager、公开文章、ECDICT、`user.db` |
 | `desktop/internal/...` | 桌面端主题、图标、位图切片、DPAPI/路径、WebView 宿主与 UI 逻辑测试；`selftest` 校验实际启动与核心链路 |
 | `:app` (`SearchViewModelTest` / `PageStatesTest` / `SettingsStoreTest` / `ListHistoryStoreTest` / `ArticleRepositoryTest`) | Android 侧 ViewModel 协程取消与去重、Robolectric + Compose v2 规则交互、Store 持久化与文章随机选择 |
 
-`core-go/testdata/fixtures/` 存放全部 12 份真实抓取的页面/脚本/JSON fixture（`home-cn.html` / `detail.html` / `search.html` / `playlists.html` / `playlist-create.html` / `playlist-edit.html` / `directory-makers.html` / `comix-apicore-current.js` / `comix-apicore-x58.js` / `comix-chapter.json` / `comix-secure-d3e.js` / `comix-secure-s3e.js`）。
+`core-go/testdata/fixtures/` 存放全部 7 份真实抓取的页面 fixture（`home-cn.html` / `detail.html` / `search.html` / `playlists.html` / `playlist-create.html` / `playlist-edit.html` / `directory-makers.html`）。
 
 联网测试默认跳过，加 `MISSU_LIVE=1` 才会跑（`LiveHomeTest` / `LiveDiagnosticsTest`）。
 
@@ -586,7 +586,7 @@ icacls "$env:TEMP\adb.log" /setintegritylevel L
 - **MyComic 使用直出 HTML**：简体前缀 `/cn`，列表 `/comics?sort=-views|-update&page=N`，搜索加 `q`；卡片为 `div.grid > div.group`，详情为 `div[data-flux-card]`；状态后的元数据容器按直接子元素分组，第一组链接是作者，第二组起才是标签，不能把全部链接都作为作者。章节位于 `x-data` 的 `chapters:` JSON 数组，站点按新到旧排列，适配时反转为正序；阅读页图片为 `img[x-ref]`。结构与当前 Keiyoushi MyComic 源一致；本机直接 HTTP 请求会遇 Cloudflare，应用内由共享验证层处理。封面与正文图片也必须走同一个 `CookieManager` 并携带 `/cn` Referer，不能只让 HTML 请求通过验证。实际封面图床是 `biccam.com`；2026-11-22 实测不带 Referer 返回 403，带 `Referer: https://mycomic.com/cn` 返回有效 JPEG。
 - **Toonz 使用 Next.js 直出 HTML + 章节 JSON**：列表 `/manhwa/browse?sort=popular|latest&page=N`，搜索 `/search?q=…&page=N`；只接受带封面或 `h3` 标题结构的 `/manhwa/{slug}` 作品卡片，避免把 `Top Rated` / `Most Popular` / `Trending` / `Most Favorited` / `Browse` 五个栏目导航误当成作品，也避免评论与推荐误入。详情从 `[data-report-context][data-comic-id]` 读取数字作品 ID，完整章节使用页面组件实际调用的 `/api/comics/{id}/chapters`；响应 `slug` 自带 `chapter-` 前缀，拼阅读路径前必须去掉，`chapterNumber` 的尾零按站点显示去除。阅读页 HTML 只直出前几张 `<img>`，完整图片在 Next.js 水合数据的 `chapter.images[].filename` 中，需与直接图片合并去重，不能只读首屏 `<img>`。2026-11-25 已用真实详情、章节 JSON 与阅读页复核；本机其他请求曾触发 CF，应用仍走共享验证层。
 - **ManhwaDen 使用 Madara HTML + 搜索 JSON**：列表 `/page/N/?m_orderby=views|latest`，只解析 `.page-item-detail`，下一页读取 `.wp-pagenavi a[rel=next]`。搜索优先按站点 `script.js` 调用 `POST /wp-admin/admin-ajax.php`，表单为 `action=wp-manga-search-manga&title=…`；2026-11-25 实测 HTML `/?s=jinx` 对部分直连请求返回 `no-results not-found`，而 JSON 返回 5 条真实结果，因此不再依赖 HTML 搜索页。该接口只给标题、URL 和类型，没有分页或封面字段，搜索结果按实际响应展示，不伪造分页；封面再按结果 URL 请求 `/manga/{slug}/` 详情页，只读取 `.summary_image img` 的真实 `data-src/src`，不额外请求章节。详情为 `/manga/{slug}/`；原始详情只有章节占位，必须再按页面 `manga.base_url + ajax/chapters/` 发空表单 POST，解析 `li.wp-manga-chapter` 并反转为正序。阅读图片只取 `.reading-content img` 的 `data-src/src`，过滤占位与空地址并携带章节 Referer。部分章节使用 `remanhwa.me` 的超长 AVIF；2026-11-25 真机复核《The Maid: Where Milk and Honey Flow》第一章，前 8 页（第 1 页为 720×14927）请求均返回 200，但系统 `HeifDecoderImpl` 对超长图返回空帧，较短的第 9 页（720×7955）可解码。全局 Coil 因此注册 `avif-coder-coil` 的 `HeifDecoder.Factory()`，按原始尺寸使用专用解码器，不能靠降低清晰度绕过。2026-11-25 已用真实列表、详情、章节响应和阅读页复核。
-- **Comix 使用签名 JSON API**：`/api/v1/manga` 列表与搜索（热门 `order[views_total]=desc`、最新 `order[chapter_updated_at]=desc`、搜索 `order[relevance]=desc`），浏览默认只带 `safe` / `suggestive`，主动搜索带 `safe` / `suggestive` / `erotica` / `pornographic`；详情 `/api/v1/manga/{hid}`，章节 `/api/v1/manga/{hid}/chapters`（按官网章节面板使用 `limit=30`，首屏与详情元数据并发拉取后先呈现首批章节，再依 `meta.lastPage` 按 5 页并发分批流式补齐；因 Comix 为多汉化组/多语言聚合源、同一章节号存在多条不同 `id` 的版本，按归一化章节号去重并依英文/未标语言 > `isOfficial` > 非单行本 > `votes` > 带标题择优保留 1 条；同时复用 `ComicRepository` 短期内存详情缓存避免详情→阅读器重复全量拉取），阅读 `/api/v1/chapters/{id}`。`_` 是当前 `kid` + `.` + 对规范化路径和排序参数计算的 16 字符签名（`.` 分隔符下服务端仍返回 JSON `{ e }`，可用现有 1024 字节旋转异或直接解密；站点新版前端默认 `~` 分隔符对应 `application/octet-stream` 原始字节 + Raw Deflate）。2026-12-12 实测原域名 `comix.to` 改为域名迁移公告页，正式新域名迁移至 `https://comix.li`（官方发布页 `https://mycomix.info/` 列出 `comix.li` / `comix.st` / `comix.ws`），且前端将密钥构造移入 VM 混淆的 `secure-*.js`；2026-12-15（`X-Build-Id: tq0jd3`）实测签名密钥由 `ctp` 轮换为 `d3e`；2026-12-20（`build: tqblsl`）实测轮换为 `s3e`，且同款 VM 混淆器每次重新编译都会随机重排 VM 入口参数顺序、函数与 `prototype` 声明位置、紧凑指令读取顺序、以及将常量 tag / header 位掩码提取为模块级整型变量。同时实测章节图床（如 `blogofanna.site`）要求无 Referer（网页 `<img>` 声明 `referrerpolicy="no-referrer"`），携带 Referer 会返回 403，因此 `ComixApi` 图片统一不带 Referer。`ComixCrypto` 默认内置最新 `s3e` 材料，并在触发 `key_retired` / `Invalid token` 403 时优先从首页 `modulepreload` 直取 `secure-*.js`（回落 `main-*.js` / `apicore-*.js`）按 `failedKeyId` 单飞刷新，交由 `ComixMaterialParser` 在纯 JVM 内静态解码 VM 字节码函数（动态推导 VM 索引槽位、全文件定位 `prototype` 与 `navigator.*`、解析顶层整型常量、归一化交换律槽位与动态推导紧凑指令顺序）还原 `kid` 与 1088 字节材料后重试，同时保留 `mycomix.info` 域名自动发现；当接口返回 Comix 自研 JSON WAF（`HTTP 403 {"error":"captcha_required","challenge":"/@waf/challenge"}`）时，`ComicHttpClient` 以 `ChallengeKind.COMIX_WAF` 打开 `/@waf/challenge` 验证浮层，用户完成验证跳离验证路径后刷新系统 `CookieManager` 并重试原 API。
+- **Comix 已移除（2026-12-28）**：原站点每 5~7 天强制轮换并退役签名密钥，同时持续迭代 `secure-*.js` VM 字节码与字符串表混淆模板，脆弱面过高，按“脆弱面 × 使用频率”原则彻底移除源码、`ChallengeKind.COMIX_WAF` 与相关 fixture。
 - **WEBTOON 使用排名 HTML + 官方页面脚本调用的 JSON**：热门 `/en/ranking/popular` 与第二榜单 `/en/ranking/trending` 均直出 30 条作品，分别兼容桌面 `_ranking_title_a` 与移动端 `_titleItem` 卡片，不伪造分页，也不再用搜索页仅 9 条的推荐接口或单日更新列表代替；搜索 `/en/search/result?keyword=…&searchType=WEBTOON&start=N`，只接入 ORIGINALS，不把 CANVAS 结果误拼成官方作品地址。作品 ID 保存完整 `/en/{genre}/{group}/list?title_no=…` 相对路径，详情元数据读取详情 HTML；章节使用 `/api/v1/webtoon/{titleNo}/episodes?pageSize=30`，按 `nextCursor` 连续取完并按 `episode_no` 正序排列，不能只读详情页的空章节容器。阅读页正文图片位于 `var imageList` 的对象数组，只读取其中的 `url`，不混入推荐与章节缩略图；`webtoon-phinf.pstatic.net` 图片由 `ComicImageInterceptor` 统一携带 WEBTOON Referer。
 - **顶漫画使用直出 HTML + 阅读配置**：热门读取首页「本周热门」的 12 条 `.manga-card`，最新 `/new?page=N`，搜索 `/search?query=…&page=N`，不能使用未被表单声明的 `keyword`。详情 `/comic/{id}.html` 读取 `#mangaTitle`、`#mangaCover`、作者、状态、标签和 `#chaptersGrid`；首屏可能只有 24 条，出现 `#loadMoreBtn` 时必须按按钮脚本向 `/comic/{id}` 发 `POST application/json`、请求体 `{}`，读取 `data.chapters` 的 `id/chapterName` 一次补齐全部章节，不能只保留首屏。首屏和接口都按新到旧排列，适配时反转为正序；接口返回空列表时回退到已经解析的首屏章节。阅读 `/chapter/{漫画id}-{章节id}.html` 的 `.images` 初始只有加载占位，真实配置为脚本中的 `num=eval("N")` 与 `pasd` 基址，按页面自身循环生成 `1.webp…N.webp`；解析配置但不执行 JavaScript。
 - **Lagoon Scans 使用 MangaReader HTML + 阅读器 JSON**：列表 `/manga/?order=popular|update&page=N`，搜索同路径使用 `s`；卡片只取 `.listupd .bs`，下一页读取 `.pagination a.next.page-numbers`。详情 `/manga/{slug}/` 的 `#chapterlist` 已包含完整章节，无需 Madara 的 `ajax/chapters`。阅读页 `#readerarea` 初始为空，图片在 `ts_reader.run({...})` 的 JSON 参数里；用括号与字符串状态提取对象，不执行脚本，并按 `defaultSource` 选择 `sources[].images`，而不是误用第一条线路。

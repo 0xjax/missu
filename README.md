@@ -24,7 +24,7 @@ Expo / React Native 旧实现已归档到 [`legacy/expo/`](legacy/expo/)，仅�
 ## 目录
 
 ```
-core-go/              纯 Go 1.27 共享核心：30 线上源、uTLS + CookieJar、本地回环 HTTP/媒体代理、零 CGO SQLite+FTS5、局域网 TLS 1.3 双向同步
+core-go/              纯 Go 1.27 共享核心：29 线上源、uTLS + CookieJar、本地回环 HTTP/媒体代理、零 CGO SQLite+FTS5、局域网 TLS 1.3 双向同步
 bridge-android/       Android JNI 桥接：将 core-go/ 编译为 16KB 对齐 libmissucore.so 嵌入 :app
 app/                  Android 应用模块（Kotlin + Jetpack Compose）→ 交付包 app.missu
 desktop/              Windows x64 原生桌面端（Pure Go + MyGo Direct3D 11 / Mica）→ 交付 Missu.exe
@@ -57,7 +57,7 @@ docs/android-debugging.md     真机调试：无线 ADB、截图、日志、ACL 
 
 当前版本 **4.0.0-beta.1**（`versionCode = 12`）：
 
-- **双端统一共享核心**：30 个线上内容源、uTLS 指纹网络、Cookie 持久化、统一媒体代理（Referer、图块还原、解密、4096px 竖切、HLS 重写）与离线诗文 / 文章 / ECDICT 词典收敛至纯 Go `core-go/`；Android 与 Windows 桌面端共享同一套业务能力与色板/四语文案源
+- **双端统一共享核心**：29 个线上内容源、uTLS 指纹网络、Cookie 持久化、统一媒体代理（Referer、图块还原、解密、4096px 竖切、HLS 重写）与离线诗文 / 文章 / ECDICT 词典收敛至纯 Go `core-go/`；Android 与 Windows 桌面端共享同一套业务能力与色板/四语文案源
 - **克制的三级架构**：一级导航固定为首页 / 探索 / 我的（宽屏与桌面端切为左侧可折叠导航轨 + 主从双栏）；首页仅呈现安静导语、压力出口、内置指南、公开文章与本地使用概览；「探索」安静收纳小说 / 漫画 / 诗文与影视 / 番剧 / 纪录与公开课入口，底部独立分隔成人影片；「我的」统一承载收藏、历史、使用统计与全局设置
 - **局域网直连双向同步与离线备份**：零账号、零云盘配置，同一 Wi-Fi 或手机热点下经标准 mDNS 发现与 TLS 1.3 一次配对持久信任直连同步，支持按时间线无冲突合并、自动删除墓碑、设备专属参数隔离与 3 项同步范围开关
 - **独立数据与主题体系**：完整诗文数据包按 `literature-pack.json` 的 `databaseVersion` 独立挂载至 `literature-v<N>` Release，与 App 版号解耦；「折境 · Luminous Ascent」全矢量自适应图标 + 五套 OKLCH M3E 主题色 + 四套界面语言

@@ -22,7 +22,6 @@ const (
 var (
 	sourceChallengeTitleRe = regexp.MustCompile(`(?i)<title>\s*(?:Just a moment\.{0,3}|请稍候[….]*|請稍候[….]*)\s*</title>`)
 	sourceAccessTitleRe    = regexp.MustCompile(`<title>\s*安全验证\s*</title>`)
-	comixWAFPathRe         = regexp.MustCompile(`"challenge"\s*:\s*"([^"]+)"`)
 )
 
 // SourceClientOptions 配置通用多源站点客户端（对齐 ComicHttpClient.kt）。
@@ -205,11 +204,8 @@ func (c *SourceHTTPClient) execute(
 			if !result.Passed {
 				return "", contract.NewChallengeError(c.source, rawURL)
 			}
-			// WARNING: COMIX_WAF 验证页跳转回站点首页 HTML，绝不能当作原 API 的 JSON 返回，必须带新 Cookie 重试原请求。
-			if challengeReq.Kind != contract.ChallengeComixWAF {
-				if strings.TrimSpace(result.HTML) != "" {
-					return result.HTML, nil
-				}
+			if strings.TrimSpace(result.HTML) != "" {
+				return result.HTML, nil
 			}
 			verified = true
 			continue
@@ -231,24 +227,6 @@ func (c *SourceHTTPClient) userAgent() string {
 }
 
 func (c *SourceHTTPClient) challengeFor(rawURL string, resp *http.Response, body string) *contract.ChallengeRequest {
-	if resp.StatusCode == http.StatusForbidden && strings.Contains(body, `"captcha_required"`) {
-		path := "/@waf/challenge"
-		if m := comixWAFPathRe.FindStringSubmatch(body); len(m) >= 2 && strings.HasPrefix(m[1], "/") {
-			path = m[1]
-		}
-		challengeURL := rawURL
-		if base, err := url.Parse(rawURL); err == nil && base.Scheme != "" && base.Hostname() != "" {
-			portSuffix := ""
-			if p := base.Port(); p != "" && p != "443" && p != "80" {
-				portSuffix = ":" + p
-			}
-			challengeURL = base.Scheme + "://" + base.Hostname() + portSuffix + path
-		}
-		return &contract.ChallengeRequest{
-			URL:  challengeURL,
-			Kind: contract.ChallengeComixWAF,
-		}
-	}
 	if c.isChallenge(resp, body) {
 		return &contract.ChallengeRequest{
 			URL:  rawURL,

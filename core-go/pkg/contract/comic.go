@@ -10,7 +10,6 @@ const (
 	ComicSourceDingManhua ComicSourceID = "dingmanhua"
 	ComicSourceMyComic    ComicSourceID = "mycomic"
 	ComicSourceKalam      ComicSourceID = "kalam"
-	ComicSourceComix      ComicSourceID = "comix"
 	ComicSourceAsura      ComicSourceID = "asura"
 	ComicSourceLagoon     ComicSourceID = "lagoon"
 	ComicSourceToonz      ComicSourceID = "toonz"
@@ -24,14 +23,13 @@ type ComicSourceMeta struct {
 	SupportsLatest bool          `json:"supportsLatest"`
 }
 
-// AllComicSources 保持 DESIGN.md 规定的十源固定展示顺序。
+// AllComicSources 保持 DESIGN.md 规定的九源固定展示顺序。
 var AllComicSources = []ComicSourceMeta{
 	{ID: ComicSourceCopy, DisplayName: "拷贝漫画", BaseURL: "https://www.mangacopy.com", SupportsLatest: true},
 	{ID: ComicSourceWebtoons, DisplayName: "WEBTOON", BaseURL: "https://m.webtoons.com/en", SupportsLatest: true},
 	{ID: ComicSourceDingManhua, DisplayName: "顶漫画", BaseURL: "https://www.dingmanhua.com", SupportsLatest: true},
 	{ID: ComicSourceMyComic, DisplayName: "MyComic", BaseURL: "https://mycomic.com/cn", SupportsLatest: true},
 	{ID: ComicSourceKalam, DisplayName: "卡拉漫画", BaseURL: "https://www.kalamhw.com", SupportsLatest: false},
-	{ID: ComicSourceComix, DisplayName: "Comix", BaseURL: "https://comix.li", SupportsLatest: true},
 	{ID: ComicSourceAsura, DisplayName: "Asura Scans", BaseURL: "https://asurascans.com", SupportsLatest: true},
 	{ID: ComicSourceLagoon, DisplayName: "Lagoon Scans", BaseURL: "https://lagoonscans.com", SupportsLatest: true},
 	{ID: ComicSourceToonz, DisplayName: "Toonz", BaseURL: "https://toonz.to", SupportsLatest: true},

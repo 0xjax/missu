@@ -125,6 +125,6 @@ class GoComicSourceApi(
     )
 }
 
-/** 构造全部 10 个漫画源的 Go 代理仓库。 */
+/** 构造全部 9 个漫画源的 Go 代理仓库。 */
 fun createGoComicRepository(core: GoCoreManager): ComicRepository =
     ComicRepository(ComicSource.entries.map { GoComicSourceApi(it, core) })
